@@ -975,7 +975,7 @@ function show(io::IO, a::AbstractAssociativeAlgebraElem)
       for (i, ci) in _coeffs_sparse(a)
         push!(sum.args,
               Expr(:call, :*, AbstractAlgebra.expressify(ci, context = io),
-                              AbstractAlgebra.expressify(parent(a).base_to_group[i], context = IOContext(io, :compact => true))))
+                              Expr(:call, :e, AbstractAlgebra.expressify(parent(a).base_to_group[i], context = IOContext(io, :compact => true)))))
       end
     end
     print(io, AbstractAlgebra.expr_to_string(AbstractAlgebra.canonicalize(sum)))
