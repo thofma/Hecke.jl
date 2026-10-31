@@ -201,3 +201,21 @@ end
     test_order_preimage(O, expected, hom(A, B, [one(B), e12]), p)
   end
 end
+
+# Dedekind orders expose pseudo-basis data through explicit accessors.
+@testset "Dedekind order accessors" begin
+  for (R, K, _, _) in algebra_order_dedekind_test_rings()
+    A = matrix_algebra(K, 1)
+    O = AlgebraOrders.order(A, R, [one(A)])
+    x = one(O)
+    @test_throws ArgumentError basis_matrix(O)
+    @test_throws ArgumentError coordinates(x)
+    P = basis_pmatrix(O)
+    @test P == basis_pmatrix(AlgebraOrders.underlying_lattice(O))
+    @test pseudo_coordinates(x)*matrix(P) == Hecke.ambient_coordinates(x)
+    @test all(c -> c in only(coefficient_ideals(P)), pseudo_coordinates(x))
+    copyP = basis_pmatrix(O)
+    matrix(copyP)[1, 1] += one(K)
+    @test basis_pmatrix(O) == P
+  end
+end

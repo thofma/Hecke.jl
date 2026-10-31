@@ -20,7 +20,7 @@ function pseudo_basis(M::EmbeddedModule{_PID}, A::Union{AbstractAssociativeAlgeb
 end
 
 function pseudo_basis(M::EmbeddedModule{_DD}, A::AbstractAssociativeAlgebra)
-  pm = basis_matrix(M) # pseudo-matrix
+  pm = basis_pmatrix(M)
   pmmat = matrix(pm)
   pmc = coefficient_ideals(pm)
   res = PseudoElement{elem_type(A), fractional_ideal_type(ring(M))}[]
@@ -186,6 +186,11 @@ function basis_matrix(L::AssociativeAlgebraLattice; copy::Bool = true)
   return copy ? deepcopy(M) : M
 end
 
+function basis_pmatrix(L::AssociativeAlgebraLattice; copy::Bool = true)
+  P = basis_pmatrix(underlying_module(L))
+  return copy ? deepcopy(P) : P
+end
+
 function pseudo_basis(L::AssociativeAlgebraLattice; copy::Bool = true)
   B = pseudo_basis(underlying_module(L), ambient_space(L))
   return copy ? deepcopy(B) : B
@@ -311,7 +316,7 @@ function basis(M::EmbeddedModule{_PID}, V::ModAlgAss)
 end
 
 function pseudo_basis(M::EmbeddedModule{_DD}, V::ModAlgAss)
-  P = basis_matrix(M)
+  P = basis_pmatrix(M)
   B, I = matrix(P), coefficient_ideals(P)
   return [_pseudo_element(V(B[i, :]), I[i]) for i in 1:nrows(B)]
 end

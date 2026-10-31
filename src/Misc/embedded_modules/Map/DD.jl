@@ -2,8 +2,8 @@
 function _hom_from_ambient_matrix(M::EmbeddedModule{_DD},
                                   N::EmbeddedModule{_DD}, A::MatElem)
   _check_ambient_matrix(M, N, A)
-  B = matrix(basis_matrix(M))*A
-  fl, C = can_solve_with_solution(matrix(basis_matrix(N)), B; side = :left)
+  B = matrix(basis_pmatrix(M))*A
+  fl, C = can_solve_with_solution(matrix(basis_pmatrix(N)), B; side = :left)
   @req fl "The matrix does not define a module map"
   return _hom(M, N, C)
 end
@@ -17,8 +17,8 @@ function _hom(M::EmbeddedModule{_DD}, N::EmbeddedModule{_DD}, A::MatElem)
   @req base_ring(A) === K "The matrix must be over the fraction field"
   @req nrows(A) == rank(M) &&
        ncols(A) == rank(N) "The matrix has the wrong dimensions"
-  I = Hecke.coefficient_ideals(basis_matrix(M))
-  J = Hecke.coefficient_ideals(basis_matrix(N))
+  I = Hecke.coefficient_ideals(basis_pmatrix(M))
+  J = Hecke.coefficient_ideals(basis_pmatrix(N))
   for i in 1:nrows(A), j in 1:ncols(A)
     iszero(A[i, j]) && continue
     @req Hecke.is_integral(
@@ -34,7 +34,7 @@ matrix(f::EmbeddedModuleMapDDData) = f.matrix
 
 function image(f::EmbeddedModuleMapDDData, x::EmbeddedModuleElem)
   @req parent(x) === domain(f) "Element not in domain"
-  c = coordinates(x; copy = false)*matrix(f)
+  c = pseudo_coordinates(x; copy = false)*matrix(f)
   return _element_from_coordinates(codomain(f), c; check = false)
 end
 
@@ -49,7 +49,7 @@ function _matrix_normal_form(M::EmbeddedModule{_DD}, A::MatElem)
   @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
   @req K === Hecke.field(R) "The overring must be the fraction field"
   P = Hecke.pseudo_matrix(R, A,
-                          Hecke.coefficient_ideals(basis_matrix(M)))
+                          Hecke.coefficient_ideals(basis_pmatrix(M)))
   if iszero(nrows(P)) || iszero(ncols(P))
     return P, Hecke.identity_matrix(overring(M), nrows(P))
   end
@@ -64,7 +64,7 @@ function preimage(f::EmbeddedModuleMapDDData, y::EmbeddedModuleElem)
   iszero(y) && return zero(M)
   H, T = _matrix_normal_form(f)
   v = matrix(overring(M), 1, rank(codomain(f)),
-             coordinates(y; copy = false))
+             pseudo_coordinates(y; copy = false))
   fl, c = Hecke._contained_in_span_of_pseudohnf(v, H, Val(true);
                                                shape = :lowerleft)
   @req fl "Element has no preimage"
@@ -74,9 +74,9 @@ end
 function image(f::EmbeddedModuleMapDDData)
   M, N = domain(f), codomain(f)
   iszero(matrix(f)) && return _zero_module_like(N)
-  B = matrix(f)*matrix(basis_matrix(N))
+  B = matrix(f)*matrix(basis_pmatrix(N))
   P = Hecke.pseudo_matrix(ring(M), B,
-                          Hecke.coefficient_ideals(basis_matrix(M)))
+                          Hecke.coefficient_ideals(basis_pmatrix(M)))
   return embedded_module(ring(N), overring(N), P;
                          overstructure = overstructure(N))
 end
@@ -96,8 +96,8 @@ is_bijective(f::EmbeddedModuleMapDDData) =
 
 function matrix(f::EmbeddedModuleDataEmbedding{<:EmbeddedModule{_DD},
                                               <:EmbeddedModule{_DD}})
-  fl, A = can_solve_with_solution(matrix(basis_matrix(codomain(f))),
-                                 matrix(basis_matrix(domain(f)));
+  fl, A = can_solve_with_solution(matrix(basis_pmatrix(codomain(f))),
+                                 matrix(basis_pmatrix(domain(f)));
                                  side = :left)
   @assert fl
   return A

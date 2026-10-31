@@ -80,6 +80,9 @@ function basis_matrix(O::AssociativeAlgebraOrder; copy::Bool = true)
   return basis_matrix(underlying_lattice(O); copy)
 end
 
+basis_pmatrix(O::AssociativeAlgebraOrder; copy::Bool = true) =
+  basis_pmatrix(underlying_lattice(O); copy)
+
 function basis_matrix_inverse(O::AssociativeAlgebraOrder; copy::Bool = true)
   B = basis_matrix_inverse(underlying_module(O))
   return copy ? deepcopy(B) : B

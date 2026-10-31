@@ -82,7 +82,9 @@
     @test LL == L
     @test LM == L
 
-    @test matrix(basis_matrix(L)) == identity_matrix(K, dim(A))
+    @test matrix(basis_pmatrix(L)) == identity_matrix(K, dim(A))
+    @test_throws ArgumentError basis_matrix(L)
+    @test_throws ArgumentError coordinates(zero(L))
     @test length(Hecke.pseudo_basis(L)) == dim(A)
     @test_throws ArgumentError basis(L)
 
@@ -95,8 +97,9 @@
 
     @test Hecke.lattice(A, O, Hecke.pseudo_basis(LPB)) == LPB
 
-    @test basis_matrix(LPB; copy = false) === basis_matrix(Hecke.underlying_module(LPB))
-    copied = basis_matrix(LPB)
+    @test basis_pmatrix(LPB; copy = false) ===
+          basis_pmatrix(Hecke.underlying_module(LPB))
+    copied = basis_pmatrix(LPB)
     matrix(copied)[1, 1] = K(99)
     Hecke.coefficient_ideals(copied)[1] = fractional_ideal(O, O(99))
     @test LPB == LPM

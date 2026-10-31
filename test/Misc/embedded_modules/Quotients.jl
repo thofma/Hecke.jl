@@ -30,7 +30,7 @@ end
 
 @testset "Normal-form remainders" begin
   function test_remainder(M, N, x, z)
-    c = coordinates(x)
+    c = Hecke.EmbeddedModules._coordinates(x)
     a = Hecke.ambient_coordinates(x)
     @test Hecke.ambient_coordinates(z) in N
     y = mod(x, N)
@@ -39,7 +39,7 @@ end
     @test Hecke.ambient_coordinates(y) in M
     @test mod(y, N) == y
     @test mod(x + z, N) == mod(x - z, N) == y
-    @test coordinates(x) == c
+    @test Hecke.EmbeddedModules._coordinates(x) == c
     @test Hecke.ambient_coordinates(x) == a
   end
 
@@ -117,7 +117,7 @@ end
       end
       N = Hecke.embedded_module(R, K,
             Hecke.pseudo_matrix(R, K[p 0; 0 p^2]*B, [I, J]))
-      @test coordinates(mod(x, N)) ==
+      @test pseudo_coordinates(mod(x, N)) ==
             elem_type(K)[mod(a, p*I), mod(b, p^2*J)]
       @test !([one(K) for _ in 1:3] in M)
       Z = Hecke.zero_embedded_module(R, K, 3)

@@ -57,7 +57,7 @@ end
 
 # Dedekind domain with given pseudo-element
 function _in((a, id)::Tuple, M::EmbeddedModule{_DD})
-  MB = basis_matrix(M)
+  MB = basis_pmatrix(M)
   if a isa Vector
     a = matrix(overring(M), 1, length(a), a)
   end
@@ -76,7 +76,7 @@ end
 
 function _in(a::MatrixElem, M::EmbeddedModule{_DD}, ::Val{with_coordinates} = Val(false)) where {with_coordinates}
   @req ncols(a) == ambient_rank(M) "The matrix has the wrong number of columns"
-  B = basis_matrix(M)
+  B = basis_pmatrix(M)
   if with_coordinates
     c = zero_matrix(overring(M), nrows(a), nrows(B))
   end
@@ -97,7 +97,8 @@ function _in(a::MatrixElem, M::EmbeddedModule{_DD}, ::Val{with_coordinates} = Va
 end
 
 function _in(N::PMat, M::EmbeddedModule{_DD})
-  return Hecke._spans_subset_of_pseudohnf(N, basis_matrix(M); shape = :lowerleft)
+  return Hecke._spans_subset_of_pseudohnf(N, basis_pmatrix(M);
+                                         shape = :lowerleft)
 end
 
 _map_to_ambient(x, M) = x
@@ -137,7 +138,7 @@ function _embedded_module_hash(M::EmbeddedModule{_PID}, h::UInt)
 end
 
 function _embedded_module_hash(M::EmbeddedModule{_DD}, h::UInt)
-  P = basis_matrix(M)
+  P = basis_pmatrix(M)
   return hash(Hecke.coefficient_ideals(P), hash(matrix(P), h))
 end
 
@@ -186,7 +187,7 @@ function _module_index(N::EmbeddedModule{_DD}, M::EmbeddedModule{_DD})
   @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
   @req overring(M) === Hecke.field(R) "The overring must be the fraction field"
   iszero(rank(M)) && return ideal(R, one(R))
-  P, Q = basis_matrix(N), basis_matrix(M)
+  P, Q = basis_pmatrix(N), basis_pmatrix(M)
   # The quotient of the top exterior powers is det(P)/det(Q), including
   # both sets of coefficient ideals (Cohen, Advanced Topics, Section 1.4).
   # For a proper rational subspace, express P in the rational basis of Q.

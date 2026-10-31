@@ -38,7 +38,7 @@ function to_old_world(O::AssociativeAlgebraOrder)
       Hecke.order(A, R, basis_matrix(O); cached = false)
     else
       @req R isa Hecke.NumFieldOrder && base_ring(A) isa Hecke.NumField "No legacy order representation for this coefficient ring"
-      B = basis_matrix(O)
+      B = basis_pmatrix(O)
       if iszero(dim(A))
         # The legacy full-rank pseudo-HNF requires a nonempty matrix.
         Hecke.order_type(A)(A, B)
@@ -89,7 +89,7 @@ function image(f::AssociativeAlgebraOrderLegacyMap,
   @req coefficient_ring(I) === R "The coefficient rings do not agree"
   @req base_ring(I) === O || base_ring(I) === R "The lattice has a different acting order"
   side = base_ring(I) === O ? I.side : :nothing
-  B = basis_matrix(I)
+  B = OO isa Hecke.AlgAssRelOrd ? basis_pmatrix(I) : basis_matrix(I)
   in_hnf = iszero(dim(A))
   if OO isa Hecke.AlgAssRelOrd
     # Legacy relative ideals retain dim(A) rows, including zero rows at the

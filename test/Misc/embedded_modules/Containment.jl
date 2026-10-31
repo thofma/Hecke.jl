@@ -58,8 +58,9 @@ end
             pseudo_matrix(R, B*G, [p*I, I]); overstructure = V)
       P = Hecke.embedded_module(R, K,
             pseudo_matrix(R, B*G, [p^2*I, p*I]); overstructure = V)
-      original_M, original_N = deepcopy(basis_matrix(M)),
-                               deepcopy(basis_matrix(N))
+      basis_data = Hecke.EmbeddedModules._basis_data
+      original_M, original_N = deepcopy(basis_data(M)),
+                               deepcopy(basis_data(N))
       @test (@inferred module_index(N, M)) == numerator(p*I)
       @test module_index(N, M; check = false) == numerator(p*I)
       @test module_index(P, N)*module_index(N, M) == module_index(P, M)
@@ -72,7 +73,7 @@ end
       @test Q == M
       @test module_index(Q, M) == ideal(R, one(R))
       @test module_index(N, Q) == module_index(N, M)
-      @test basis_matrix(M) == original_M && basis_matrix(N) == original_N
+      @test basis_data(M) == original_M && basis_data(N) == original_N
       @test_throws ArgumentError module_index(M, N)
       @test_throws ArgumentError module_index(M, N; check = false)
 

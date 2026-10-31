@@ -196,11 +196,11 @@ end
   @test base_ring(preimage(f, H; side = :twosided)) === O
   @test_throws ArgumentError preimage(f, f(S); side = :right)
   O2 = AlgebraOrders.order(C)
-  OO2 = Hecke.order(A, basis_matrix(O))
+  OO2 = Hecke.order(A, basis_pmatrix(O))
   @test_throws ArgumentError f(one(O2))
   @test_throws ArgumentError f \ one(OO2)
   @test_throws ArgumentError f(lattice(A, O2, C))
-  @test_throws ArgumentError f \ Hecke.ideal(A, OO2, basis_matrix(O))
+  @test_throws ArgumentError f \ Hecke.ideal(A, OO2, basis_pmatrix(O))
   @test_throws ArgumentError f \ Hecke.ideal(matrix_algebra(QQ, 2),
                                            identity_matrix(QQ, 4))
   R2 = maximal_order(Hecke.GenOrd(ZZ, K))
@@ -210,13 +210,13 @@ end
   H2 = Hecke.ideal(A, B2)
   @test_throws ArgumentError f \ H2
 
-  B0 = basis_matrix(C)
+  B0 = basis_pmatrix(C)
   J = f(C)
   matrix(basis_pmatrix(J; copy = false))[1, 1] = K(99)
-  @test basis_matrix(C) == B0
+  @test basis_pmatrix(C) == B0
   ideals = coefficient_ideals(basis_pmatrix(OO; copy = false))
   ideals[1] = K(2)*ideals[1]
-  @test basis_matrix(O) == B0
+  @test basis_pmatrix(O) == B0
 
   kt, t = rational_function_field(GF(5), :t; cached = false)
   F, = function_field(polynomial(kt, [-t^3 - t - 1, 0, 1]); cached = false)

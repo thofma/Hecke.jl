@@ -49,9 +49,7 @@ function _scale_lattice(x, L::AssociativeAlgebraLattice)
   if iszero(x)
     return _lattice_like(L, EmbeddedModules._zero_module_like(underlying_module(L)))
   end
-  B = x*basis_matrix(L, copy = false)
-  N = lattice(ambient_space(L), coefficient_ring(L), B)
-  return _lattice_like(L, underlying_module(N))
+  return _lattice_like(L, x*underlying_module(L))
 end
 
 function *(x::IntegerUnion, L::AssociativeAlgebraLattice)

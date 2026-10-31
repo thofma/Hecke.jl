@@ -88,11 +88,14 @@ end
 @doc raw"""
     coordinates(x::AssociativeAlgebraLatticeElem; copy::Bool = true)
 
-Return the basis coordinates of `x`. Over a Dedekind domain these are fraction
-field elements in the respective pseudo-basis coefficient ideals.
+Return the coefficient-ring basis coordinates of `x` over a PID.
+Throw an error for Dedekind coefficients; use `pseudo_coordinates` instead.
 """
 coordinates(x::AssociativeAlgebraLatticeElem; copy::Bool = true) =
   coordinates(x.elem_in_module; copy)
+
+pseudo_coordinates(x::AssociativeAlgebraLatticeElem; copy::Bool = true) =
+  pseudo_coordinates(x.elem_in_module; copy)
 
 ambient_coordinates(x::AssociativeAlgebraLatticeElem; copy::Bool = true) =
   ambient_coordinates(x.elem_in_module; copy)
@@ -105,15 +108,18 @@ ambient_coordinates(x::AssociativeAlgebraLatticeElem; copy::Bool = true) =
 
 function +(x::AssociativeAlgebraLatticeElem, y::AssociativeAlgebraLatticeElem)
   @req parent(x) === parent(y) "The elements have different parent lattices"
-  return parent(x)(coordinates(x; copy = false) + coordinates(y; copy = false); check = false)
+  return AssociativeAlgebraLatticeElem(parent(x),
+                                      elem_in_module(x) + elem_in_module(y))
 end
 
 function -(x::AssociativeAlgebraLatticeElem, y::AssociativeAlgebraLatticeElem)
   @req parent(x) === parent(y) "The elements have different parent lattices"
-  return parent(x)(coordinates(x; copy = false) - coordinates(y; copy = false); check = false)
+  return AssociativeAlgebraLatticeElem(parent(x),
+                                      elem_in_module(x) - elem_in_module(y))
 end
 
--(x::AssociativeAlgebraLatticeElem) = parent(x)(-coordinates(x; copy = false); check = false)
+-(x::AssociativeAlgebraLatticeElem) =
+  AssociativeAlgebraLatticeElem(parent(x), -elem_in_module(x))
 
 function *(a::IntegerUnion, x::AssociativeAlgebraLatticeElem)
   return _scale_lattice_element(coefficient_ring(parent(x))(a), x)
@@ -124,15 +130,12 @@ end
 function _scale_lattice_element(a::RingElem, x::AssociativeAlgebraLatticeElem)
   L = parent(x)
   @req parent(a) === coefficient_ring(L) "The scalar does not belong to the coefficient ring"
-  M = underlying_module(L)
-  C = _coordinate_ring(M)
-  c = C === ring(M) ? a : image(fraction_map(M), a)
-  return L(elem_type(C)[c * b for b in coordinates(x; copy = false)]; check = false)
+  return AssociativeAlgebraLatticeElem(L, a*elem_in_module(x))
 end
 
 *(x::AssociativeAlgebraLatticeElem, a::Union{IntegerUnion, RingElem}) = a * x
 
-iszero(x::AssociativeAlgebraLatticeElem) = all(iszero, coordinates(x; copy = false))
+iszero(x::AssociativeAlgebraLatticeElem) = iszero(elem_in_module(x))
 
 ################################################################################
 #
@@ -141,11 +144,11 @@ iszero(x::AssociativeAlgebraLatticeElem) = all(iszero, coordinates(x; copy = fal
 ################################################################################
 
 function ==(x::AssociativeAlgebraLatticeElem, y::AssociativeAlgebraLatticeElem)
-  return parent(x) === parent(y) && coordinates(x; copy = false) == coordinates(y; copy = false)
+  return parent(x) === parent(y) && elem_in_module(x) == elem_in_module(y)
 end
 
 function Base.hash(x::AssociativeAlgebraLatticeElem, h::UInt)
-  return hash(coordinates(x; copy = false), hash(objectid(parent(x)), h))
+  return hash(elem_in_module(x), hash(objectid(parent(x)), h))
 end
 
 function Base.deepcopy_internal(x::AssociativeAlgebraLatticeElem, dict::IdDict)

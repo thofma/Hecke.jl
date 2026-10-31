@@ -824,6 +824,7 @@ export principal_subfields
 export pselmer_group
 export pselmer_group_fac_elem
 export pseudo_basis
+export pseudo_coordinates
 export pseudo_hnf
 export pseudo_hnf_with_transform
 export pseudo_matrix

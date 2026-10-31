@@ -130,6 +130,9 @@ pseudo_basis(I::AssociativeAlgebraOrderIdeal; copy::Bool = true) =
 basis_matrix(I::AssociativeAlgebraOrderIdeal; copy::Bool = true) =
   basis_matrix(coefficient_lattice(I); copy)
 
+basis_pmatrix(I::AssociativeAlgebraOrderIdeal; copy::Bool = true) =
+  basis_pmatrix(coefficient_lattice(I); copy)
+
 is_compatible(I::AssociativeAlgebraOrderIdeal,
               J::AssociativeAlgebraOrderIdeal) = base_ring(I) === base_ring(J)
 

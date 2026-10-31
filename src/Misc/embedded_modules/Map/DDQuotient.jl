@@ -4,7 +4,7 @@ codomain(f::EmbeddedModuleDataDDQuotient) = f.codomain
 
 function image(f::EmbeddedModuleDataDDQuotient, x::EmbeddedModuleElem)
   @req parent(x) === domain(f) "Element not in domain"
-  return codomain(f)(coordinates(x; copy = false))
+  return codomain(f)(pseudo_coordinates(x; copy = false))
 end
 
 function preimage(f::EmbeddedModuleDataDDQuotient, y)

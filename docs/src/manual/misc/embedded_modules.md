@@ -149,15 +149,16 @@ nothing
 ## Elements and coordinates
 
 An `EmbeddedModuleElem` can store both coordinates with respect to a module
-basis and coordinates in the ambient space. Either representation is computed
+basis or pseudo-basis and coordinates in the ambient space. Either is computed
 from the other when needed and then cached.
 
 The low-level constructors `_element_from_coordinates` and
 `_element_from_ambient_coordinates` are useful to code that wraps embedded
-modules in a higher-level structure. The former takes a vector over $R$; the
-latter takes a vector over $S$ and, by default, checks that it belongs to the
-module. Passing `check = false` skips this membership check and should only be
-done when containment is already known.
+modules in a higher-level structure. The former takes basis coordinates over
+$R$ for a PID, or pseudo-basis coordinates in the coefficient ideals for a
+Dedekind domain. The latter takes a vector over $S$ and checks membership in
+the module. Passing `check = false` skips this membership check and should
+only be done when containment is already known.
 
 ```@example embedded_modules_integer
 a = Hecke._element_from_coordinates(M, ZZRingElem[2, -1])
@@ -194,17 +195,32 @@ normal-form algorithm appropriate for `R`.
 |:--|:--|
 | `generator_matrix(M)` | the original generating matrix or pseudo-matrix |
 | `basis(M)` | a basis of module elements for PID coefficients |
-| `basis_matrix(M)` | a cached basis matrix or pseudo-basis matrix |
+| `basis_matrix(M)` | a basis matrix over the overring, for PID coefficients |
+| `basis_pmatrix(M)` | a pseudo-basis matrix, for Dedekind coefficients |
 | `rank(M)` | the rank of the module over `ring(M)` |
 | `ambient_rank(M)` | the dimension $n$ of the ambient space $S^n$ |
 | `has_full_rank(M)` | whether `rank(M) == ambient_rank(M)` |
-| `basis_matrix_inverse(M)` | the inverse of a full-rank basis matrix |
+| `basis_matrix_inverse(M)` | the inverse of a full-rank PID basis matrix |
 
 For PID coefficients, `basis_matrix(M)` is a matrix over `overring(M)`.
 `basis_matrix_components(M)` gives an integral numerator matrix over `ring(M)`
-and a common denominator. For Dedekind coefficients, `basis_matrix(M)` returns
-a pseudo-matrix; its matrix and coefficient ideals can be accessed with
-`matrix` and `coefficient_ideals`.
+and a common denominator. For Dedekind coefficients, use `basis_pmatrix(M)`;
+its matrix and coefficient ideals are available through `matrix` and
+`coefficient_ideals`. Calling `basis_matrix(M)` for a Dedekind module throws
+an error, including when the module happens to be free.
+
+Likewise, `coordinates(x)` returns coefficient-ring basis coordinates for a
+PID module and throws for a Dedekind module. Use `pseudo_coordinates(x)` for
+the latter: its entries lie in the overring and in the respective coefficient
+ideals of the pseudo-basis. In both cases, `ambient_coordinates(x)` gives
+coordinates in the fixed ambient space. These accessor conventions also
+apply to associative algebra lattices and orders.
+
+```@docs
+basis_matrix(::EmbeddedModule{_PID})
+basis_pmatrix(::EmbeddedModule{_DD})
+pseudo_coordinates
+```
 
 ```@example embedded_modules_integer
 @assert rank(M) == 2
@@ -807,7 +823,7 @@ w = elem_type(K)[K(1)//2, K(0)]
 @assert Hecke._pseudo_element(v, O) in M
 @assert !(Hecke._pseudo_element(w, O) in M)
 
-N = Hecke.embedded_module(O, K, 2*basis_matrix(M))
+N = Hecke.embedded_module(O, K, 2*basis_pmatrix(M))
 @assert M + N == M
 @assert intersect(M, N) == N
 nothing

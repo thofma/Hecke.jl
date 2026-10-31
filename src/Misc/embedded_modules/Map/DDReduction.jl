@@ -8,7 +8,7 @@ function image(f::EmbeddedModuleDataDDReduction, x::EmbeddedModuleElem)
   @req parent(x) === domain(f) "Element not in domain"
   V = codomain(f)
   F = base_ring(V)
-  c = coordinates(x; copy = false)
+  c = pseudo_coordinates(x; copy = false)
   v = elem_type(F)[image(f.field_map, c[i]/f.local_generators[i])
                    for i in eachindex(c)]
   if f.reduction_matrix !== nothing

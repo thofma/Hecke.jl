@@ -19,8 +19,9 @@ end
   function test_linear_image(M, N, A, expected)
     f = Hecke.EmbeddedModules.linear_image
     R, K = Hecke.ring(M), Hecke.overring(M)
+    basis_data = Hecke.EmbeddedModules._basis_data
     V = Hecke.overstructure(expected)
-    original_A, original_M = deepcopy(A), deepcopy(basis_matrix(M))
+    original_A, original_M = deepcopy(A), deepcopy(basis_data(M))
     L = @inferred f(M, A; overstructure = V)
     @test L == expected
     @test Hecke.ring(L) === R && Hecke.overring(L) === K
@@ -32,6 +33,13 @@ end
     B = K[1; 0;;]
     @test f(M, A*B) == f(f(M, A), B)
     @test issubset(f(N, A), f(M, A))
+    p = A[1, 2]
+    @test f(p*M, A) == p*f(M, A)
+    @test inv(p)*(p*M) == M
+    @test M*p == p*M
+    @test iszero(rank(0*M))
+    @test Hecke.overstructure(0*M) === Hecke.overstructure(M)
+    @test_throws ArgumentError GF(11)(1)*M
     @test f(M, identity_matrix(K, 3);
             overstructure = Hecke.overstructure(M)) == M
     Z = Hecke.embedded_module(R, K, zero_matrix(K, 0, 2))
@@ -47,7 +55,7 @@ end
     @test_throws ArgumentError f(M, zero_matrix(ZZ, 3, 2))
     @test_throws ArgumentError f(M, zero_matrix(K, 2, 2))
     @test_throws ArgumentError f(Z3, zero_matrix(K, 2, 2))
-    @test A == original_A && basis_matrix(M) == original_M
+    @test A == original_A && basis_data(M) == original_M
   end
 
   F, t = rational_function_field(GF(7), "t")
@@ -104,10 +112,11 @@ end
 @testset "Intersections with rational spaces" begin
   function test_rational_intersection(M, L, line, G, p)
     R, K = Hecke.ring(M), Hecke.overring(M)
+    basis_data = Hecke.EmbeddedModules._basis_data
     V = Hecke.overstructure(M)
     f = Hecke.intersect_with_rational_space
     B = vcat(G[1:1, :] + G[2:2, :], G[3:3, :])
-    original_B, original_M = deepcopy(B), deepcopy(basis_matrix(M))
+    original_B, original_M = deepcopy(B), deepcopy(basis_data(M))
     N = @inferred f(M, B)
     @test N == L
     @test Hecke.ring(N) === R && Hecke.overring(N) === K
@@ -116,9 +125,9 @@ end
     @test rank(N) == 2
     @test issubset(N, M)
     Q = kernel(B; side = :right)
-    @test iszero(matrix(basis_matrix(N))*Q)
+    @test iszero(matrix(basis_data(N))*Q)
     @test rank(N) == rank(M) + rank(B) -
-                    rank(vcat(matrix(basis_matrix(M)), B))
+                    rank(vcat(matrix(basis_data(M)), B))
     U = K[inv(p) 1; 0 p^2]
     @test f(M, U*B) == N
     @test f(M, vcat(B, B[1:1, :] + B[2:2, :],
@@ -145,7 +154,7 @@ end
       @test (v in N) == (v in M && iszero(vQ))
       @test (v in N) == (v in M && [p*x for x in v] in N)
     end
-    @test B == original_B && basis_matrix(M) == original_M
+    @test B == original_B && basis_data(M) == original_M
     @test_throws ArgumentError f(M, zero_matrix(ZZ, 1, 3))
     @test_throws ArgumentError f(M, zero_matrix(K, 1, 4))
     @test_throws ArgumentError f(Z, zero_matrix(K, 0, 4))
@@ -215,9 +224,10 @@ end
 @testset "Preimages under injective ambient maps" begin
   function test_ambient_preimage(M, expected, line, G, p)
     R, K = Hecke.ring(M), Hecke.overring(M)
+    basis_data = Hecke.EmbeddedModules._basis_data
     V = Hecke.overstructure(expected)
     B = vcat(G[1:1, :] + G[2:2, :], G[3:3, :])
-    original_B, original_M = deepcopy(B), deepcopy(basis_matrix(M))
+    original_B, original_M = deepcopy(B), deepcopy(basis_data(M))
     N = @inferred preimage(B, M; overstructure = V)
     @test N == expected
     @test Hecke.ring(N) === R && Hecke.overring(N) === K
@@ -266,7 +276,7 @@ end
     @test Hecke.overstructure(Z0) === W
     ZZ0 = Hecke.embedded_module(R, K, zero_matrix(K, 0, 0))
     @test preimage(zero_matrix(K, 0, 0), ZZ0) == ZZ0
-    @test B == original_B && basis_matrix(M) == original_M
+    @test B == original_B && basis_data(M) == original_M
     @test_throws ArgumentError preimage(zero_matrix(ZZ, 1, 3), M)
     @test_throws ArgumentError preimage(zero_matrix(K, 1, 4), M)
     @test_throws ArgumentError preimage(vcat(B, B[1:1, :]), M)
@@ -422,6 +432,7 @@ end
 @testset "Module duality and bilinear operations" begin
   function test_dual_bilinear_modules(M, N)
     R, K = Hecke.ring(M), Hecke.overring(M)
+    basis_data = Hecke.EmbeddedModules._basis_data
     V = Hecke.overstructure(M)
     D, F = dual(M), dual(N)
     @test dual(M) === D

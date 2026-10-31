@@ -33,7 +33,7 @@ function _ideal_from_module(M::EmbeddedModule{_PID})
 end
 
 function _ideal_from_module(M::EmbeddedModule{_DD})
-  B = basis_matrix(M)
+  B = basis_pmatrix(M)
   I = matrix(B)[1, 1]*Hecke.coefficient_ideals(B)[1]
   @req Hecke.is_integral(I) "Module not contained in coefficient ring"
   Hecke.simplify(I)
@@ -51,7 +51,7 @@ function *(I::Union{Hecke.NumFieldOrderIdeal, Hecke.NumFieldOrderFractionalIdeal
                    Hecke.GenOrdIdl, Hecke.GenOrdFracIdl}, M::EmbeddedModule{_DD})
   @req Hecke.order(I) === ring(M) "Ideal must belong to the coefficient ring"
   iszero(I) && return _zero_module_like(M)
-  B = basis_matrix(M)
+  B = basis_pmatrix(M)
   P = Hecke.pseudo_matrix(ring(M), matrix(B),
                          [I * J for J in Hecke.coefficient_ideals(B)])
   return embedded_module(ring(M), overring(M), P;
@@ -67,7 +67,7 @@ function _sum(M::EmbeddedModule, N::EmbeddedModule, ::Type{_PID})
 end
 
 function _sum(M::EmbeddedModule, N::EmbeddedModule, ::Type{_DD})
-  P = vcat(basis_matrix(M), basis_matrix(N))
+  P = vcat(basis_pmatrix(M), basis_pmatrix(N))
   return embedded_module(ring(M), overring(M), P; overstructure = overstructure(M))
 end
 
@@ -100,8 +100,8 @@ function _intersect(M::EmbeddedModule, N::EmbeddedModule, ::Type{_DD})
     return _zero_module_like(M)
   end
 
-  PM = deepcopy(basis_matrix(M))
-  PN = deepcopy(basis_matrix(N))
+  PM = deepcopy(basis_pmatrix(M))
+  PN = deepcopy(basis_pmatrix(N))
   if nrows(PN) > nrows(PM)
     PM, PN = PN, PM
   end
@@ -125,6 +125,36 @@ function intersect(M::EmbeddedModule, N::EmbeddedModule)
   return _intersect(M, N, _ring_type(M))
 end
 
+@doc raw"""
+    *(a, M::EmbeddedModule)
+    *(M::EmbeddedModule, a)
+
+Return the scalar multiple of `M` by `a`. The scalar must belong to `ring(M)`
+or `overring(M)`, or be an integer or rational number coercible into the
+overring. Preserve the coefficient ring, overring, and ambient object of `M`.
+"""
+function *(a::Union{Integer, Rational, RingElem}, M::EmbeddedModule)
+  R, K = ring(M), overring(M)
+  if a isa RingElem
+    @req parent(a) === R || parent(a) === K "The scalar has a different parent"
+  end
+  c = a isa RingElem && parent(a) === R ? image(fraction_map(M), a) : K(a)
+  return _scale_module(M, c)
+end
+
+*(M::EmbeddedModule, a::Union{Integer, Rational, RingElem}) = a*M
+
+function _scale_module(M::EmbeddedModule{_PID}, a)
+  return embedded_module(ring(M), overring(M), a*basis_matrix(M);
+                         overstructure = overstructure(M))
+end
+
+function _scale_module(M::EmbeddedModule{_DD}, a)
+  iszero(a) && return _zero_module_like(M)
+  return embedded_module(ring(M), overring(M), a*basis_pmatrix(M);
+                         overstructure = overstructure(M))
+end
+
 function _linear_image(M::EmbeddedModule{_PID}, A::MatElem, V)
   B = basis_matrix(M)*A
   return embedded_module(ring(M), overring(M), B; overstructure = V)
@@ -134,7 +164,7 @@ function _linear_image(M::EmbeddedModule{_DD}, A::MatElem, V)
   R, K = ring(M), overring(M)
   @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
   @req K === Hecke.field(R) "The overring must be the fraction field"
-  P = basis_matrix(M)
+  P = basis_pmatrix(M)
   # Applying a K-linear map leaves the coefficient ideals unchanged.
   B = matrix(P)*A
   Q = Hecke.pseudo_matrix(R, B, Hecke.coefficient_ideals(P))
@@ -173,7 +203,7 @@ end
 
 function _kernel_module(M::EmbeddedModule{_DD}, H::PMat, T::MatElem)
   r = count(i -> is_zero_row(matrix(H), i), 1:nrows(H))
-  B = sub(T, 1:r, 1:ncols(T))*matrix(basis_matrix(M))
+  B = sub(T, 1:r, 1:ncols(T))*matrix(basis_pmatrix(M))
   P = Hecke.pseudo_matrix(ring(M), B, Hecke.coefficient_ideals(H)[1:r])
   return embedded_module(ring(M), overring(M), P;
                          overstructure = overstructure(M))
@@ -187,7 +217,7 @@ function _intersect_with_rational_space(M::EmbeddedModule{_PID}, Q::MatElem)
 end
 
 function _intersect_with_rational_space(M::EmbeddedModule{_DD}, Q::MatElem)
-  C = matrix(basis_matrix(M))*Q
+  C = matrix(basis_pmatrix(M))*Q
   iszero(C) && return M
   # Retain the coefficient ideals in the pseudo-Hermite relations, using
   # Cohen, Advanced Topics in Computational Number Theory, Section 1.4.
@@ -224,7 +254,7 @@ function _preimage_basis_data(M::EmbeddedModule{_DD}, X::MatElem)
   # Use Cohen's pseudo-basis conventions (Advanced Topics in Computational
   # Number Theory, Section 1.4), with basis vectors stored as rows.
   return Hecke.pseudo_matrix(ring(M), X,
-           deepcopy(Hecke.coefficient_ideals(basis_matrix(M))))
+           deepcopy(Hecke.coefficient_ideals(basis_pmatrix(M))))
 end
 
 @doc raw"""
@@ -248,7 +278,7 @@ function preimage(B::MatElem, M::EmbeddedModule; overstructure = nothing)
   # Intersect with the image, then solve X*B = P for its basis or
   # pseudo-basis matrix P. Injectivity makes the solution unique.
   J = intersect_with_rational_space(M, B)
-  P = matrix(basis_matrix(J))
+  P = matrix(_basis_data(J))
   if iszero(nrows(P))
     X = zero_matrix(overring(M), 0, nrows(B))
   else
@@ -276,7 +306,7 @@ function _dual_module(M::EmbeddedModule{_DD}, V)
   R, K = ring(M), overring(M)
   @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
   @req K === Hecke.field(R) "The overring must be the fraction field"
-  P = basis_matrix(M)
+  P = basis_pmatrix(M)
   B = transpose(inv(matrix(P)))
   T = Hecke.fractional_ideal_type(R)
   I = T[inv(a) for a in Hecke.coefficient_ideals(P)]
@@ -284,7 +314,7 @@ function _dual_module(M::EmbeddedModule{_DD}, V)
                       overstructure = V)
   # Unlike a PID basis, a pseudo-basis must be in lower-left normal form
   # for the module containment routines. Normalization stays in the backend.
-  basis_matrix(D)
+  basis_pmatrix(D)
   return D
 end
 
@@ -319,8 +349,8 @@ function _bilinear_image_data(M::EmbeddedModule{_DD},
   R, K = ring(M), overring(M)
   @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
   @req K === Hecke.field(R) "The overring must be the fraction field"
-  I = Hecke.coefficient_ideals(basis_matrix(M))
-  J = Hecke.coefficient_ideals(basis_matrix(N))
+  I = Hecke.coefficient_ideals(basis_pmatrix(M))
+  J = Hecke.coefficient_ideals(basis_pmatrix(N))
   T = Hecke.fractional_ideal_type(R)
   C = T[a*b for a in I for b in J]
   P = Hecke.pseudo_matrix(R, B, C)
@@ -352,7 +382,7 @@ function bilinear_image(M::EmbeddedModule, N::EmbeddedModule, f, d::Int;
   @req ring(M) === ring(N) "The modules must have the same coefficient ring"
   @req overring(M) === overring(N) "The modules must have the same overring"
   @req d >= 0 "The image dimension must be nonnegative"
-  A, B = matrix(basis_matrix(M)), matrix(basis_matrix(N))
+  A, B = matrix(_basis_data(M)), matrix(_basis_data(N))
   C = zero_matrix(overring(M), nrows(A)*nrows(B), d)
   for i in 1:nrows(A), j in 1:nrows(B)
     v = f(A[i, :], B[j, :])

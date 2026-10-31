@@ -51,6 +51,9 @@ end
 coordinates(x::AssociativeAlgebraOrderElem; copy::Bool = true) =
   coordinates(elem_in_lattice(x); copy)
 
+pseudo_coordinates(x::AssociativeAlgebraOrderElem; copy::Bool = true) =
+  pseudo_coordinates(elem_in_lattice(x); copy)
+
 ambient_coordinates(x::AssociativeAlgebraOrderElem; copy::Bool = true) =
   ambient_coordinates(elem_in_lattice(x); copy)
 

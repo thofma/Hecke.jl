@@ -18,8 +18,9 @@
         @test parent(y) === L
         @test x - y in N
         @test mod(y, N) == y
-        @test coordinates(y) ==
-              coordinates(mod(Hecke.elem_in_module(x),
+        coords = R isa Hecke.AbsNumFieldOrder ? pseudo_coordinates : coordinates
+        @test coords(y) ==
+              coords(mod(Hecke.elem_in_module(x),
                               Hecke.underlying_module(N)))
       end
       @test mod(x, Z) == x

@@ -24,7 +24,7 @@ end
 function _mod_matrix(M::EmbeddedModule{_DD}, N::EmbeddedModule{_DD})
   @req Hecke.is_maximal(ring(M)) "The coefficient ring must be a maximal order"
   @req issubset(N, M) "Not a submodule"
-  A, B = basis_matrix(M), basis_matrix(N)
+  A, B = basis_pmatrix(M), basis_pmatrix(N)
   if iszero(nrows(B))
     T = zero_matrix(overring(M), 0, nrows(A))
   else
@@ -88,7 +88,7 @@ Neither `x` nor the module representations are modified.
 function mod(x::EmbeddedModuleElem, N::EmbeddedModule)
   M = parent(x)
   H, pivots = _mod_data(M, N)
-  c = _reduce_mod!(coordinates(x), H, pivots)
+  c = _reduce_mod!(_coordinates(x), H, pivots)
   return _element_from_coordinates(M, c; check = false)
 end
 
@@ -108,8 +108,8 @@ end
 function quo(M::EmbeddedModule{_DD}, N::EmbeddedModule{_DD})
   _check_compatible(M, N)
   @req issubset(N, M) "Not a submodule"
-  A = basis_matrix(M)
-  B = basis_matrix(N)
+  A = basis_pmatrix(M)
+  B = basis_pmatrix(N)
   if iszero(nrows(B))
     C = zero_matrix(overring(M), 0, nrows(A))
   else
@@ -197,7 +197,7 @@ function _dd_reduction_data(M::EmbeddedModule{_DD}, p)
   KtoF = Hecke.extend(RtoF, overring(M))
   u = image(fraction_map(M), Hecke.uniformizer(p))
   iu = inv(u)
-  ideals = Hecke.coefficient_ideals(basis_matrix(M))
+  ideals = Hecke.coefficient_ideals(basis_pmatrix(M))
   s = Vector{elem_type(overring(M))}(undef, length(ideals))
   lifts = similar(s)
   # Normalize at p and choose global lifts of the local basis.
@@ -227,8 +227,9 @@ function quotient_vector_space(M::EmbeddedModule{_DD}, N::EmbeddedModule{_DD}, p
   @req issubset(pM, N) "Quotient must be annihilated by the prime ideal"
 
   # Write a local basis of N in the local coordinates of M.
-  BN = basis_matrix(N)
-  fl, C = can_solve_with_solution(matrix(basis_matrix(M)), matrix(BN); side = :left)
+  BN = basis_pmatrix(N)
+  fl, C = can_solve_with_solution(matrix(basis_pmatrix(M)), matrix(BN);
+                                 side = :left)
   @assert fl
   A = zero_matrix(F, nrows(C), ncols(C))
   iu = inv(u)

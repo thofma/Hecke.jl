@@ -1,3 +1,5 @@
+function basis_pmatrix end
+
 module EmbeddedModules
 
 import ..Hecke
@@ -28,6 +30,7 @@ import ..Hecke:
   _hnf_modular_eldiv,
   _preimage,
   basis,
+  basis_pmatrix,
   base_ring,
   can_solve_with_solution,
   change_base_ring,
@@ -105,6 +108,7 @@ export ambient_coordinates
 export ambient_rank
 export basis
 export basis_matrix
+export basis_pmatrix
 export basis_matrix_components
 export basis_matrix_inverse
 export basis_matrix_numerator
@@ -119,6 +123,7 @@ export module_index
 export overring
 export overstructure
 export quotient_vector_space
+export pseudo_coordinates
 export ring
 export set_basis_matrix
 export set_basis_matrix_components
@@ -152,6 +157,7 @@ import .EmbeddedModules:
   ambient_coordinates,
   ambient_rank,
   basis_matrix,
+  basis_pmatrix,
   basis_matrix_components,
   basis_matrix_inverse,
   basis_matrix_numerator,
@@ -168,6 +174,7 @@ import .EmbeddedModules:
   overstructure,
   quotient_embedded_module,
   quotient_vector_space,
+  pseudo_coordinates,
   ring,
   ring_map,
   set_basis_matrix,

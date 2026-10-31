@@ -70,7 +70,8 @@ end
   fullrank::Int          # 0 (unknown) 1 (yes) 2 (no)
   rank::Int              # rank(?) of M \otimes S
   index_multiple
-  basis_matrix           # might also be a pseudo-matrix? unique?
+  basis_matrix
+  basis_pmatrix
   basis_matrix_inverse
   basis_matrix_numerator
   denominator

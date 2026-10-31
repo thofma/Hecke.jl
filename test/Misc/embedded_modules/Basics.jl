@@ -140,6 +140,11 @@ end
                             overstructure = ambient)
 
   @test rank(M) == 2
+  @test_throws ArgumentError basis_matrix(M)
+  @test Hecke.is_known(basis_pmatrix, M)
+  @test !Hecke.is_known(basis_matrix, M)
+  @test !isdefined(M, :basis_matrix)
+  @test (@inferred basis_pmatrix(M)) === basis_pmatrix(M)
   @test Hecke.overstructure(M) === ambient
   @test Hecke._in(K[5//2 -6], M)
   @test !Hecke._in(K[1//4 0], M)
@@ -148,20 +153,22 @@ end
   Binv = inv(B)
   N = Hecke.embedded_module(R, K, B; overstructure = ambient,
                             is_basis_matrix = true, inverse = Binv)
-  @test matrix(basis_matrix(N)) === B
-  @test basis_matrix_inverse(N) === Binv
+  @test matrix(basis_pmatrix(N)) === B
+  @test_throws ArgumentError basis_matrix(N)
+  @test_throws ArgumentError basis_matrix_inverse(N)
   @test Hecke.overstructure(N) === ambient
   @test Hecke._in(K[2 3], N)
   @test !Hecke._in(K[1 0], N)
 
   P = Hecke.embedded_module(R, K, identity_matrix(R, 2);
                             is_basis_matrix = true)
-  @test matrix(basis_matrix(P)) == identity_matrix(K, 2)
+  @test matrix(basis_pmatrix(P)) == identity_matrix(K, 2)
   @test Hecke._in(K[1 0], P)
 
   Z = Hecke.zero_embedded_module(R, K, 3)
   @test rank(Z) == 0
   @test Hecke.ambient_rank(Z) == 3
   @test base_ring(Hecke.generator_matrix(Z)) === R
-  @test matrix(basis_matrix(Z)) == zero_matrix(K, 0, 3)
+  @test matrix(basis_pmatrix(Z)) == zero_matrix(K, 0, 3)
+  @test_throws ArgumentError basis_matrix(Z)
 end
