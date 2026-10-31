@@ -145,5 +145,14 @@
     @test is_invertible(matrix(h))
     @test all(m * matrix(h) == matrix(h) * T * m * inv(T) for m in gens)
   end
+
+  # Number field scalars act on module elements and distribute over addition.
+  let
+    K, a = quadratic_field(-5)
+    V = Amodule([identity_matrix(K, 2)])
+    x, y = V([one(K), a]), V([a, one(K)])
+    @test a*x == V([a, a^2])
+    @test a*(x + y) == a*x + a*y
+  end
 end
 

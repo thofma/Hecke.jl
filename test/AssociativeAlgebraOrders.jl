@@ -6,4 +6,5 @@
   include("AssociativeAlgebraOrders/Multipliers.jl")
   include("AssociativeAlgebraOrders/Invariants.jl")
   include("AssociativeAlgebraOrders/Ideals.jl")
+  include("AssociativeAlgebraOrders/Legacy.jl")
 end

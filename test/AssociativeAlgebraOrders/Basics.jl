@@ -105,3 +105,99 @@ end
     @test inv(zero(O)) == zero(O)
   end
 end
+
+# Order preimages and centers retain coefficient data and compatible ambients.
+@testset "Preimages of orders under algebra morphisms" begin
+  function test_order_preimage(O, expected, f, p)
+    A, B = domain(f), codomain(f)
+    R, K = base_ring(O), base_ring(B)
+    P = @inferred preimage(f, O)
+    @test P == expected
+    @test algebra(P) === A && base_ring(P) === R
+    @test degree(P) == dim(A) && rank(P) == dim(A)
+    @test one(A) in P
+    @test Hecke.defines_order(AlgebraOrders.underlying_lattice(P))
+    M = Hecke._preimage(f, Hecke.underlying_module(O))
+    @test Hecke.underlying_module(P) == M
+    @test Hecke.overstructure(M) === A
+    @test Hecke.overring(M) === K && Hecke.ring(M) === R
+    e = basis(A)[2]
+    for x in (zero(A), one(A), e, p*e, inv(p)*e,
+                one(A) + p*e, inv(p)*one(A) + e)
+      @test (x in P) == (f(x) in O)
+    end
+    @test preimage(Hecke.id_hom(B), O) == O
+
+    C, inclusion = center(B)
+    Z = @inferred preimage(inclusion, O)
+    @test algebra(Z) === C && base_ring(Z) === R
+    @test Z == AlgebraOrders.order(C, R, [one(C)])
+    @test one(C) in Z
+    @test Hecke.defines_order(AlgebraOrders.underlying_lattice(Z))
+    ZS, iota = @inferred center(O)
+    @test ZS == Z
+    @test algebra(ZS) === domain(iota) && codomain(iota) === B
+    @test base_ring(ZS) === R
+    @test center(O)[1] === ZS && center(O)[2] === iota
+    @test preimage(iota, O) == ZS
+    ZP, iotaP = @inferred center(P)
+    @test ZP == P
+    @test algebra(ZP) === domain(iotaP) && codomain(iotaP) === A
+    @test center(P)[1] === ZP && center(P)[2] === iotaP
+    @test all(b -> iotaP(b) == b, basis(A))
+    D = B(K[p 0; 0 1])
+    conjugation = hom(B, B, [D*b*inv(D) for b in basis(B)])
+    Q = preimage(conjugation, O)
+    @test AlgebraOrders.underlying_lattice(Q) ==
+          inv(D)*AlgebraOrders.underlying_lattice(O)*D
+
+    other = matrix_algebra(K, 2)
+    OO = AlgebraOrders.order(other, R, basis(other))
+    @test_throws ArgumentError preimage(f, OO)
+    scalar = matrix_algebra(K, 1)
+    e11 = B(K[1 0; 0 0])
+    corner = hom(scalar, B, [e11])
+    @test corner(one(scalar)) in O
+    @test_throws ArgumentError preimage(corner, O)
+    projection = hom(A, scalar, [one(scalar), zero(scalar)])
+    @test projection(one(A)) == one(scalar)
+    scalar_order = AlgebraOrders.order(scalar, R, basis(scalar))
+    @test_throws ArgumentError preimage(projection, scalar_order)
+    D0 = zero_algebra(K)
+    @test_throws ArgumentError preimage(
+      hom(D0, B, zero_matrix(K, 0, dim(B))), O)
+    ZO = AlgebraOrders.order(Hecke.zero_lattice(D0, R))
+    @test preimage(Hecke.id_hom(D0), ZO) == ZO
+    ZZ, iota0 = @inferred center(ZO)
+    @test ZZ == ZO
+    @test domain(iota0) === algebra(ZZ) && codomain(iota0) === D0
+    @test preimage(iota0, ZO) == ZZ
+  end
+
+  for (R, K, p) in algebra_order_test_rings()
+    Kt, t = polynomial_ring(K, "t")
+    A = associative_algebra(t^2)
+    B = matrix_algebra(K, 2)
+    e11, e12 = B(K[1 0; 0 0]), B(K[0 1; 0 0])
+    e21, e22 = B(K[0 0; 1 0]), B(K[0 0; 0 1])
+    O = AlgebraOrders.order(B, R, [e11, p*e12, inv(p)*e21, e22])
+    expected = AlgebraOrders.order(A, R, [one(A), p*basis(A)[2]])
+    test_order_preimage(O, expected, hom(A, B, [one(B), e12]), p)
+  end
+
+  for (R, K, I, p) in algebra_order_dedekind_test_rings()
+    U = fractional_ideal(ideal(R, one(R)))
+    Kt, t = polynomial_ring(K, "t")
+    A = associative_algebra(t^2)
+    B = matrix_algebra(K, 2)
+    e11, e12 = B(K[1 0; 0 0]), B(K[0 1; 0 0])
+    e21, e22 = B(K[0 0; 1 0]), B(K[0 0; 0 1])
+    O = AlgebraOrders.order(lattice(B, R,
+          [Hecke._pseudo_element(e11, U), Hecke._pseudo_element(e12, I),
+           Hecke._pseudo_element(e21, inv(I)), Hecke._pseudo_element(e22, U)]))
+    expected = AlgebraOrders.order(lattice(A, R,
+          [Hecke._pseudo_element(one(A), U),
+           Hecke._pseudo_element(basis(A)[2], I)]))
+    test_order_preimage(O, expected, hom(A, B, [one(B), e12]), p)
+  end
+end

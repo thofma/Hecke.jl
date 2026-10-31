@@ -220,3 +220,69 @@
     @test_throws ArgumentError Hecke.quotient_vector_space(L, L, numerator(t))
   end
 end
+
+# Order lattices use backend quotients over PID and Dedekind coefficients.
+@testset "Order lattice quotients" begin
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  I = fractional_ideal(R, ideal(R, 2, R(1 + a)))
+  for (R, K) in ((ZZ, QQ), (R, K))
+    A = matrix_algebra(K, 2)
+    O = Hecke.AssociativeAlgebraOrders.order(lattice(A, R, basis(A)))
+    V = Hecke.Amodule(A, matrix.(basis(A)))
+    for W in (A, V)
+      L = lattice(W, O, identity_matrix(K, dim(W)))
+      if R !== ZZ
+        C = I*Hecke.underlying_module(L)
+        L = lattice(W, O, C)
+      end
+      N = 2*L
+      Q, f = quo(L, N)
+      @test base_ring(Q) === R
+      @test codomain(f) === Q === codomain(Hecke.underlying_map(f))
+      @test !(Q isa Hecke.AssociativeAlgebraLattice)
+      @test image(f) === Q
+      @test kernel(f) == N
+      @test is_surjective(f)
+      b = W isa Hecke.ModAlgAss ? W(fill(K(2), dim(W))) : 2*one(A)
+      x = L(b)
+      @test parent(f(x)) === Q
+      @test f(x + x) == 2*f(x) == zero(Q)
+      @test f(preimage(f, f(x))) == f(x)
+      @test elem_type(Q) === typeof(f(x))
+      @test parent(preimage(f, f(x))) === L
+      @test compose(id_hom(L), f)(x) == f(x)
+      @test_throws ArgumentError quo(L, Hecke.coefficient_lattice(N))
+      if R === ZZ
+        F, g = Hecke.quotient_vector_space(L, ZZ(3))
+        @test base_ring(F) === codomain(Hecke.ring_map(g))
+        @test F === codomain(Hecke.underlying_map(g))
+        @test dim(F) == rank(L)
+        @test g(x + x) == 2*g(x)
+        @test iszero(3*g(x))
+      else
+        p = first(prime_decomposition(R, 3))[1]
+        F, g = Hecke.quotient_vector_space(L, p)
+        @test base_ring(F) === codomain(Hecke.ring_map(g))
+        @test F === codomain(Hecke.underlying_map(g))
+        @test dim(F) == rank(L)
+        @test g(x + x) == 2*g(x)
+        @test iszero(3*g(x))
+        Np = lattice(W, O, p*Hecke.underlying_module(L))
+        H, h = Hecke.quotient_vector_space(L, Np, p)
+        @test H === codomain(Hecke.underlying_map(h))
+        @test dim(H) == rank(L)
+        @test h(x + x) == 2*h(x)
+      end
+    end
+    for side in (:left, :twosided)
+      L = lattice(A, O, basis(A); side)
+      Q, f = quo(L, 3*L)
+      x = L(one(A))
+      @test base_ring(Q) === R
+      @test Q === codomain(Hecke.underlying_map(f))
+      @test kernel(f) == 3*L
+      @test f(x + x) == 2*f(x)
+    end
+  end
+end

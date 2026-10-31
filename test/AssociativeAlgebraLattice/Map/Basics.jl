@@ -84,3 +84,81 @@
     @test_throws ArgumentError hom(L, L, [basis(Aother)[1], basis(Aother)[2]])
   end
 end
+
+# Order homomorphisms commute with the action, including across ambient types.
+@testset "Order-linear lattice maps" begin
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  for (R, K) in ((ZZ, QQ), (R, K))
+    A = matrix_algebra(K, 2)
+    O = Hecke.AssociativeAlgebraOrders.order(lattice(A, R, basis(A)))
+    L = lattice(A, O, basis(A))
+    V = Hecke.regular_module(A)
+    N = lattice(V, O, identity_matrix(K, 4))
+    if R === ZZ
+      f = hom(L, N, identity_matrix(K, 4))
+    else
+      @test_throws ArgumentError hom(L, N, identity_matrix(K, 4))
+      F = Hecke.EmbeddedModules._hom(Hecke.underlying_module(L),
+                                     Hecke.underlying_module(N),
+                                     identity_matrix(K, 4))
+      f = Hecke.AssociativeAlgebraLatticeMap(L, N, F)
+    end
+    @test is_bijective(f)
+    @test image(f) == N
+    @test iszero(kernel(f))
+    x = L(one(A))
+    o = O(A(K[0 1; 0 0]))
+    @test f(x*o) == f(x)*o
+    @test preimage(f, f(x)) == x
+    D = diagonal_matrix(K.([1, 2, 3, 4]))
+    @test_throws ArgumentError hom(L, L, D)
+    C = Hecke.coefficient_lattice(L)
+    if R === ZZ
+      g = hom(C, C, D)
+      @test is_injective(g)
+      h = hom(L, L, zero_matrix(K, 4, 4))
+    else
+      @test_throws ArgumentError hom(C, C, D)
+      M = Hecke.underlying_module(L)
+      F = Hecke.EmbeddedModules._hom(M, M, D)
+      @test_throws ArgumentError Hecke.AssociativeAlgebraLatticeMap(L, L, F)
+      F = Hecke.EmbeddedModules._hom(M, M, zero_matrix(K, 4, 4))
+      h = Hecke.AssociativeAlgebraLatticeMap(L, L, F)
+    end
+    @test kernel(h) == L
+    @test iszero(image(h))
+    if R === ZZ
+      @test hom(L, N, N.(basis(N)))(x) == f(x)
+    end
+    @test_throws ArgumentError Hecke.multiplication_map(L, Hecke.elem_in_algebra(o); side = :right)
+    m = Hecke.multiplication_map(L, Hecke.elem_in_algebra(o); side = :left)
+    @test m(x*o) == m(x)*o
+  end
+end
+
+# Both actions must commute with maps of two-sided lattices, also in small rank.
+@testset "Commuting multiplication maps" begin
+  A = matrix_algebra(QQ, 2)
+  O = Hecke.AssociativeAlgebraOrders.order(lattice(A, ZZ, basis(A)))
+  e = A(QQ[1 0; 0 0])
+  a = A(QQ[0 1; 0 0])
+  for side in (:left, :right, :twosided)
+    L = lattice(A, O, basis(A); side)
+    f = hom(L, L, 2*identity_matrix(ZZ, 4))
+    @test f(L(one(A))) == 2*L(one(A))
+    @test Hecke.id_hom(L)(L(one(A))) == L(one(A))
+    Z = Hecke.zero_lattice(A, O; side)
+    @test is_bijective(hom(Z, Z, zero_matrix(ZZ, 0, 0)))
+    if side === :twosided
+      @test_throws ArgumentError Hecke.multiplication_map(L, a; side = :left)
+      @test_throws ArgumentError Hecke.multiplication_map(L, a; side = :right)
+    else
+      P = lattice(A, O, [e]; side, generate = true)
+      @test is_bijective(hom(P, P, identity_matrix(ZZ, 2)))
+      opposite = side === :left ? :right : :left
+      @test_throws ArgumentError Hecke.multiplication_map(L, a; side)
+      @test is_surjective(Hecke.multiplication_map(L, one(A); side = opposite))
+    end
+  end
+end

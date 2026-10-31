@@ -236,6 +236,34 @@ function id_hom(A::AbstractAssociativeAlgebra)
   return hom(A, A, identity_matrix(K, n), identity_matrix(K, n))
 end
 
+@doc raw"""
+    _preimage(f::AbsAlgAssMor, M::EmbeddedModule)
+
+Return the preimage of `M` under a matrix-backed, injective, unital algebra
+morphism `f`. Both algebras must be over the same field as `overring(M)`,
+and `overstructure(M)` must be `codomain(f)`. The module may have smaller
+rank than its ambient algebra. Preserve its coefficient ring and overring,
+and use `domain(f)` as the source ambient object.
+Support PID and maximal Dedekind coefficient rings.
+"""
+function _preimage(f::AbsAlgAssMor, M::EmbeddedModule)
+  A, B = domain(f), codomain(f)
+  @req A isa AbstractAssociativeAlgebra &&
+       B isa AbstractAssociativeAlgebra "The map must be between algebras"
+  @req overstructure(M) === B "The module has a different ambient algebra"
+  @req base_ring(A) === base_ring(B) &&
+       base_ring(B) === overring(M) "The scalar fields must agree"
+  @req isdefined(f, :mat) "The algebra morphism has no coordinate matrix"
+  @req nrows(f.mat) == dim(A) &&
+       ncols(f.mat) == dim(B) "The matrix has the wrong dimensions"
+  @req base_ring(f.mat) === overring(M) "The matrix must be over the scalar field"
+  @req has_one(A) && has_one(B) "Both algebras must have an identity"
+  @req f(one(A)) == one(B) "The algebra morphism must preserve the identity"
+  # Reuse the stored row-coordinate matrix. The module preimage performs
+  # the injectivity check and handles PID or Dedekind coefficient data.
+  return preimage(f.mat, M; overstructure = A)
+end
+
 #function hom(A::StructureConstantAlgebra{R}, B::StructureConstantAlgebra{S}, M::T) where {R <: StructureConstantAlgebra, S <: StructureConstantAlgebra, T}
 #  return AlgAssMor{R, S, T}(A, B, M)
 #end

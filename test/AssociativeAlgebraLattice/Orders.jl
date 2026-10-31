@@ -76,7 +76,7 @@
   A = matrix_algebra(K, 2)
   L = Hecke.lattice(A, O, identity_matrix(K, dim(A)))
   for f in (Hecke._left_order_module, Hecke._right_order_module)
-    @test_throws ArgumentError f(L)
+    @test f(L) == Hecke.underlying_module(L)
   end
 
   A = StructureConstantAlgebra(QQ, reshape(QQFieldElem[0], 1, 1, 1))

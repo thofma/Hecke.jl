@@ -1,5 +1,7 @@
-base_ring(I::AssociativeAlgebraOrderIdeal) = I.order
+base_ring(I::AssociativeAlgebraOrderIdeal) = base_ring(underlying_lattice(I))
 underlying_lattice(I::AssociativeAlgebraOrderIdeal) = I.lattice
+coefficient_lattice(I::AssociativeAlgebraOrderIdeal) =
+  coefficient_lattice(underlying_lattice(I))
 underlying_module(I::AssociativeAlgebraOrderIdeal) =
   underlying_module(underlying_lattice(I))
 algebra(I::AssociativeAlgebraOrderIdeal) = algebra(base_ring(I))
@@ -8,7 +10,7 @@ base_ring_type(::Type{AssociativeAlgebraOrderIdeal{O, L}}) where {O, L} = O
 algebra_type(::Type{AssociativeAlgebraOrderIdeal{O, L}}) where {O, L} =
   algebra_type(O)
 ideal_type(::Type{O}) where {O <: AssociativeAlgebraOrder} =
-  AssociativeAlgebraOrderIdeal{O, _lattice_type(O)}
+  AssociativeAlgebraOrderIdeal{O, algebra_type(O)}
 ideal_type(O::AssociativeAlgebraOrder) = ideal_type(typeof(O))
 
 function _check_ideal_side(side::Symbol)
@@ -16,31 +18,10 @@ function _check_ideal_side(side::Symbol)
   return nothing
 end
 
-function _set_ideal_side!(I::AssociativeAlgebraOrderIdeal, side::Symbol)
-  if side === :left || side === :twosided
-    set_attribute!(I, :is_left_ideal, true)
-  end
-  if side === :right || side === :twosided
-    set_attribute!(I, :is_right_ideal, true)
-  end
-  return I
-end
-
-@attr Bool function is_left_ideal(I::AssociativeAlgebraOrderIdeal)
-  L = underlying_lattice(I)
-  return issubset(underlying_lattice(base_ring(I))*L, L)
-end
-
-@attr Bool function is_right_ideal(I::AssociativeAlgebraOrderIdeal)
-  L = underlying_lattice(I)
-  return issubset(L*underlying_lattice(base_ring(I)), L)
-end
-
-function _test_ideal_sidedness(I::AssociativeAlgebraOrderIdeal, side::Symbol)
-  _check_ideal_side(side)
-  return (side === :right || is_left_ideal(I)) &&
-         (side === :left || is_right_ideal(I))
-end
+is_left_ideal(I::AssociativeAlgebraOrderIdeal) =
+  is_left_ideal(underlying_lattice(I))
+is_right_ideal(I::AssociativeAlgebraOrderIdeal) =
+  is_right_ideal(underlying_lattice(I))
 
 @doc raw"""
     ideal(O::AssociativeAlgebraOrder, L::AssociativeAlgebraLattice;
@@ -128,26 +109,26 @@ twosided_ideal(O::AssociativeAlgebraOrder, x...; kw...) =
   O::AssociativeAlgebraOrder) = right_ideal(O, x)
 
 in(x::AbstractAssociativeAlgebraElem, I::AssociativeAlgebraOrderIdeal) =
-  x in underlying_lattice(I)
+  x in coefficient_lattice(I)
 in(x::AssociativeAlgebraOrderElem, I::AssociativeAlgebraOrderIdeal) =
-  elem_in_algebra(x; copy = false) in underlying_lattice(I)
+  elem_in_algebra(x; copy = false) in coefficient_lattice(I)
 
-rank(I::AssociativeAlgebraOrderIdeal) = rank(underlying_lattice(I))
+rank(I::AssociativeAlgebraOrderIdeal) = rank(coefficient_lattice(I))
 ambient_rank(I::AssociativeAlgebraOrderIdeal) =
-  ambient_rank(underlying_lattice(I))
+  ambient_rank(coefficient_lattice(I))
 is_full_lattice(I::AssociativeAlgebraOrderIdeal) =
-  is_full_lattice(underlying_lattice(I))
+  is_full_lattice(coefficient_lattice(I))
 is_full_rank(I::AssociativeAlgebraOrderIdeal) = is_full_lattice(I)
-iszero(I::AssociativeAlgebraOrderIdeal) = iszero(underlying_lattice(I))
+iszero(I::AssociativeAlgebraOrderIdeal) = iszero(coefficient_lattice(I))
 isone(I::AssociativeAlgebraOrderIdeal) =
-  underlying_lattice(I) == underlying_lattice(base_ring(I))
+  coefficient_lattice(I) == underlying_lattice(base_ring(I))
 
 basis(I::AssociativeAlgebraOrderIdeal; copy::Bool = true) =
-  basis(underlying_lattice(I); copy)
+  basis(coefficient_lattice(I); copy)
 pseudo_basis(I::AssociativeAlgebraOrderIdeal; copy::Bool = true) =
-  pseudo_basis(underlying_lattice(I); copy)
+  pseudo_basis(coefficient_lattice(I); copy)
 basis_matrix(I::AssociativeAlgebraOrderIdeal; copy::Bool = true) =
-  basis_matrix(underlying_lattice(I); copy)
+  basis_matrix(coefficient_lattice(I); copy)
 
 is_compatible(I::AssociativeAlgebraOrderIdeal,
               J::AssociativeAlgebraOrderIdeal) = base_ring(I) === base_ring(J)
@@ -159,23 +140,23 @@ function _check_ideal_parents(I::AssociativeAlgebraOrderIdeal,
 end
 
 function ==(I::AssociativeAlgebraOrderIdeal, J::AssociativeAlgebraOrderIdeal)
-  return is_compatible(I, J) && underlying_lattice(I) == underlying_lattice(J)
+  return is_compatible(I, J) && underlying_module(I) == underlying_module(J)
 end
 
 function hash(I::AssociativeAlgebraOrderIdeal, h::UInt)
-  return hash(underlying_lattice(I), hash(objectid(base_ring(I)), h))
+  return hash(underlying_module(I), hash(objectid(base_ring(I)), h))
 end
 
 function issubset(I::AssociativeAlgebraOrderIdeal,
                   J::AssociativeAlgebraOrderIdeal)
   _check_ideal_parents(I, J)
-  return issubset(underlying_lattice(I), underlying_lattice(J))
+  return issubset(coefficient_lattice(I), coefficient_lattice(J))
 end
 
 function module_index(I::AssociativeAlgebraOrderIdeal,
                       J::AssociativeAlgebraOrderIdeal; check::Bool = true)
   _check_ideal_parents(I, J)
-  return module_index(underlying_lattice(I), underlying_lattice(J); check)
+  return module_index(coefficient_lattice(I), coefficient_lattice(J); check)
 end
 
 function _ideal_result(O::AssociativeAlgebraOrder,
@@ -193,30 +174,30 @@ end
 function _ideal_result(I::AssociativeAlgebraOrderIdeal,
                        J::AssociativeAlgebraOrderIdeal,
                        L::AssociativeAlgebraLattice)
-  left = get_attribute(I, :is_left_ideal, false) &&
-         get_attribute(J, :is_left_ideal, false)
-  right = get_attribute(I, :is_right_ideal, false) &&
-          get_attribute(J, :is_right_ideal, false)
+  left = is_left_ideal(I) &&
+         is_left_ideal(J)
+  right = is_right_ideal(I) &&
+          is_right_ideal(J)
   return _ideal_result(base_ring(I), L, left, right)
 end
 
 function _ideal_result(I::AssociativeAlgebraOrderIdeal,
                        L::AssociativeAlgebraLattice)
   return _ideal_result(base_ring(I), L,
-                       get_attribute(I, :is_left_ideal, false),
-                       get_attribute(I, :is_right_ideal, false))
+                       is_left_ideal(I),
+                       is_right_ideal(I))
 end
 
 function +(I::AssociativeAlgebraOrderIdeal, J::AssociativeAlgebraOrderIdeal)
   _check_ideal_parents(I, J)
-  return _ideal_result(I, J, underlying_lattice(I) + underlying_lattice(J))
+  return _ideal_result(I, J, coefficient_lattice(I) + coefficient_lattice(J))
 end
 
 function intersect(I::AssociativeAlgebraOrderIdeal,
                    J::AssociativeAlgebraOrderIdeal)
   _check_ideal_parents(I, J)
-  return _ideal_result(I, J, intersect(underlying_lattice(I),
-                                      underlying_lattice(J)))
+  return _ideal_result(I, J, intersect(coefficient_lattice(I),
+                                      coefficient_lattice(J)))
 end
 
 zero(I::AssociativeAlgebraOrderIdeal) =
@@ -226,14 +207,14 @@ zero(I::AssociativeAlgebraOrderIdeal) =
 one(I::AssociativeAlgebraOrderIdeal) =
   twosided_ideal(base_ring(I), underlying_lattice(base_ring(I));
                  check = false)
-copy(I::AssociativeAlgebraOrderIdeal) = _ideal_result(I, underlying_lattice(I))
+copy(I::AssociativeAlgebraOrderIdeal) = _ideal_result(I, coefficient_lattice(I))
 
 function *(I::AssociativeAlgebraOrderIdeal, J::AssociativeAlgebraOrderIdeal)
   _check_ideal_parents(I, J)
-  L = underlying_lattice(I)*underlying_lattice(J)
+  L = coefficient_lattice(I)*coefficient_lattice(J)
   return _ideal_result(base_ring(I), L,
-                       get_attribute(I, :is_left_ideal, false),
-                       get_attribute(J, :is_right_ideal, false))
+                       is_left_ideal(I),
+                       is_right_ideal(J))
 end
 
 function ^(I::AssociativeAlgebraOrderIdeal, n::IntegerUnion)
@@ -249,7 +230,7 @@ function *(r::Union{IntegerUnion, RingElem}, I::AssociativeAlgebraOrderIdeal)
   if !(r isa IntegerUnion)
     @req parent(r) === R "The scalar must belong to the coefficient ring"
   end
-  return _ideal_result(I, R(r)*underlying_lattice(I))
+  return _ideal_result(I, R(r)*coefficient_lattice(I))
 end
 
 *(I::AssociativeAlgebraOrderIdeal, r::Union{IntegerUnion, RingElem}) = r*I
@@ -258,27 +239,82 @@ function *(I::AssociativeAlgebraOrderIdeal,
            x::Union{AssociativeAlgebraOrderElem,
                     AbstractAssociativeAlgebraElem})
   a = _ideal_generator(base_ring(I), x)
-  return _ideal_result(base_ring(I), underlying_lattice(I)*a,
-                       get_attribute(I, :is_left_ideal, false), false)
+  return _ideal_result(base_ring(I), coefficient_lattice(I)*a,
+                       is_left_ideal(I), false)
 end
 
 function *(x::Union{AssociativeAlgebraOrderElem,
                     AbstractAssociativeAlgebraElem},
            I::AssociativeAlgebraOrderIdeal)
   a = _ideal_generator(base_ring(I), x)
-  return _ideal_result(base_ring(I), a*underlying_lattice(I),
-                       false, get_attribute(I, :is_right_ideal, false))
+  return _ideal_result(base_ring(I), a*coefficient_lattice(I),
+                       false, is_right_ideal(I))
 end
 
 left_order(I::AssociativeAlgebraOrderIdeal) =
-  left_order(underlying_lattice(I))
+  left_order(coefficient_lattice(I))
 right_order(I::AssociativeAlgebraOrderIdeal) =
-  right_order(underlying_lattice(I))
+  right_order(coefficient_lattice(I))
+
+@doc raw"""
+    is_invertible(I::AssociativeAlgebraOrderIdeal)
+
+Return `(flag, J)`, testing invertibility of the stored order lattice.
+The acting order must be the multiplier order on every declared side, and
+`J` must satisfy both inverse product identities. The second return value is
+a possibly fractional lattice, with the opposite action. On failure it is
+not guaranteed to be an inverse.
+"""
+is_invertible(I::AssociativeAlgebraOrderIdeal) =
+  is_invertible(underlying_lattice(I))
+
+@doc raw"""
+    inv(I::AssociativeAlgebraOrderIdeal)
+
+Return the inverse of `I` as a possibly fractional order lattice, with the
+opposite action. Require `I` to be invertible. The result satisfies the
+inverse identities relative to the left and right multiplier orders.
+"""
+inv(I::AssociativeAlgebraOrderIdeal) = inv(underlying_lattice(I))
+
+function _ideal_lattice_product(O::AssociativeAlgebraOrder,
+                                L::AssociativeAlgebraLattice,
+                                M::AssociativeAlgebraLattice)
+  N = coefficient_lattice(L)*coefficient_lattice(M)
+  left = base_ring(L) === O && L.side in (:left, :twosided)
+  right = base_ring(M) === O && M.side in (:right, :twosided)
+  if !left && !right
+    return N
+  end
+  side = left ? (right ? :twosided : :left) : :right
+  return lattice(algebra(O), O, N; side, check = false)
+end
+
+# Mixed products can be fractional, so they return lattices. Retain actions
+# of the ideal's distinguished order that follow from the outside factors.
+*(I::AssociativeAlgebraOrderIdeal, L::AssociativeAlgebraLattice) =
+  _ideal_lattice_product(base_ring(I), underlying_lattice(I), L)
+*(L::AssociativeAlgebraLattice, I::AssociativeAlgebraOrderIdeal) =
+  _ideal_lattice_product(base_ring(I), L, underlying_lattice(I))
 
 function module_index(I::AssociativeAlgebraOrderIdeal,
                       O::AssociativeAlgebraOrder; check::Bool = true)
   @req base_ring(I) === O "The ideal has a different base order"
-  return module_index(underlying_lattice(I), underlying_lattice(O); check)
+  return module_index(coefficient_lattice(I), underlying_lattice(O); check)
+end
+
+@doc raw"""
+    norm(I::AssociativeAlgebraOrderIdeal)
+
+Return the ordinary norm of `I` relative to its base order `O = base_ring(I)`.
+Over a PID, return a normalized generator of the index ideal in the fraction
+field. Over a maximal Dedekind domain, return a fractional coefficient ideal.
+A rank-deficient ideal has norm zero; the ideal of a zero-dimensional order
+has norm one. No invertibility or maximality of `O` is required.
+"""
+function norm(I::AssociativeAlgebraOrderIdeal)
+  return Hecke.EmbeddedModules._ideal_norm(underlying_module(I),
+                                          underlying_module(base_ring(I)))
 end
 
 RandomExtensions.maketype(I::AssociativeAlgebraOrderIdeal, _) =
@@ -299,7 +335,7 @@ function rand(rng::AbstractRNG,
   I, coefficients = sp[][1:end]
   R = base_ring(base_ring(I))
   c = elem_type(R)[R(rand(rng, coefficients)) for _ in 1:rank(I)]
-  return elem_in_algebra(underlying_lattice(I)(c; check = false))
+  return elem_in_algebra(coefficient_lattice(I)(c; check = false))
 end
 
 @doc raw"""
@@ -329,7 +365,7 @@ rank. The mutating form replaces `x`.
 """
 function mod(x::AssociativeAlgebraOrderElem, I::AssociativeAlgebraOrderIdeal)
   @req parent(x) === base_ring(I) "The element has a different parent order"
-  y = mod(elem_in_lattice(x), underlying_lattice(I))
+  y = mod(elem_in_lattice(x), coefficient_lattice(I))
   return AssociativeAlgebraOrderElem(parent(x), y)
 end
 
@@ -365,7 +401,7 @@ minimum(I::AssociativeAlgebraOrderIdeal{<:AssociativeAlgebraOrder{ZZRing}}) =
 function is_coprime(I::AssociativeAlgebraOrderIdeal,
                     J::AssociativeAlgebraOrderIdeal)
   _check_ideal_parents(I, J)
-  return underlying_lattice(I) + underlying_lattice(J) ==
+  return coefficient_lattice(I) + coefficient_lattice(J) ==
          underlying_lattice(base_ring(I))
 end
 
@@ -384,7 +420,7 @@ function idempotents(I::AssociativeAlgebraOrderIdeal,
   f, pI, _ = addition_map(underlying_module(I), underlying_module(J),
                          underlying_module(O))
   z = preimage(f, elem_in_module(one(O)))
-  a = AssociativeAlgebraLatticeElem(underlying_lattice(I), pI(z))
+  a = AssociativeAlgebraLatticeElem(coefficient_lattice(I), pI(z))
   x = O(a; check = false)
   return x, one(O) - x
 end
@@ -400,7 +436,7 @@ function extend(I::AssociativeAlgebraOrderIdeal,
                 OO::AssociativeAlgebraOrder; side::Symbol = :twosided)
   _check_ideal_side(side)
   @req issubset(base_ring(I), OO) "The base order is not contained in OO"
-  L = underlying_lattice(I)
+  L = coefficient_lattice(I)
   Lo = underlying_lattice(OO)
   side !== :right && (L = Lo*L)
   side !== :left && (L = L*Lo)
@@ -427,8 +463,8 @@ function contract(I::AssociativeAlgebraOrderIdeal,
   M = preimage(f, underlying_module(I))
   L = lattice(algebra(OO), base_ring(OO), M)
   return _ideal_result(OO, L,
-                       get_attribute(I, :is_left_ideal, false),
-                       get_attribute(I, :is_right_ideal, false))
+                       is_left_ideal(I),
+                       is_right_ideal(I))
 end
 
 intersect(I::AssociativeAlgebraOrderIdeal, OO::AssociativeAlgebraOrder) =
@@ -451,7 +487,7 @@ function invmod(x::AssociativeAlgebraOrderElem,
   @req is_left_ideal(I) && is_right_ideal(I) "The ideal must be two-sided"
   L = underlying_lattice(O)
   f = underlying_map(multiplication_map(L, elem_in_lattice(x); side = :left))
-  g = underlying_map(inclusion_map(underlying_lattice(I), L))
+  g = underlying_map(inclusion_map(coefficient_lattice(I), L))
   h, p, _ = addition_map(f, g)
   z = preimage(h, elem_in_module(one(O)))
   y = AssociativeAlgebraOrderElem(O, AssociativeAlgebraLatticeElem(L, p(z)))

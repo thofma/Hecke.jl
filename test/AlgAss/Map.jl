@@ -66,3 +66,77 @@
     @test all(last, results)
   end
 end
+
+# Algebra-map preimages require unital injections and compatible ambients.
+@testset "Algebra morphism preimages of embedded modules" begin
+  K = QQ
+  Kt, t = polynomial_ring(K, "t")
+  A = associative_algebra(t^2)
+  B = matrix_algebra(K, 2)
+  e11 = B(K[1 0; 0 0])
+  e12 = B(K[0 1; 0 0])
+  f = hom(A, B, [one(B), e12])
+  P = K[2 0 0 0; 0 3 0 0; 0 0 5 0; 0 0 0 7]
+  M = Hecke.embedded_module(ZZ, K, P; overstructure = B)
+  N = @inferred Hecke._preimage(f, M)
+  expected = Hecke.embedded_module(ZZ, K, K[14 0; 0 5];
+                                   overstructure = A)
+  @test N == expected
+  @test Hecke.ring(N) === ZZ && Hecke.overring(N) === K
+  @test Hecke.overstructure(N) === A
+  @test Hecke.ambient_rank(N) == dim(A)
+  for x in (zero(A), one(A), 14*one(A), 5*basis(A)[2],
+              14*one(A) + 5*basis(A)[2], inv(K(2))*basis(A)[2])
+    @test (coefficients(x) in N) == (coefficients(f(x)) in M)
+  end
+  line = Hecke.embedded_module(ZZ, K, coordinates(B, [5*e12]);
+                              overstructure = B)
+  @test Hecke._preimage(f, line) ==
+        Hecke.embedded_module(ZZ, K, K[0 5]; overstructure = A)
+  Z = Hecke.embedded_module(ZZ, K, zero_matrix(K, 0, dim(B));
+                           overstructure = B)
+  @test iszero(rank(Hecke._preimage(f, Z)))
+  @test Hecke._preimage(Hecke.id_hom(B), M) == M
+
+  other = matrix_algebra(K, 2)
+  @test_throws ArgumentError Hecke._preimage(f,
+    Hecke.embedded_module(ZZ, K, P; overstructure = other))
+  @test_throws ArgumentError Hecke._preimage(f,
+    Hecke.embedded_module(ZZ, K, P))
+  F, z = rational_function_field(K, "z")
+  @test_throws ArgumentError Hecke._preimage(f,
+    Hecke.embedded_module(parent(numerator(z)), F, identity_matrix(F, 4);
+                          overstructure = B))
+  BF = matrix_algebra(F, 2)
+  base_change = hom(B, BF,
+                    [BF(change_base_ring(F, matrix(b))) for b in basis(B)])
+  @test_throws ArgumentError Hecke._preimage(base_change,
+    Hecke.embedded_module(parent(numerator(z)), F, identity_matrix(F, 4);
+                          overstructure = BF))
+  @test_throws ArgumentError Hecke._preimage(f,
+    Hecke.embedded_module(ZZ, K, identity_matrix(K, 5);
+                          overstructure = B))
+  no_matrix = Hecke.AbsAlgAssMor{typeof(A), typeof(B), QQMatrix}(A, B)
+  @test_throws ArgumentError Hecke._preimage(no_matrix, M)
+  wrong_matrix = hom(A, B, zero_matrix(K, 1, dim(B)); check = false)
+  @test_throws ArgumentError Hecke._preimage(wrong_matrix, M)
+
+  C = matrix_algebra(K, 1)
+  unit = Hecke.embedded_module(ZZ, K, identity_matrix(K, dim(B));
+                              overstructure = B)
+  corner = hom(C, B, [e11])
+  @test coefficients(corner(one(C))) in unit
+  @test_throws ArgumentError Hecke._preimage(corner, unit)
+  projection = hom(A, C, [one(C), zero(C)])
+  @test projection(one(A)) == one(C)
+  @test_throws ArgumentError Hecke._preimage(projection,
+    Hecke.embedded_module(ZZ, K, K[1;;]; overstructure = C))
+  nonunital = StructureConstantAlgebra(K, reshape(QQFieldElem[0], 1, 1, 1))
+  @test_throws ArgumentError Hecke._preimage(hom(nonunital, B, [e12]), unit)
+  D = zero_algebra(K)
+  @test_throws ArgumentError Hecke._preimage(
+    hom(D, B, zero_matrix(K, 0, dim(B))), unit)
+  Z0 = Hecke.embedded_module(ZZ, K, zero_matrix(K, 0, 0);
+                            overstructure = D)
+  @test Hecke._preimage(Hecke.id_hom(D), Z0) == Z0
+end

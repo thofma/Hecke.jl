@@ -41,8 +41,14 @@ end
 @attr Tuple{Hecke.pseudo_matrix_type(R, K),
             dense_matrix_type(K)} function _matrix_normal_form(
     f::EmbeddedModuleMapDDData{<:EmbeddedModule{_DD, R, K}}) where {R, K}
-  M = domain(f)
-  P = Hecke.pseudo_matrix(ring(M), matrix(f),
+  return _matrix_normal_form(domain(f), matrix(f))
+end
+
+function _matrix_normal_form(M::EmbeddedModule{_DD}, A::MatElem)
+  R, K = ring(M), overring(M)
+  @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
+  @req K === Hecke.field(R) "The overring must be the fraction field"
+  P = Hecke.pseudo_matrix(R, A,
                           Hecke.coefficient_ideals(basis_matrix(M)))
   if iszero(nrows(P)) || iszero(ncols(P))
     return P, Hecke.identity_matrix(overring(M), nrows(P))
@@ -79,11 +85,7 @@ function kernel(f::EmbeddedModuleMapDDData)
   M = domain(f)
   iszero(matrix(f)) && return M
   H, T = _matrix_normal_form(f)
-  r = count(i -> is_zero_row(matrix(H), i), 1:nrows(H))
-  B = sub(T, 1:r, 1:ncols(T))*matrix(basis_matrix(M))
-  P = Hecke.pseudo_matrix(ring(M), B, Hecke.coefficient_ideals(H)[1:r])
-  return embedded_module(ring(M), overring(M), P;
-                         overstructure = overstructure(M))
+  return _kernel_module(M, H, T)
 end
 
 is_injective(f::EmbeddedModuleMapDDData) =

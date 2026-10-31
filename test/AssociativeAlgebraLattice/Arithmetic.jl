@@ -1,3 +1,4 @@
+# Lattice arithmetic preserves coefficient modules and declared order actions.
 @testset "Associative algebra lattice arithmetic" begin
   @testset "PID" begin
     A = matrix_algebra(QQ, 2)
@@ -136,5 +137,63 @@
 
     @test Z*L == Z
     @test basis(A)[1]*Z == Z
+  end
+end
+
+# Ambient multiplication handles singular images and algebra-module actions.
+@testset "Multiplication through ambient linear maps" begin
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  I = fractional_ideal(ideal(R, 2, R(1 + a)))
+  kt, t = rational_function_field(GF(5), :t; cached = false)
+  F, b = function_field(polynomial(kt, [-t^3 - t - 1, 0, 1]);
+                        cached = false)
+  T = finite_maximal_order(F)
+  J = fractional_ideal(first(prime_decomposition(T, base_ring(T)(t)))[1])
+  U = infinite_maximal_order(F)
+  P = fractional_ideal(first(prime_decomposition(U,
+                                     base_ring(U)(inv(t))))[1])
+  for (R, K, I, p) in ((ZZ, QQ, nothing, QQ(2)),
+                       (parent(numerator(t)), kt, nothing, t),
+                       (localization(kt, degree), kt, nothing, inv(t)),
+                       (R, K, I, K(2)), (T, F, J, F(t)),
+                       (U, F, P, F(inv(t))))
+    A = matrix_algebra(K, 2)
+    e11, e12 = A(K[1 0; 0 0]), A(K[0 1; 0 0])
+    e21, e22 = A(K[0 0; 1 0]), A(K[0 0; 0 1])
+    C = lattice(A, R, basis(A))
+    L = if I === nothing
+      lattice(A, R, [e11, e21, e22])
+    else
+      W = fractional_ideal(ideal(R, one(R)))
+      lattice(A, R, pseudo_matrix(R,
+        Hecke.coordinates(A, [e11, e21, e22]), [I, W, W]))
+    end
+    x = inv(p)*e12
+    @test x*L == lattice(A, R, [inv(p)*e11, inv(p)*e12])
+    right = if I === nothing
+      lattice(A, R, [inv(p)*e12, inv(p)*e22])
+    else
+      lattice(A, R, pseudo_matrix(R,
+        Hecke.coordinates(A, [inv(p)*e12, inv(p)*e22]), [I, W]))
+    end
+    @test L*x == right
+    @test zero(A)*L == L*zero(A) == Hecke.zero_lattice(A, R)
+    @test one(A)*L == L*one(A) == L
+
+    O = Hecke.AssociativeAlgebraOrders.order(C)
+    D = lattice(A, O, C; side = :twosided)
+    @test base_ring(x*D) === O && (x*D).side === :right
+    @test base_ring(D*x) === O && (D*x).side === :left
+    @test Hecke.coefficient_lattice(x*D) == x*C
+    @test Hecke.coefficient_lattice(D*x) == C*x
+
+    V = Hecke.Amodule(A, matrix.(basis(A)))
+    M = lattice(V, R, identity_matrix(K, 2))
+    N = lattice(V, R, K[0 inv(p)])
+    @test M*x == N
+    @test Hecke.ambient_space(M*x) === V
+    @test M*zero(A) == Hecke.zero_lattice(V, R)
+    @test_throws ArgumentError x*M
   end
 end

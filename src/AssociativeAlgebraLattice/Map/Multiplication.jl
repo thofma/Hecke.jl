@@ -14,7 +14,7 @@ function multiplication_map(L::AssociativeAlgebraLattice, N::AssociativeAlgebraL
   @req parent(a) === algebra(L) "The element and lattices have different ambient algebras"
   @req side === :left || side === :right "The side must be :left or :right"
   f = EmbeddedModules._hom_from_ambient_matrix(underlying_module(L),
-        underlying_module(N), representation_matrix(a, side))
+        underlying_module(N), _ambient_action(ambient_space(L), a, side))
   return AssociativeAlgebraLatticeMap(L, N, f)
 end
 

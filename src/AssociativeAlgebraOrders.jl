@@ -11,11 +11,12 @@ import ..Hecke:
   _RingType,
   _left_order_module,
   _hom_from_ambient_matrix,
+  _preimage,
   _ring_type,
   _right_order_module,
-  _test_ideal_sidedness,
   AbstractAssociativeAlgebra,
   AbstractAssociativeAlgebraElem,
+  AbsAlgAssMor,
   AssociativeAlgebraLattice,
   AssociativeAlgebraLatticeElem,
   AbstractRNG,
@@ -35,6 +36,7 @@ import ..Hecke:
   RingElem,
   RandomExtensions,
   SamplerTrivial,
+  StructureConstantAlgebra,
   ZZ,
   ZZRing,
   ZZRingElem,
@@ -44,6 +46,7 @@ import ..Hecke:
   addition_map,
   algebra,
   algebra_type,
+  ambient_space,
   ambient_coordinates,
   ambient_rank,
   base_ring,
@@ -53,8 +56,14 @@ import ..Hecke:
   basis_matrix,
   basis_matrix_inverse,
   change_base_ring,
+  center,
   characteristic,
   charpoly,
+  coefficient_lattice,
+  coefficient_ring,
+  codomain,
+  colon,
+  conductor,
   coordinates,
   contract,
   copy,
@@ -67,6 +76,7 @@ import ..Hecke:
   divexact,
   divexact_left,
   divexact_right,
+  domain,
   elem_in_algebra,
   elem_in_module,
   elem_type,
@@ -112,6 +122,7 @@ import ..Hecke:
   mod,
   mod!,
   module_index,
+  morphism_type,
   mul!,
   multiplication_map,
   norm,
@@ -155,5 +166,6 @@ include("AssociativeAlgebraOrders/Arithmetic.jl")
 include("AssociativeAlgebraOrders/Multipliers.jl")
 include("AssociativeAlgebraOrders/Invariants.jl")
 include("AssociativeAlgebraOrders/Ideals.jl")
+include("AssociativeAlgebraOrders/Legacy.jl")
 
 end # module AssociativeAlgebraOrders

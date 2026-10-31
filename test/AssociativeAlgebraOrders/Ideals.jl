@@ -1,4 +1,93 @@
-# Integral ideals delegate module operations to lattices and track sidedness.
+# Integral ideals delegate arithmetic and norms to the module backend.
+@testset "Ordinary ideal norms" begin
+  for (R, K, p) in algebra_order_test_rings()
+    A = matrix_algebra(K, 2)
+    O = AlgebraOrders.order(A, R, basis(A))
+    L = AlgebraOrders.underlying_lattice(O)
+    x = A(K[p 1; 0 1])
+    I, J = left_ideal(O, x), right_ideal(O, x)
+    U = twosided_ideal(O, L)
+    @test (@inferred norm(U)) == one(K)
+    @test parent(norm(I)) === K
+    @test norm(I) == norm(J) == p^2
+    u = R === ZZ ? -one(R) : R(3)
+    @test norm(u*I) == norm(I)
+    @test norm(R(p)*I) == p^dim(A)*norm(I)
+    @test J^2 == J
+    @test norm(J^2) == norm(J)
+    @test ideal(R, R(norm(I))) == Hecke.module_index(I, O)
+    @test norm(I) == norm(x)
+    @test iszero(@inferred norm(zero(I)))
+    e = A(K[1 0; 0 0])
+    @test iszero(norm(left_ideal(O, e)))
+    @test iszero(norm(right_ideal(O, e)))
+
+    D = A(K[p 0; 0 1])
+    S = AlgebraOrders.order(D*L*inv(D))
+    @test norm(left_ideal(S, D*x*inv(D))) == norm(I)
+    T = AlgebraOrders.order(lattice(A, R, [one(A)]) + p*L)
+    F = twosided_ideal(T, p*L)
+    @test (@inferred norm(F)) == p
+    if R === ZZ
+      f = Hecke.to_old_world(T)
+      @test norm(f(F)) == norm(F)
+    end
+
+    Rt, t = polynomial_ring(K, "t")
+    B = associative_algebra(t^2)
+    P = AlgebraOrders.order(B, R, basis(B))
+    @test norm(left_ideal(P, p*one(B) + basis(B)[2])) == p^2
+    Z = AlgebraOrders.order(Hecke.zero_lattice(zero_algebra(K), R))
+    @test (@inferred norm(twosided_ideal(Z, zero(Z)))) == one(K)
+  end
+
+  for (R, K, C, p) in algebra_order_dedekind_test_rings()
+    A = matrix_algebra(K, 2)
+    U = fractional_ideal(ideal(R, one(R)))
+    L = lattice(A, R, pseudo_matrix(R, identity_matrix(K, 4),
+                                   [U, inv(C), C, U]))
+    O = AlgebraOrders.order(L)
+    x = A(K[p 0; 0 1])
+    I, J = left_ideal(O, x), right_ideal(O, x)
+    @test (@inferred norm(twosided_ideal(O, L))) == U
+    @test order(norm(I)) === R
+    @test norm(I) == norm(J) == p^2*U
+    @test norm(R(p)*I) == p^dim(A)*norm(I)
+    @test J^2 == J
+    @test norm(J^2) == norm(J)
+    @test numerator(norm(I)) == Hecke.module_index(I, O)
+    @test norm(I) == K(norm(x))*U
+    @test iszero(@inferred norm(zero(I)))
+    e = A(K[1 0; 0 0])
+    @test iszero(norm(left_ideal(O, e)))
+    @test iszero(norm(right_ideal(O, e)))
+
+    D = A(K[p 0; 0 1])
+    S = AlgebraOrders.order(D*L*inv(D))
+    @test norm(left_ideal(S, D*x*inv(D))) == norm(I)
+    M = lattice(A, R, basis(A))
+    N = lattice(A, R, C*Hecke.underlying_module(M))
+    T = AlgebraOrders.order(lattice(A, R, [one(A)]) + N)
+    F = twosided_ideal(T, N)
+    @test (@inferred norm(F)) == C
+    @test Hecke.module_index(F, T) == numerator(C)
+    @test Hecke.module_index(T, AlgebraOrders.order(M)) == numerator(C^3)
+    @test norm(twosided_ideal(AlgebraOrders.order(M), N)) == C^dim(A)
+    if R isa Hecke.AbsNumFieldOrder
+      @test !is_principal(numerator(C))
+      f = Hecke.to_old_world(T)
+      @test norm(f(F)) == norm(F)
+    end
+
+    Rt, t = polynomial_ring(K, "t")
+    B = associative_algebra(t^2)
+    P = AlgebraOrders.order(B, R, basis(B))
+    @test norm(left_ideal(P, p*one(B) + basis(B)[2])) == p^2*U
+    Z = AlgebraOrders.order(Hecke.zero_lattice(zero_algebra(K), R))
+    @test (@inferred norm(twosided_ideal(Z, zero(Z)))) == U
+  end
+end
+
 @testset "Integral order ideals" begin
   for (R, K, p) in algebra_order_test_rings()
     @testset "Ideals over $R" begin
@@ -42,7 +131,7 @@
       @test sprint(show, "text/plain", Il) isa String
 
       L = lattice(A, R, [e, v])
-      @test AlgebraOrders.underlying_lattice(Il) == L
+      @test Hecke.coefficient_lattice(Il) == L
       @test basis_matrix(Il) == basis_matrix(L)
       @test basis(Il) == basis(L)
       @test all(x -> x in Il, basis(Il))
@@ -87,7 +176,7 @@
       @test_throws ArgumentError (inv(p)*e)*O
 
       P = twosided_ideal(O, p*e)
-      @test AlgebraOrders.underlying_lattice(P) == p*Lo
+      @test Hecke.coefficient_lattice(P) == p*Lo
       @test O(p*one(A)) in P && !(one(A) in P)
       @test Hecke.module_index(P, U) == ideal(R, R(p)^dim(A))
       @test p*O == O*p == P
@@ -104,10 +193,10 @@
         @test is_left_ideal(T) && is_right_ideal(T)
         @test issubset(I, S) && issubset(J, S)
         @test issubset(T, I) && issubset(T, J)
-        Li = AlgebraOrders.underlying_lattice(I)
-        Lj = AlgebraOrders.underlying_lattice(J)
-        @test AlgebraOrders.underlying_lattice(S) == Li + Lj
-        @test AlgebraOrders.underlying_lattice(T) ==
+        Li = Hecke.coefficient_lattice(I)
+        Lj = Hecke.coefficient_lattice(J)
+        @test Hecke.coefficient_lattice(S) == Li + Lj
+        @test Hecke.coefficient_lattice(T) ==
               intersect(Li, Lj)
         @test hash(S) == hash(U)
         @test length(Set([S, U])) == 1
@@ -126,7 +215,7 @@
       OO = AlgebraOrders.order(D*Lo*inv(D))
       J = left_ideal(OO, e)
       @test inv(p)*v in J && OO(inv(p)*v) in J
-      @test issubset(AlgebraOrders.underlying_lattice(J),
+      @test issubset(Hecke.coefficient_lattice(J),
                      AlgebraOrders.underlying_lattice(OO))
       @test_throws ArgumentError ideal(O, OO(inv(p)*v); side = :left)
       @test !Hecke.is_compatible(Il, J)
@@ -337,8 +426,8 @@ end
     for I in (P, U, zero(U), Il, e*O)
       H = @inferred contract(I, OO)
       @test base_ring(H) === OO
-      @test AlgebraOrders.underlying_lattice(H) ==
-            intersect(AlgebraOrders.underlying_lattice(I),
+      @test Hecke.coefficient_lattice(H) ==
+            intersect(Hecke.coefficient_lattice(I),
                       AlgebraOrders.underlying_lattice(OO))
     end
     @test contract(contract(P, OO), R) == contract(P, R)
@@ -393,15 +482,15 @@ end
     for J in (P, V, zero(V), left[1], right[1], central)
       H = @inferred contract(J, OO)
       @test base_ring(H) === OO
-      @test AlgebraOrders.underlying_lattice(H) ==
-            intersect(AlgebraOrders.underlying_lattice(J),
+      @test Hecke.coefficient_lattice(H) ==
+            intersect(Hecke.coefficient_lattice(J),
                       AlgebraOrders.underlying_lattice(OO))
       is_left_ideal(J) && (@test is_left_ideal(H))
       is_right_ideal(J) && (@test is_right_ideal(H))
     end
     H = contract(P, OO)
     @test intersect(P, OO) == intersect(OO, P) == H
-    @test AlgebraOrders.underlying_lattice(H) == c*L
+    @test Hecke.coefficient_lattice(H) == c*L
     @test isone(contract(V, OO))
     @test iszero(contract(zero(V), OO))
     @test contract(contract(central, OO), R) == contract(central, R)
@@ -516,5 +605,172 @@ end
     @test !is_unit(x)
     y = powermod(x, -1, I)
     @test mod(x*y, I) == mod(y*x, I) == mod(one(O), I)
+  end
+end
+
+# Ideals store an order lattice and retain integral containment and parent identity.
+@testset "Order lattice ideal storage" begin
+  A = matrix_algebra(QQ, 2)
+  O = AlgebraOrders.order(A, ZZ, basis(A))
+  C = AlgebraOrders.underlying_lattice(O)
+  L = lattice(A, O, C; side = :left)
+  I = ideal(O, L; side = :left)
+  @test AlgebraOrders.underlying_lattice(I) === L
+  @test base_ring(L) === O
+  @test coefficient_ring(L) === ZZ
+  @test Hecke.underlying_module(I) === Hecke.underlying_module(L)
+  @test !hasfield(typeof(I), :order)
+  @test Hecke.coefficient_lattice(I) == C
+  J = ideal(O, C; side = :right)
+  @test I == J
+  @test hash(I) == hash(J)
+  @test length(Set([I, J])) == 1
+  @test AlgebraOrders.underlying_lattice(I) != AlgebraOrders.underlying_lattice(J)
+  @test_throws ArgumentError ideal(O, QQ(1//2)*L; side = :left, check = false)
+  P = AlgebraOrders.order(C)
+  @test P == O && P !== O
+  @test_throws ArgumentError ideal(P, L; side = :left, check = false)
+end
+
+# Inverses are fractional lattices with exchanged multiplier orders.
+@testset "Ideal inverses over PIDs" begin
+  for (R, K, p) in algebra_order_test_rings()
+    A = matrix_algebra(K, 2)
+    E = lattice(A, R, basis(A))
+    O = AlgebraOrders.order(E)
+    a = A(K[p 1; 0 1])
+    for I in (left_ideal(O, a), right_ideal(O, a),
+               twosided_ideal(O, R(p)))
+      fl, J = is_invertible(I)
+      @test fl
+      @test J isa Hecke.AssociativeAlgebraLattice
+      @test base_ring(J) === O
+      @test inv(I) === J
+      @test Hecke.coefficient_lattice(I*J) ==
+            AlgebraOrders.underlying_lattice(left_order(I))
+      @test Hecke.coefficient_lattice(J*I) ==
+            AlgebraOrders.underlying_lattice(right_order(I))
+      @test left_order(J) == right_order(I)
+      @test right_order(J) == left_order(I)
+      @test inv(J) == AlgebraOrders.underlying_lattice(I)
+      @test first(is_invertible(inv(I)))
+      expected_side = I.lattice.side === :left ? :right :
+                      I.lattice.side === :right ? :left : :twosided
+      @test J.side === expected_side
+      if R === ZZ
+        f = Hecke.to_old_world(O)
+        @test Hecke.coefficient_lattice(f \ inv(f(I))) ==
+              Hecke.coefficient_lattice(J)
+      end
+    end
+    @test Hecke.coefficient_lattice(inv(twosided_ideal(O, R(p)))) ==
+          inv(p)*E
+    L = lattice(A, O, inv(p)*E; side = :twosided)
+    @test Hecke.coefficient_lattice(inv(L)) == p*E
+    @test inv(inv(L)) == L
+    for I in (zero(twosided_ideal(O, one(R))),
+               left_ideal(O, A(K[1 0; 0 0])))
+      @test !first(is_invertible(I))
+      @test_throws ArgumentError inv(I)
+    end
+
+    table = Hecke.zeros_array(K, 3, 3, 3)
+    for i in 1:3
+      table[i, i, i] = one(K)
+    end
+    B = Hecke.StructureConstantAlgebra{elem_type(K)}(K, table,
+                                                   fill(one(K), 3))
+    F = lattice(B, R, basis(B))
+    T = lattice(B, R, [one(B)]) + p*F
+    Q = AlgebraOrders.order(T)
+    b = basis(B)
+    N = lattice(B, R, [b[1] - b[3], b[2] - b[3], p*b[3]])
+    I = twosided_ideal(Q, p*N)
+    @test left_order(I) == right_order(I) == Q
+    @test !first(is_invertible(I))
+    @test_throws ArgumentError inv(I)
+    J = twosided_ideal(Q, p*F)
+    @test left_order(J) != Q
+    @test !first(is_invertible(J))
+    @test first(is_invertible(Hecke.coefficient_lattice(J)))
+
+    Z = AlgebraOrders.order(Hecke.zero_lattice(zero_algebra(K), R))
+    I = twosided_ideal(Z, zero(Z))
+    @test first(is_invertible(I))
+    @test iszero(inv(I))
+    @test Hecke.coefficient_lattice(I*inv(I)) ==
+          AlgebraOrders.underlying_lattice(Z)
+  end
+end
+
+@testset "Ideal inverses over Dedekind domains" begin
+  for (R, K, P, p) in algebra_order_dedekind_test_rings()
+    U = fractional_ideal(ideal(R, one(R)))
+    A = matrix_algebra(K, 2)
+    e11, e12 = A(K[1 0; 0 0]), A(K[0 1; 0 0])
+    e21, e22 = A(K[0 0; 1 0]), A(K[0 0; 0 1])
+    C = lattice(A, R, [Hecke._pseudo_element(e11, U),
+                       Hecke._pseudo_element(e12, inv(P)),
+                       Hecke._pseudo_element(e21, P),
+                       Hecke._pseudo_element(e22, U)])
+    O = AlgebraOrders.order(C)
+    a = A(K[p 0; 0 1])
+    central = twosided_ideal(O, lattice(A, R,
+                                         P*Hecke.underlying_module(C)))
+    for I in (left_ideal(O, a), right_ideal(O, a), central)
+      flag, J = is_invertible(I)
+      @test flag
+      @test J isa Hecke.AssociativeAlgebraLattice
+      @test base_ring(J) === O
+      @test inv(I) === J
+      @test Hecke.coefficient_lattice(I*J) ==
+            AlgebraOrders.underlying_lattice(left_order(I))
+      @test Hecke.coefficient_lattice(J*I) ==
+            AlgebraOrders.underlying_lattice(right_order(I))
+      @test left_order(J) == right_order(I)
+      @test right_order(J) == left_order(I)
+      @test inv(J) == AlgebraOrders.underlying_lattice(I)
+      if R isa Hecke.AbsNumFieldOrder
+        f = Hecke.to_old_world(O)
+        @test Hecke.coefficient_lattice(f \ inv(f(I))) ==
+              Hecke.coefficient_lattice(J)
+      end
+    end
+    expected = lattice(A, R, inv(P)*Hecke.underlying_module(C))
+    @test Hecke.coefficient_lattice(inv(central)) == expected
+    L = lattice(A, O, inv(p)*C; side = :twosided)
+    @test Hecke.coefficient_lattice(inv(L)) == p*C
+    @test inv(inv(L)) == L
+    for I in (zero(central), left_ideal(O, e11))
+      @test !first(is_invertible(I))
+      @test_throws ArgumentError inv(I)
+    end
+
+    table = Hecke.zeros_array(K, 3, 3, 3)
+    for i in 1:3
+      table[i, i, i] = one(K)
+    end
+    B = Hecke.StructureConstantAlgebra{elem_type(K)}(K, table,
+                                                   fill(one(K), 3))
+    F = lattice(B, R, [Hecke._pseudo_element(e, U) for e in basis(B)])
+    T = lattice(B, R, [Hecke._pseudo_element(one(B), U)]) + p*F
+    Q = AlgebraOrders.order(T)
+    b = basis(B)
+    N = lattice(B, R, [Hecke._pseudo_element(b[1] - b[3], U),
+                       Hecke._pseudo_element(b[2] - b[3], U),
+                       Hecke._pseudo_element(p*b[3], U)])
+    I = twosided_ideal(Q, p*N)
+    @test left_order(I) == right_order(I) == Q
+    @test !first(is_invertible(I))
+    @test_throws ArgumentError inv(I)
+    I = twosided_ideal(Q, p*F)
+    @test left_order(I) != Q
+    @test !first(is_invertible(I))
+    @test first(is_invertible(Hecke.coefficient_lattice(I)))
+
+    Z = AlgebraOrders.order(Hecke.zero_lattice(zero_algebra(K), R))
+    I = twosided_ideal(Z, zero(Z))
+    @test first(is_invertible(I))
+    @test iszero(inv(I))
   end
 end

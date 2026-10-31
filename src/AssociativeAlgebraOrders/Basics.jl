@@ -5,12 +5,16 @@ algebra(O::AssociativeAlgebraOrder) = O.algebra
 base_ring(O::AssociativeAlgebraOrder) = base_ring(underlying_lattice(O))
 algebra_type(::Type{AssociativeAlgebraOrder{R, K, A}}) where {R, K, A} = A
 base_ring_type(::Type{AssociativeAlgebraOrder{R, K, A}}) where {R, K, A} = R
-order_type(::Type{AssociativeAlgebraLattice{A, R}}) where {A, R} = AssociativeAlgebraOrder{R, _ring_type(R), A}
+function order_type(::Type{AssociativeAlgebraLattice{S, A}}) where {S, A <: AbstractAssociativeAlgebra}
+  R = Hecke._lattice_coefficient_ring_type(S)
+  return AssociativeAlgebraOrder{R, _ring_type(R), A}
+end
 
-_lattice_type(::Type{AssociativeAlgebraOrder{R, K, A}}) where {R, K, A} = AssociativeAlgebraLattice{A, R}
+_lattice_type(::Type{AssociativeAlgebraOrder{R, K, A}}) where {R, K, A} = AssociativeAlgebraLattice{R, A}
 
-function defines_order(L::AssociativeAlgebraLattice)::Bool
+function defines_order(L::AssociativeAlgebraLattice{S, V})::Bool where {S, V <: AbstractAssociativeAlgebra}
   is_full_lattice(L) || return false
+  L = coefficient_lattice(L)
   A = algebra(L)
   has_one(A) || return false
   one(A) in L || return false
@@ -19,12 +23,48 @@ function defines_order(L::AssociativeAlgebraLattice)::Bool
   return issubset(L*L, L)
 end
 
-order(L::AssociativeAlgebraLattice; check::Bool = true) = AssociativeAlgebraOrder(L; check)
+order(L::AssociativeAlgebraLattice; check::Bool = true) = AssociativeAlgebraOrder(coefficient_lattice(L); check)
 
 function order(A::AbstractAssociativeAlgebra, R::Ring,
                data::Union{MatElem, EmbeddedModule, Vector};
                check::Bool = true, kwargs...)
   return order(lattice(A, R, data; kwargs...); check)
+end
+
+@doc raw"""
+    preimage(f::AbsAlgAssMor, O::AssociativeAlgebraOrder)
+
+Return the order `{x in domain(f) | f(x) in O}` over `base_ring(O)`.
+Require `f` to be an injective, unital, matrix-backed algebra morphism over
+a common scalar field, with `codomain(f) === algebra(O)`.
+Support PID and maximal Dedekind coefficient rings.
+"""
+function preimage(f::AbsAlgAssMor, O::AssociativeAlgebraOrder)
+  @req codomain(f) === algebra(O) "The order has a different ambient algebra"
+  M = _preimage(f, underlying_module(O))
+  # Injectivity and the full rank of O give a full lattice. Unitality and
+  # multiplicativity give the identity and closure under multiplication,
+  # so the order constructor need not check these properties again.
+  return order(domain(f), base_ring(O), M; check = false)
+end
+
+@doc raw"""
+    center(S::AssociativeAlgebraOrder)
+
+Return `(Z, iota)`, where `Z` is the center order of `S` over `base_ring(S)`
+and `iota: algebra(Z) -> algebra(S)` is the inclusion of the center algebra.
+Thus `Z` consists of the elements `z` of `algebra(Z)` with `iota(z) in S`.
+Repeated calls return the same order and embedding objects.
+Support PID and maximal Dedekind coefficient rings.
+"""
+function center(S::AssociativeAlgebraOrder{R, T, A}) where {R, T, A}
+  C = StructureConstantAlgebra{elem_type(base_ring_type(A))}
+  # Keep the center order and its ambient embedding together, so subsequent
+  # pullbacks use the same parents and map.
+  return get_attribute!(S, :center) do
+    _, iota = center(algebra(S))
+    return preimage(iota, S), iota
+  end::Tuple{AssociativeAlgebraOrder{R, T, C}, morphism_type(C, A)}
 end
 
 rank(O::AssociativeAlgebraOrder) = rank(underlying_lattice(O))

@@ -1,9 +1,9 @@
 @attributes mutable struct AssociativeAlgebraOrder{BaseRingType, RingKind <: _RingType, AlgType} <: NCRing
   algebra::AlgType
-  lattice::AssociativeAlgebraLattice{AlgType, BaseRingType}
+  lattice::AssociativeAlgebraLattice{BaseRingType, AlgType}
 
-  function AssociativeAlgebraOrder(L::AssociativeAlgebraLattice{A, R};
-                                  check::Bool = true) where {A, R}
+  function AssociativeAlgebraOrder(L::AssociativeAlgebraLattice{R, A};
+                                  check::Bool = true) where {R <: Ring, A <: AbstractAssociativeAlgebra}
     @req !check || defines_order(L) "The lattice does not define an order"
     return new{R, _ring_type(R), A}(algebra(L), L)
   end
@@ -22,22 +22,18 @@ end
 
 @attributes mutable struct AssociativeAlgebraOrderIdeal{
     OrderType <: AssociativeAlgebraOrder,
-    LatticeType <: AssociativeAlgebraLattice}
-  order::OrderType
-  lattice::LatticeType
+    AlgType <: AbstractAssociativeAlgebra}
+  lattice::AssociativeAlgebraLattice{OrderType, AlgType}
 
   function AssociativeAlgebraOrderIdeal(O::AssociativeAlgebraOrder,
                                        L::AssociativeAlgebraLattice;
                                        side::Symbol, check::Bool = true)
     _check_ideal_side(side)
-    Lo = underlying_lattice(O)
-    @req is_compatible(Lo, L) "The order and lattice are incompatible"
-    @req issubset(L, Lo) "The lattice is not contained in the order"
-    I = new{typeof(O), typeof(L)}(O, L)
-    if check
-      @req _test_ideal_sidedness(I, side) "The lattice has incorrect sidedness"
-    end
-    _set_ideal_side!(I, side)
-    return I
+    @req ambient_space(L) === algebra(O) "The order and lattice have different ambient algebras"
+    @req coefficient_ring(L) === base_ring(O) "The coefficient rings do not agree"
+    @req base_ring(L) === base_ring(O) || base_ring(L) === O "The lattice has a different acting order"
+    @req issubset(underlying_module(L), underlying_module(O)) "The lattice is not contained in the order"
+    N = lattice(algebra(O), O, L; side, check)
+    return new{typeof(O), typeof(algebra(O))}(N)
   end
 end

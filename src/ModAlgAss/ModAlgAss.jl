@@ -19,6 +19,7 @@
     z = new{S, T, U}()
     z.isfree = 0
     z.free_rank = -1
+    z.dim = 0
     if length(action_of_basis) > 0
       z.action_of_basis = action_of_basis
       z.dim = nrows(action_of_basis[1])
@@ -74,12 +75,16 @@ end
 
 parent(x::ModAlgAssElem) = x.parent
 
-function (V::ModAlgAss)(x::Vector)
-  if parent(x[1]) === V.base_ring
-    return ModAlgAssElem(V, x)
-  else
-    return ModAlgAssElem(V, convert(Vector{elem_type(V.base_ring)}, map(V.base_ring, x)))
-  end
+elem_type(::Type{V}) where {S, T, U, V <: ModAlgAss{S, T, U}} =
+  ModAlgAssElem{V, elem_type(S)}
+parent_type(::Type{ModAlgAssElem{P, T}}) where {P, T} = P
+
+function (V::ModAlgAss)(x::Vector; copy::Bool = false)
+  @req length(x) == dim(V) "The coordinates have the wrong length"
+  K = coefficient_ring(V)
+  c = x isa Vector{elem_type(K)} && all(a -> parent(a) === K, x) ? x :
+      elem_type(K)[K(a) for a in x]
+  return ModAlgAssElem(V, copy ? deepcopy(c) : c)
 end
 
 function Base.show(io::IO, v::ModAlgAssElem)
@@ -102,9 +107,28 @@ end
 
 zero(V::ModAlgAss) = V([zero(V.base_ring) for i in 1:dim(V)])
 
-coordinates(x::ModAlgAssElem) = x.coordinates
+coordinates(x::ModAlgAssElem; copy::Bool = false) =
+  copy ? deepcopy(x.coordinates) : x.coordinates
+
+Base.copy(x::ModAlgAssElem) = parent(x)(coordinates(x); copy = true)
+
+function Base.deepcopy_internal(x::ModAlgAssElem, dict::IdDict)
+  haskey(dict, x) && return dict[x]
+  y = ModAlgAssElem(parent(x), Base.deepcopy_internal(x.coordinates, dict))
+  dict[x] = y
+  return y
+end
+iszero(x::ModAlgAssElem) = all(iszero, coordinates(x; copy = false))
+
+-(x::ModAlgAssElem) = parent(x)(-coordinates(x; copy = false))
+
+function -(x::ModAlgAssElem, y::ModAlgAssElem)
+  @req parent(x) === parent(y) "The elements have different parents"
+  return parent(x)(coordinates(x) - coordinates(y))
+end
 
 function Base.:(+)(x::ModAlgAssElem, y::ModAlgAssElem)
+  @req parent(x) === parent(y) "The elements have different parents"
   return parent(x)(coordinates(x) + coordinates(y))
 end
 
@@ -114,7 +138,7 @@ function Base.:(*)(x::ModAlgAssElem, y::AbstractAssociativeAlgebraElem)
 end
 
 function Base.:(*)(x::FieldElem, y::ModAlgAssElem)
-  return parent(y)(x * coordinates(y))
+  return parent(y)(x .* coordinates(y))
 end
 
 function Base.:(==)(x::ModAlgAssElem{P, T}, y::ModAlgAssElem{P, T}) where {P, T}

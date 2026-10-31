@@ -253,3 +253,112 @@
     end
   end
 end
+
+# One lattice type handles scalar and order actions in both kinds of ambient.
+@testset "Unified associative algebra lattices" begin
+  F, t = rational_function_field(GF(7), "t")
+  K, a = quadratic_field(-5)
+  D = maximal_order(K)
+  for (R, K) in ((ZZ, QQ), (parent(numerator(t)), F),
+                 (localization(F, degree), F), (D, K))
+    A = matrix_algebra(K, 2)
+    O = Hecke.AssociativeAlgebraOrders.order(lattice(A, R, basis(A)))
+    V = Hecke.Amodule(A, matrix.(basis(A)))
+    for W in (A, V)
+      C = lattice(W, R, identity_matrix(K, dim(W)))
+      L = lattice(W, O, C)
+      @test typeof(L) === Hecke.AssociativeAlgebraLattice{typeof(O), typeof(W)}
+      @test base_ring(L) === O
+      @test coefficient_ring(L) === R
+      @test ambient_space(L) === W
+      @test algebra(L) === A
+      @test Hecke.base_field(L) === K
+      @test Hecke.underlying_module(L) === Hecke.underlying_module(C)
+      @test Hecke.coefficient_lattice(C) === C
+      @test Hecke.coefficient_lattice(L) == C
+      @test Hecke.coefficient_lattice(L) === Hecke.coefficient_lattice(L)
+      @test rank(L) == dim(W)
+      @test iszero(Hecke.zero_lattice(W, O))
+      @test L != C
+      @test_throws ArgumentError L + C
+      @test L + L == intersect(L, L) == L
+      @test Hecke.coefficient_lattice(2*L) == 2*C
+      x = L(W isa Hecke.ModAlgAss ? W(fill(one(K), dim(W))) : one(A))
+      @test parent(Hecke.elem_in_ambient(x)) === W
+      @test Hecke.elem_in_ambient(x*O(one(A))) == Hecke.elem_in_ambient(x)
+      @test x - x == zero(L)
+      @test_throws ArgumentError O(one(A))*x
+      @test parent(Hecke.elem_in_ambient(deepcopy(x))) === W
+      if Hecke._ring_type(R) === Hecke._PID
+        @test length(basis(L)) == rank(L)
+      else
+        @test_throws ArgumentError basis(L)
+        @test length(Hecke.pseudo_basis(L)) == rank(L)
+        @test all(b -> parent(Hecke.element(b)) === W, Hecke.pseudo_basis(L))
+      end
+    end
+    e = A(K[1 0; 0 0])
+    @test_throws ArgumentError lattice(A, O, [e])
+    L = lattice(A, O, [e]; generate = true)
+    @test rank(L) == 2
+    @test Hecke.action(L, O(one(A))) == identity_matrix(K, 2)
+    @test is_right_ideal(L) && !is_left_ideal(L)
+    @test rank(lattice(A, O, [e]; side = :left, generate = true)) == 2
+    @test rank(lattice(A, O, [e]; side = :twosided, generate = true)) == 4
+    @test_throws ArgumentError lattice(V, O, identity_matrix(K, 2); side = :left)
+    W = Hecke.Amodule(A, [zero_matrix(K, 0, 0) for _ in basis(A)])
+    Z = lattice(W, O, zero_matrix(K, 0, 0))
+    @test iszero(Z) && iszero(zero(Z))
+    @test iszero(Hecke.elem_in_ambient(zero(Z)))
+  end
+end
+
+# The existing module-lattice constructors coexist with the new lattice type.
+@testset "Existing module lattices" begin
+  A = matrix_algebra(QQ, 2)
+  O = order(A, basis(A))
+  M = Hecke.natural_lattice(O)
+  V = M.V
+  @test M isa Hecke.ModAlgAssLat
+  @test !(M isa Hecke.AssociativeAlgebraLattice)
+  @test M.base_ring === O
+  @test lattice(V, O, identity_matrix(QQ, 2)) isa Hecke.ModAlgAssLat
+  P = Hecke.AssociativeAlgebraOrder(O)
+  L = lattice(V, P, identity_matrix(QQ, 2))
+  @test L isa Hecke.AssociativeAlgebraLattice
+  @test !(L isa Hecke.ModAlgAssLat)
+  @test base_ring(L) === P
+  @test Hecke.coefficient_lattice(L) == lattice(V, ZZ, identity_matrix(QQ, 2))
+end
+
+# Stability must include the ideals attached to an order's pseudo-basis.
+@testset "Nonprincipal module lattice" begin
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  I = fractional_ideal(R, ideal(R, 2, R(1 + a)))
+  U = fractional_ideal(R, one(R))
+  A = matrix_algebra(K, 2)
+  es = [A(K[1 0; 0 0]), A(K[0 1; 0 0]),
+        A(K[0 0; 1 0]), A(K[0 0; 0 1])]
+  PO = pseudo_matrix(R, Hecke.coordinates(A, es), [U, I, inv(I), U])
+  O = Hecke.AssociativeAlgebraOrders.order(lattice(A, R, PO))
+  V = Hecke.Amodule(A, matrix.(basis(A)))
+  P = pseudo_matrix(R, identity_matrix(K, 2), [U, I])
+  L = lattice(V, O, P)
+  @test coefficient_ring(L) === R
+  @test lattice(V, O, P; generate = true) == L
+  @test Hecke.action(L, O(one(A))) == identity_matrix(K, 2)
+  @test_throws ArgumentError lattice(V, O, identity_matrix(K, 2))
+  x = L(V(K.([1, 2])))
+  @test Hecke.elem_in_ambient(x*O(2*es[2])) == V(K.([0, 2]))
+  @test Hecke.underlying_module(L) isa Hecke.EmbeddedModule{Hecke._DD}
+  @test_throws ArgumentError hom(L, L, identity_matrix(K, 2))
+  M = Hecke.underlying_module(L)
+  f = Hecke.AssociativeAlgebraLatticeMap(L, L,
+        Hecke.EmbeddedModules._hom(M, M, identity_matrix(K, 2)))
+  @test f(x) == x
+  @test image(f) == L
+  @test iszero(kernel(f))
+  C = Hecke.coefficient_lattice(L)
+  @test_throws ArgumentError hom(C, C, K[0 1; 0 0])
+end

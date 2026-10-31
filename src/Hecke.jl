@@ -775,6 +775,9 @@ include("../examples/NFDB.jl")
 include("FiniteRings/FiniteRings.jl")
 include("AssociativeAlgebraLattice.jl")
 include("AssociativeAlgebraOrders.jl")
+using .AssociativeAlgebraOrders: AssociativeAlgebraOrder,
+  AssociativeAlgebraOrderElem, AssociativeAlgebraOrderIdeal, to_old_world,
+  central_conductor
 
 const _RealRings = _RealRing[_RealRing()]
 
