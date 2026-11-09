@@ -9,6 +9,37 @@
   end
 end
 
+struct _GenericOrderMapData{Q <: EmbeddedModuleMap}
+  q::Q
+end
+
+struct _OrderToOrderMapData{Q <: EmbeddedModuleMap, C <: AssociativeAlgebraOrder}
+  q::Q
+  target::C
+
+  function _OrderToOrderMapData(q::Q, C::T) where
+      {Q <: EmbeddedModuleMap, T <: AssociativeAlgebraOrder}
+    @req codomain(q) === underlying_module(C) "The map has the wrong target module"
+    return new{Q, T}(q, C)
+  end
+end
+
+struct _OrderReductionMapData{Q <: EmbeddedModuleMap, B <: StructureConstantAlgebra}
+  q::Q
+  target::B
+end
+
+const _OrderMapData =
+  Union{_GenericOrderMapData, _OrderToOrderMapData, _OrderReductionMapData}
+
+struct AssociativeAlgebraOrderMap{D <: AssociativeAlgebraOrder,
+                                C <: NCRing} <:
+       Map{D, C, HeckeMap, AssociativeAlgebraOrderMap}
+  domain::D
+  codomain::C
+  data::_OrderMapData
+end
+
 mutable struct AssociativeAlgebraOrderElem{OrderType, LatticeElemType} <: NCRingElem
   parent::OrderType
   elem_in_lattice::LatticeElemType

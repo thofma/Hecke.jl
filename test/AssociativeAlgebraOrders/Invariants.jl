@@ -46,3 +46,23 @@
   @test normred(x) == ZZ(1)
   @test x*x == -one(O)
 end
+
+
+# Dedekind discriminants are ideals and include both pseudo-basis coefficients.
+@testset "Dedekind order discriminants" begin
+  for (R, K, C, p) in algebra_order_dedekind_test_rings()
+    A = matrix_algebra(K, 2)
+    U = fractional_ideal(ideal(R, one(R)))
+    O = AlgebraOrders.order(lattice(A, R, pseudo_matrix(R,
+          identity_matrix(K, 4), [U, C, p*inv(C), U])))
+    @test (@inferred discriminant(O)) == ideal(R, R(p))^2
+    @test order(discriminant(O)) === R
+    S = AlgebraOrders.order(lattice(A, R, pseudo_matrix(R,
+          identity_matrix(K, 4), [U, C, inv(C), U])))
+    @test discriminant(S) == ideal(R, one(R))
+    @test discriminant(O) == Hecke.module_index(O, S)^2*discriminant(S)
+    if R isa Hecke.AbsNumFieldOrder
+      @test discriminant(O) == discriminant(codomain(Hecke.to_old_world(O)))
+    end
+  end
+end

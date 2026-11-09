@@ -515,3 +515,37 @@ end
     test_dual_bilinear_modules(M, N)
   end
 end
+
+
+# Bilinear discriminants include coefficient ideals and obey the index-square law.
+@testset "Embedded-module discriminants" begin
+  M = Hecke.embedded_module(ZZ, QQ, QQ[2 0; 1 3])
+  G = QQ[0 1; 1 0]
+  @test (@inferred discriminant(M, G)) == -36
+  @test discriminant(2*M, G) == discriminant(M, G)*gen(Hecke.module_index(2*M, M))^2
+  @test_throws ArgumentError discriminant(M, zero_matrix(QQ, 3, 3))
+  @test_throws ArgumentError discriminant(M, identity_matrix(ZZ, 2))
+  @test discriminant(M, zero_matrix(QQ, 2, 2)) == 0
+  Z = Hecke.zero_embedded_module(ZZ, QQ, 2)
+  @test discriminant(Z, G) == 1
+  L = Hecke.embedded_module(ZZ, QQ, QQ[2 0])
+  @test discriminant(L, identity_matrix(QQ, 2)) == 4
+  L = Hecke.embedded_module(ZZ, QQ, QQ[1//2;;])
+  @test_throws ArgumentError discriminant(L, identity_matrix(QQ, 1))
+
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  I = fractional_ideal(ideal(R, 2, R(1 + a)))
+  @test !is_principal(numerator(I))
+  @test I^2 == fractional_ideal(ideal(R, 2))
+  U = fractional_ideal(ideal(R, one(R)))
+  M = Hecke.embedded_module(R, K, pseudo_matrix(R, K[1 0; 0 2], [I, U]))
+  G = identity_matrix(K, 2)
+  @test (@inferred discriminant(M, G)) == ideal(R, 8)
+  @test discriminant(2*M, G) == discriminant(M, G)*Hecke.module_index(2*M, M)^2
+  @test discriminant(M, zero_matrix(K, 2, 2)) == ideal(R, zero(R))
+  Z = Hecke.zero_embedded_module(R, K, 0)
+  @test discriminant(Z, zero_matrix(K, 0, 0)) == ideal(R, one(R))
+  L = Hecke.embedded_module(R, K, K[1//2;;])
+  @test_throws ArgumentError discriminant(L, identity_matrix(K, 1))
+end

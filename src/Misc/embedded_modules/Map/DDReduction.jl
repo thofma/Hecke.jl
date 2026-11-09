@@ -5,9 +5,13 @@ codomain(f::EmbeddedModuleDataDDReduction) = f.codomain
 ring_map(f::EmbeddedModuleDataDDReduction) = f.ring_map
 
 function image(f::EmbeddedModuleDataDDReduction, x::EmbeddedModuleElem)
+  return codomain(f)(_reduced_coordinates(f, x))
+end
+
+function _reduced_coordinates(f::EmbeddedModuleDataDDReduction,
+                              x::EmbeddedModuleElem)
   @req parent(x) === domain(f) "Element not in domain"
-  V = codomain(f)
-  F = base_ring(V)
+  F = base_ring(codomain(f))
   c = pseudo_coordinates(x; copy = false)
   v = elem_type(F)[image(f.field_map, c[i]/f.local_generators[i])
                    for i in eachindex(c)]
@@ -20,7 +24,7 @@ function image(f::EmbeddedModuleDataDDReduction, x::EmbeddedModuleElem)
       end
     end
   end
-  return V(v[f.basis_columns])
+  return v[f.basis_columns]
 end
 
 function preimage(f::EmbeddedModuleDataDDReduction, y)

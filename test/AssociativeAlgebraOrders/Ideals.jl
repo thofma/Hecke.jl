@@ -1,4 +1,31 @@
 # Integral ideals delegate arithmetic and norms to the module backend.
+@testset "Residue radicals and primes" begin
+  Rx, x = polynomial_ring(QQ, :x)
+  for (f, p, nprimes, radical_dimension) in
+      ((x^2 - 2, 3, 1, 0), (x^2 - 1, 3, 2, 0),
+       (x^2 - 1, 2, 1, 1), (x^2, 3, 1, 1))
+    A = associative_algebra(f)
+    O = AlgebraOrders.order(A, ZZ, basis(A))
+    J = @inferred pradical(O, p)
+    B, q = quo(O, p)
+    @test J == preimage(q, radical(B))
+    @test dim(quo(O, J, p)[1]) == 2 - radical_dimension
+    @test Hecke.is_full_lattice(J) && is_left_ideal(J) && is_right_ideal(J)
+    primes = @inferred prime_ideals_over(O, p)
+    @test length(primes) == nprimes
+    @test reduce(intersect, primes) == J
+    for P in primes
+      @test base_ring(P) === O && issubset(J, P) && !isone(P)
+      @test length(decompose(quo(O, P, p)[1])) == 1
+    end
+    length(primes) == 2 && (@test isone(sum(primes)))
+    for badp in (0, 1, p^2, QQ(p))
+      @test_throws ArgumentError pradical(O, badp)
+      @test_throws ArgumentError prime_ideals_over(O, badp)
+    end
+  end
+end
+
 @testset "Ordinary ideal norms" begin
   for (R, K, p) in algebra_order_test_rings()
     A = matrix_algebra(K, 2)

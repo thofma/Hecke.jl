@@ -528,3 +528,55 @@ function show(io::IO, I::AssociativeAlgebraOrderIdeal)
   print(io, "Integral ideal of ")
   show(io, base_ring(I))
 end
+
+@doc raw"""
+    pradical(O::AssociativeAlgebraOrder, p)
+
+Return the inverse image in `O` of the Jacobson radical of `O/(p*O)`, as an
+integral two-sided ideal of `O`. Use a prime element `p` over a PID or a
+nonzero prime ideal over a supported maximal Dedekind coefficient ring.
+Require the residue algebra to be supported by `radical`.
+"""
+function pradical(O::AssociativeAlgebraOrder, p)
+  B, f = quo(O, p)
+  # radical on a zero algebra over a finite field currently fails in
+  # regular_matrix_algebra, which requires a nonempty generator list.
+  iszero(dim(B)) && return kernel(f)
+  return preimage(f, radical(B))::ideal_type(O)
+end
+
+@doc raw"""
+    prime_ideals_over(O::AssociativeAlgebraOrder, p)
+
+Return all maximal two-sided ideals of `O` containing `p*O`. Use a prime
+element `p` over a PID or a nonzero prime ideal over a supported maximal
+Dedekind coefficient ring. Require the residue-algebra radical and
+semisimple decomposition to be supported. Return an empty vector for a
+zero-dimensional order.
+"""
+function prime_ideals_over(O::AssociativeAlgebraOrder, p)
+  return _prime_ideals_over(O, pradical(O, p), p)
+end
+
+function _prime_ideals_over(O::AssociativeAlgebraOrder,
+                            J::AssociativeAlgebraOrderIdeal, p;
+                            strict_containment::Bool = false)
+  # J is the p-radical. As in Friedrichs, Berechnung von Maximalordnungen
+  # ueber Dedekindringen, Algorithm 5.23, use the simple factors of O/J.
+  B, f = quo(O, J, p)
+  primes = ideal_type(O)[]
+  iszero(dim(B)) && return primes
+  B.issemisimple = 1
+  components = decompose(B)
+  if length(components) == 1
+    !strict_containment && push!(primes, J)
+    return primes
+  end
+  for (C, iota) in components
+    # The complement of a primitive central idempotent generates the
+    # kernel of projection onto its simple component.
+    e = one(B) - iota(one(C))
+    push!(primes, preimage(f, ideal(B, [e]; side = :twosided)))
+  end
+  return primes
+end

@@ -146,6 +146,21 @@ function quotient_embedded_module(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PI
   return E, hom(M, E, images)
 end
 
+quotient_vector_space(M::EmbeddedModule{_PID}, p::Integer) =
+  quotient_vector_space(M, ring(M)(p))
+
+quotient_vector_space(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PID},
+                      p::Integer) = quotient_vector_space(M, N, ring(M)(p))
+
+function quotient_vector_space(M::EmbeddedModule{_PID}, p)
+  throw(ArgumentError("Prime must be an element of the coefficient ring"))
+end
+
+function quotient_vector_space(M::EmbeddedModule{_PID},
+                               N::EmbeddedModule{_PID}, p)
+  throw(ArgumentError("Prime must be an element of the coefficient ring"))
+end
+
 function quotient_vector_space(M::EmbeddedModule{_PID}, p::RingElem)
   R = ring(M)
   @req parent(p) === R "Prime must belong to the coefficient ring"
@@ -191,6 +206,7 @@ end
 
 function _dd_reduction_data(M::EmbeddedModule{_DD}, p)
   R = ring(M)
+  @req p isa Union{Hecke.NumFieldOrderIdeal, Hecke.GenOrdIdl} "Prime must be an integral ideal of the coefficient ring"
   @req Hecke.order(p) === R "Prime ideal must belong to the coefficient ring"
   @req !iszero(p) && is_prime(p) "Ideal must be nonzero and prime"
   F, RtoF = residue_field(R, p)

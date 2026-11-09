@@ -52,9 +52,12 @@ end
 @doc raw"""
     discriminant(O::AssociativeAlgebraOrder)
 
-Return the reduced-trace discriminant as an element of the coefficient ring.
-Reduced traces must be defined for the ambient algebra.
+Return the reduced-trace discriminant of `O`. Over a PID, return an element
+of the coefficient ring; over a supported maximal Dedekind ring, return
+an integral ideal of the coefficient ring. Reduced traces must be defined
+for the ambient algebra. The zero-dimensional order has discriminant one.
 """
-@attr elem_type(R) function discriminant(O::AssociativeAlgebraOrder{R, _PID}) where {R}
-  return det(trred_matrix(O; copy = false))
+@attr EmbeddedModules._discriminant_type(typeof(underlying_module(O))) function discriminant(O::AssociativeAlgebraOrder)
+  G = trace_matrix(algebra(O), trred)
+  return EmbeddedModules.discriminant(underlying_module(O), G)
 end

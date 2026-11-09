@@ -776,6 +776,7 @@ include("FiniteRings/FiniteRings.jl")
 include("AssociativeAlgebraLattice.jl")
 include("AssociativeAlgebraOrders.jl")
 using .AssociativeAlgebraOrders: AssociativeAlgebraOrder,
+  AssociativeAlgebraOrderMap,
   AssociativeAlgebraOrderElem, AssociativeAlgebraOrderIdeal, to_old_world,
   central_conductor
 

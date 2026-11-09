@@ -428,3 +428,53 @@ function bilinear_preimage(L::EmbeddedModule, M::EmbeddedModule, f, d::Int;
                       overstructure = _dual_overstructure(overstructure))
   return dual(F)
 end
+
+_discriminant_type(::Type{<:EmbeddedModule{_PID, R}}) where {R} = elem_type(R)
+_discriminant_type(::Type{<:EmbeddedModule{_DD, R}}) where {R} = Hecke.ideal_type(R)
+
+@doc raw"""
+    discriminant(M::EmbeddedModule, G::MatElem)
+
+Return the integral discriminant of the restriction to `M` of the bilinear
+form with ambient matrix `G`. Require `G` to be a square matrix over
+`overring(M)` of size `ambient_rank(M)`, and the discriminant to be integral.
+Over a PID, return an element of `ring(M)`, including its sign or unit.
+Over a supported maximal Dedekind ring, return an integral ideal of `ring(M)`.
+The zero module has discriminant one, and a degenerate restriction has
+zero discriminant.
+"""
+function discriminant(M::EmbeddedModule, G::MatElem)
+  @req base_ring(G) === overring(M) "The form has a different scalar field"
+  @req nrows(G) == ncols(G) == ambient_rank(M) "The form has the wrong dimension"
+  B = matrix(_basis_data(M))
+  d = det(B*G*transpose(B))
+  return _integral_discriminant(M, d)::_discriminant_type(typeof(M))
+end
+
+function _integral_discriminant(M::EmbeddedModule{_PID}, d)
+  ok, a = _has_preimage(fraction_map(M), d, Val(true))
+  @req ok "The discriminant is not integral"
+  return a
+end
+
+function _integral_discriminant(M::EmbeddedModule{_DD}, d)
+  R = ring(M)
+  @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
+  @req overring(M) === Hecke.field(R) "The overring must be the fraction field"
+  U = Hecke.fractional_ideal(ideal(R, one(R)))
+  # The top exterior power of a pseudo-basis contributes the square of
+  # the product of its coefficient ideals (Cohen, Section 1.4).
+  I = prod(Hecke.coefficient_ideals(basis_pmatrix(M)); init = U)
+  D = d*I^2
+  @req Hecke.is_integral(D) "The discriminant is not integral"
+  Hecke.simplify(D)
+  return Hecke.numerator(D)
+end
+
+function _maximality_primes(M::EmbeddedModule, d)
+  @req !iszero(d) "The discriminant must be nonzero"
+  # Index ideals change discriminants by a square, so only square
+  # divisors can support a proper overorder. Factorization also handles
+  # polynomial primes and the uniformizer at infinity.
+  return _discriminant_type(typeof(M))[p for (p, e) in Hecke.factor(d) if e >= 2]
+end

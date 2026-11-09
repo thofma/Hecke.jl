@@ -5,15 +5,19 @@ codomain(f::EmbeddedModuleDataPIDReduction) = f.codomain
 ring_map(f::EmbeddedModuleDataPIDReduction) = f.ring_map
 
 function image(f::EmbeddedModuleDataPIDReduction, x::EmbeddedModuleElem)
+  return codomain(f)(_reduced_coordinates(f, x))
+end
+
+function _reduced_coordinates(f::EmbeddedModuleDataPIDReduction,
+                              x::EmbeddedModuleElem)
   @req parent(x) === domain(f) "Element not in domain"
-  V = codomain(f)
-  F = base_ring(V)
+  F = base_ring(codomain(f))
   c = elem_type(F)[image(ring_map(f), a)
                    for a in coordinates(x; copy = false)]
   if f.projection_matrix !== nothing
     c = c * f.projection_matrix
   end
-  return V(c)
+  return c
 end
 
 function preimage(f::EmbeddedModuleDataPIDReduction, y)

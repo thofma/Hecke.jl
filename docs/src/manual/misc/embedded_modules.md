@@ -96,6 +96,9 @@ Ideal construction requires containment in the distinguished order, even with
 use the distinguished order and underlying subset, independently of whether
 the stored lattice declares a left, right, or two-sided action.
 
+Residue algebras and maximal orders are documented under
+[orders in associative algebras](@ref associative-algebra-orders).
+
 `ModAlgAssLat` remains a separate type with its existing constructors and
 algorithms. `AssociativeAlgebraLattice` is developed alongside it for a gradual
 migration. Construct a lattice of the new type in a module ambient by using a
@@ -468,6 +471,17 @@ U = Hecke.embedded_module(ZZ, QQ, identity_matrix(QQ, 1))
 nothing
 ```
 
+## Discriminants
+
+`discriminant(M, G)` is the discriminant of the restriction to `M` of the
+bilinear form whose matrix in ambient coordinates is `G`. It is an
+integral coefficient-ring element over a PID and an integral ideal over a
+supported maximal Dedekind ring.
+
+```@docs
+Hecke.discriminant(::Hecke.EmbeddedModule, ::MatElem)
+```
+
 ## Maps
 
 For PID coefficients, `hom(M, X, images)` assigns images to `basis(M)` in
@@ -488,6 +502,16 @@ g = hom(M, N, [b[1] => c[1], b[2] => c[2],
 @assert preimage(f, c[2]) == b[2]
 @assert image(f) == N && is_bijective(f)
 nothing
+```
+
+Assignments also support Dedekind domains, including nonfree modules.
+Use actual module generators as sources. Generation and all coefficient-ring
+relations are checked, including for redundant assignments and targets with
+torsion. For embedded codomains, the resulting maps support the same image,
+kernel, and lifting operations as matrix-backed Dedekind maps.
+
+```@docs
+hom(::EmbeddedModule{_DD}, ::Any, ::Vector{<:Pair})
 ```
 
 ### Maps of associative algebra lattices
@@ -607,6 +631,16 @@ W, g = Hecke.quotient_vector_space(M, N, p)
 @assert f(preimage(f, V([1, 0]))) == V([1, 0])
 @assert g(preimage(g, W([1]))) == W([1])
 nothing
+```
+
+For a residue-vector-space projection `f` of embedded modules,
+`preimage(f, C)` returns the module mapping into the row space of `C`.
+The matrix must be over the residue field with one column per coordinate
+of the target vector space. In particular, the zero subspace pulls back
+to the kernel and the whole vector space pulls back to the domain.
+
+```@docs
+Hecke.preimage(::Hecke.EmbeddedModuleMap{<:Hecke.EmbeddedModule, <:Hecke.Generic.FreeModule}, ::MatElem)
 ```
 
 ### Quotients of associative algebra lattices

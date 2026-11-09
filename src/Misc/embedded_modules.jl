@@ -41,6 +41,7 @@ import ..Hecke:
   dense_matrix_type,
   det,
   diagonal,
+  discriminant,
   divexact,
   domain,
   dual,

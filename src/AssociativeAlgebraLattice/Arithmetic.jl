@@ -70,26 +70,20 @@ end
     _order_span(L::AssociativeAlgebraLattice, O::NCRing, side::Symbol)
 
 Return the coefficient lattice `O*L`, `L*O`, or `O*L*O` for `side` equal to
-`:left`, `:right`, or `:twosided`, respectively. This is used both to generate
-an order lattice and to test stability under the order action. For Dedekind
-coefficients, include the coefficient ideals of both pseudo-bases in each
-product.
+`:left`, `:right`, or `:twosided`, respectively. It is the smallest lattice
+containing `L` that is stable under the requested action of `O`.
+Module ambients support only `:right`.
 """
 function _order_span(L::AssociativeAlgebraLattice, O::NCRing, side::Symbol)
   if side === :twosided
     return _order_span(_order_span(L, O, :left), O, :right)
   end
-  R = coefficient_ring(L)
-  kind = _ring_type(R)
-  M = EmbeddedModules._zero_module_like(underlying_module(L))
-  for p in pseudo_basis(O)
-    N = underlying_module(_multiply(L, element(p), side))
-    if kind === _DD
-      N = fractional_ideal(p)*N
-    end
-    M = M + N
-  end
-  return lattice(ambient_space(L), R, M)
+  V, A = ambient_space(L), algebra(O)
+  product = (o, v) -> v*_ambient_action(V, A(o), side)
+  # The backend includes the coefficient ideals of both input modules.
+  M = EmbeddedModules.bilinear_image(underlying_module(O),
+        underlying_module(L), product, dim(V); overstructure = V)
+  return lattice(V, coefficient_ring(L), M)
 end
 
 function _defines_lattice(L::AssociativeAlgebraLattice, side::Symbol)
@@ -113,6 +107,9 @@ function is_right_ideal(L::AssociativeAlgebraLattice)
   end::Bool
 end
 
+# Action matrices act on ambient row coordinates from the right:
+# coefficients(x) * representation_matrix(o, :left) == coefficients(o*x)
+# coefficients(x) * representation_matrix(o, :right) == coefficients(x*o)
 _ambient_action(A::AbstractAssociativeAlgebra, x, side::Symbol) =
   representation_matrix(x, side)
 
