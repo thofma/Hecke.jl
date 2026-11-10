@@ -54,7 +54,21 @@ Hecke.image(::Hecke.AssociativeAlgebraOrderMap, ::Hecke.AssociativeAlgebraOrders
 Hecke.preimage(::Hecke.AssociativeAlgebraOrderMap, ::Hecke.AssociativeAlgebraOrders.AssociativeAlgebraOrderIdeal)
 ```
 
-## Residue algebras
+## Quotients
+
+For an integral two-sided ideal `I` of `O`, `quo(O, I)` returns the
+quotient ring and its projection. The additive quotient can have torsion.
+Use `preimage(f, x)` for a representative of a quotient element in `O`.
+When `O/I` is torsion-free over the coefficient ring, `quotient_order(O, I)`
+represents it as an order in the quotient ambient algebra and returns the
+order projection.
+
+```@docs
+Hecke.quo(::Hecke.AssociativeAlgebraOrder, ::Hecke.AssociativeAlgebraOrderIdeal)
+Hecke.quotient_order(::Hecke.AssociativeAlgebraOrder, ::Hecke.AssociativeAlgebraOrderIdeal)
+```
+
+### Residue algebras
 
 For a two-sided ideal `I` of `O` with `p*O` contained in `I`,
 `quo(O, I, p)` returns the algebra `O/I` over the residue field at `p`
@@ -116,4 +130,38 @@ is one.
 Hecke.discriminant(::Hecke.AssociativeAlgebraOrder)
 Hecke.maximal_order(::Hecke.AssociativeAlgebraOrder)
 Hecke.is_maximal(::Hecke.AssociativeAlgebraOrder)
+```
+
+## Ideal operations
+
+The reduced-trace dual is a two-sided lattice and may be fractional.
+`denominator_ideal(L, O)` gives the coefficient scalars taking `L` into
+`O`. Exact division also returns a coefficient lattice, with
+`divexact_left(I, J)` solving `J*Q = I` and `divexact_right(I, J)` solving
+`Q*J = I` as coefficient lattices.
+
+`normred(I)` gives a coefficient ideal for an ideal of a maximal order in
+a central simple algebra. `normred_over_center(I)` takes a full ideal of a
+maximal order in a separable algebra and gives an ideal of the center order.
+The ordinary `norm(I)` measures the coefficient index.
+
+Use `maximal_integral_ideals(O, p; side)` for maximal left or right ideals
+above a coefficient prime. The two-sided prime ideals above `p` are given
+by `prime_ideals_over(O, p)`. For a full integral ideal in a commutative
+separable algebra, `primary_decomposition(I)` returns the primary factors
+paired with their associated primes. If the order is maximal, `factor(I)`
+returns the prime ideals and their exponents.
+
+```@docs
+Hecke.trace_dual(::Hecke.AssociativeAlgebraOrder)
+Hecke.denominator_ideal(::Hecke.AssociativeAlgebraLattice, ::Hecke.AssociativeAlgebraOrder)
+Hecke.divexact_left(::Hecke.AssociativeAlgebraLattice, ::Hecke.AssociativeAlgebraLattice)
+Hecke.divexact_right(::Hecke.AssociativeAlgebraLattice, ::Hecke.AssociativeAlgebraLattice)
+Hecke.normred(::Hecke.AssociativeAlgebraOrderIdeal)
+Hecke.normred_over_center(::Hecke.AssociativeAlgebraOrderIdeal)
+Hecke.maximal_integral_ideals(::Hecke.AssociativeAlgebraOrder, ::Any)
+Hecke.maximal_integral_ideal(::Hecke.AssociativeAlgebraOrder, ::Any)
+Hecke.maximal_integral_ideal_containing(::Hecke.AssociativeAlgebraOrderIdeal, ::Any, ::Symbol)
+Hecke.primary_decomposition(::Hecke.AssociativeAlgebraOrderIdeal, ::Hecke.AssociativeAlgebraOrder)
+Hecke.factor(::Hecke.AssociativeAlgebraOrderIdeal)
 ```

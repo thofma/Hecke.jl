@@ -2,8 +2,11 @@ domain(f::AssociativeAlgebraOrderMap) = f.domain
 codomain(f::AssociativeAlgebraOrderMap) = f.codomain
 
 codomain(d::_GenericOrderMapData) = codomain(d.q)
-codomain(d::Union{_OrderToOrderMapData, _OrderReductionMapData}) = d.target
-ring_map(f::AssociativeAlgebraOrderMap) = ring_map(f.data.q)
+codomain(d::Union{_OrderToOrderMapData, _OrderReductionMapData,
+                  _OrderQuotientMapData}) = d.target
+_module_map(d::_OrderMapData) = d.q
+_module_map(d::_OrderQuotientMapData) = d.target.projection
+ring_map(f::AssociativeAlgebraOrderMap) = ring_map(_module_map(f.data))
 
 image(d::_GenericOrderMapData, x::EmbeddedModuleElem) = d.q(x)
 
@@ -13,6 +16,10 @@ end
 
 function image(d::_OrderReductionMapData, x::EmbeddedModuleElem)
   return d.target(EmbeddedModules._reduced_coordinates(d.q, x))
+end
+
+function image(d::_OrderQuotientMapData, x::EmbeddedModuleElem)
+  return AssociativeAlgebraOrderQuotientElem(d.target, _module_map(d)(x))
 end
 
 preimage(d::_GenericOrderMapData, y::NCRingElement) = preimage(d.q, y)
@@ -25,8 +32,11 @@ function preimage(d::_OrderReductionMapData, y::AbstractAssociativeAlgebraElem)
   return preimage(d.q, V(coefficients(y)))
 end
 
+preimage(d::_OrderQuotientMapData, y::AssociativeAlgebraOrderQuotientElem) =
+  preimage(_module_map(d), y.elem)
+
 function _hom(O::AssociativeAlgebraOrder, d::_OrderMapData; check::Bool = true)
-  @req domain(d.q) === underlying_module(O) "The map has the wrong domain module"
+  @req domain(_module_map(d)) === underlying_module(O) "The map has the wrong domain module"
   C = codomain(d)
   f = AssociativeAlgebraOrderMap(O, C, d)
   if check
@@ -83,7 +93,7 @@ end
 
 function kernel(f::AssociativeAlgebraOrderMap)
   O = domain(f)
-  M = kernel(f.data.q)::typeof(underlying_module(O))
+  M = kernel(_module_map(f.data))::typeof(underlying_module(O))
   L = lattice(algebra(O), base_ring(O), M)
   return ideal(O, L; side = :twosided, check = false)
 end
@@ -91,6 +101,7 @@ end
 image(f::AssociativeAlgebraOrderMap) = image(f.data)
 image(d::_GenericOrderMapData) = image(d.q)
 image(d::_OrderReductionMapData) = d.target
+image(d::_OrderQuotientMapData) = d.target
 
 function image(d::_OrderToOrderMapData)
   # An image need not have full rank or be an ideal of the codomain.
@@ -115,7 +126,7 @@ function image(f::AssociativeAlgebraOrderMap, L::AssociativeAlgebraLattice)
   O, C = domain(f), codomain(f)
   @req C isa AssociativeAlgebraOrder "Lattice images require a map between orders"
   _check_order_map_lattice(L, O)
-  q = f.data.q
+  q = _module_map(f.data)
   i = EmbeddedModules.inclusion_map(underlying_module(L), domain(q))
   N = image(Hecke.compose(i, q))::typeof(underlying_module(C))
   return lattice(algebra(C), base_ring(C), N)
@@ -133,7 +144,7 @@ function preimage(f::AssociativeAlgebraOrderMap, L::AssociativeAlgebraLattice)
   @req C isa AssociativeAlgebraOrder "Lattice preimages require a map between orders"
   _check_order_map_lattice(L, C)
   N = intersect(underlying_module(L), underlying_module(C))
-  M = preimage(f.data.q, N)::typeof(underlying_module(O))
+  M = preimage(_module_map(f.data), N)::typeof(underlying_module(O))
   return lattice(algebra(O), base_ring(O), M)
 end
 
@@ -211,9 +222,9 @@ function preimage(f::AssociativeAlgebraOrderMap, J::AbsAlgAssIdl)
   return ideal(O, L; side = :twosided, check = false)
 end
 
-is_injective(f::AssociativeAlgebraOrderMap) = is_injective(f.data.q)::Bool
-is_surjective(f::AssociativeAlgebraOrderMap) = is_surjective(f.data.q)::Bool
-is_bijective(f::AssociativeAlgebraOrderMap) = is_bijective(f.data.q)::Bool
+is_injective(f::AssociativeAlgebraOrderMap) = is_injective(_module_map(f.data))::Bool
+is_surjective(f::AssociativeAlgebraOrderMap) = is_surjective(_module_map(f.data))::Bool
+is_bijective(f::AssociativeAlgebraOrderMap) = is_bijective(_module_map(f.data))::Bool
 
 function Hecke.id_hom(O::AssociativeAlgebraOrder)
   return inclusion_map(O, O)

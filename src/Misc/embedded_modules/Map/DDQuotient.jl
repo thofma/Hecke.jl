@@ -2,6 +2,8 @@ domain(f::EmbeddedModuleDataDDQuotient) = f.domain
 
 codomain(f::EmbeddedModuleDataDDQuotient) = f.codomain
 
+ring_map(::EmbeddedModuleDataDDQuotient) = identity
+
 function image(f::EmbeddedModuleDataDDQuotient, x::EmbeddedModuleElem)
   @req parent(x) === domain(f) "Element not in domain"
   return codomain(f)(pseudo_coordinates(x; copy = false))

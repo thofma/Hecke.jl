@@ -396,7 +396,7 @@ For PID and supported maximal Dedekind coefficients,
 and returns an ideal of `coefficient_ring(L)`. The lattices must be compatible
 and have the same rank. By default, it also checks that `N` is contained in
 `L`. Equal lattices, including zero lattices, have the unit ideal as their
-index ideal. Nonprincipal Dedekind index ideals are retained as ideals.
+index ideal.
 
 ```@example lattice_indices
 using Hecke
@@ -594,8 +594,8 @@ nothing
 Over a Dedekind domain `O`, pass a nonzero prime ideal `p` to obtain an `O/p`
 vector space. Absolute simple number field orders and generic orders,
 including finite and infinite function field orders, are supported, with
-nonprincipal and fractional coefficient ideals. The form with a submodule `N`
-requires `pM` contained in `N` and `N` contained in `M`. Both forms return
+fractional coefficient ideals. The form with a submodule `N` requires
+`pM` contained in `N` and `N` contained in `M`. Both forms return
 `(V, f)`, the vector space and projection. The reduction constructs and stores
 the residue field map internally. It is available through `Hecke.ring_map(f)`.
 
@@ -721,8 +721,8 @@ ideal of `O` and a left or right ideal of `S`, respectively.
 `Hecke.central_conductor(O, S)` returns an integral ideal of `center(S)[1]`.
 If `(Z, iota) = center(S)`, it consists of the central elements `z` with
 `iota(z)*S` contained in `O`. The left and right conditions agree, so this
-operation has no side parameter. It supports nonprincipal Dedekind coefficient
-ideals and does not require maximal-order computations in the center algebra.
+operation has no side parameter. The calculation applies to nonmaximal center
+orders.
 
 `is_invertible(I)` returns `(flag, J)` for an integral ideal or a fractional
 algebra lattice. Its inverse identities, interpreted as coefficient modules,
@@ -790,9 +790,8 @@ nothing
 an `AlgAssRelOrd` over a number-field order. The ambient algebra and coefficient
 ring stay identical. The map converts order elements, algebra lattices, and
 integral ideal wrappers; its preimage converts legacy elements and ideals.
-Fractional and smaller-rank lattices are supported, including nonprincipal
-coefficient ideals over number-field orders. Function-field Dedekind domains
-have no corresponding legacy order representation.
+Fractional and smaller-rank lattices are supported. Function-field Dedekind
+domains have no corresponding legacy order representation.
 
 ```@docs
 Hecke.to_old_world

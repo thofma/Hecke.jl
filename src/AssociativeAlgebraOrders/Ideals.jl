@@ -280,6 +280,14 @@ inverse identities relative to the left and right multiplier orders.
 """
 inv(I::AssociativeAlgebraOrderIdeal) = inv(underlying_lattice(I))
 
+divexact_left(I::AssociativeAlgebraOrderIdeal, J::AssociativeAlgebraOrderIdeal;
+              check::Bool = true) =
+  divexact_left(coefficient_lattice(I), coefficient_lattice(J); check)
+
+divexact_right(I::AssociativeAlgebraOrderIdeal, J::AssociativeAlgebraOrderIdeal;
+               check::Bool = true) =
+  divexact_right(coefficient_lattice(I), coefficient_lattice(J); check)
+
 function _ideal_lattice_product(O::AssociativeAlgebraOrder,
                                 L::AssociativeAlgebraLattice,
                                 M::AssociativeAlgebraLattice)
@@ -318,6 +326,66 @@ has norm one. No invertibility or maximality of `O` is required.
 function norm(I::AssociativeAlgebraOrderIdeal)
   return Hecke.EmbeddedModules._ideal_norm(underlying_module(I),
                                           underlying_module(base_ring(I)))
+end
+
+@doc raw"""
+    normred(I::AssociativeAlgebraOrderIdeal)
+
+Return the reduced norm as an integral ideal of the coefficient ring.
+Require the ambient algebra to be central simple over the coefficient
+fraction field and the base order to be maximal. A smaller-rank ideal
+has reduced norm zero. For a general separable algebra use
+`normred_over_center(I)`.
+"""
+function normred(I::AssociativeAlgebraOrderIdeal)
+  O, A = base_ring(I), algebra(I)
+  @req dim(first(center(A))) == 1 && is_maximal(O) "The order must be maximal in a central simple algebra"
+  R, M = base_ring(O), underlying_module(O)
+  is_full_lattice(I) || return ideal(R, zero(R))
+  n = isqrt(dim(A))
+  # Over a complete DVR a full one-sided ideal of a maximal order is
+  # principal (Reiner, Maximal Orders, local structure of maximal orders).
+  # The determinant of multiplication by its generator is nrd(x)^n.
+  return prod((EmbeddedModules._coefficient_prime_power(M, p, divexact(e, n))
+              for (p, e) in EmbeddedModules._coefficient_prime_factors(
+                    M, module_index(I, O))); init = ideal(R, one(R)))
+end
+
+@doc raw"""
+    normred_over_center(I::AssociativeAlgebraOrderIdeal)
+
+Return the reduced norm ideal in the center of the base order of `I`.
+Require a full ideal of a maximal order in a separable algebra. The
+ideal records the reduced norm in each simple component over its center.
+"""
+function normred_over_center(I::AssociativeAlgebraOrderIdeal)
+  O = base_ring(I)
+  @req is_full_lattice(I) && is_maximal(O) "Require a full ideal of a maximal order"
+  Z, iota = center(O)
+  N = twosided_ideal(Z, underlying_lattice(Z); check = false)
+  A, R, M = algebra(O), base_ring(O), underlying_module(O)
+  for (p, e) in EmbeddedModules._coefficient_prime_factors(M, module_index(I, O))
+    for P in prime_ideals_over(Z, p)
+      T = EmbeddedModules.linear_image(underlying_module(P), iota.mat;
+                                        overstructure = A)
+      L = lattice(A, R, T)*underlying_lattice(O)
+      PO = twosided_ideal(O, L; check = false)
+      # Isolate the part at P. The ramification degree is at most degree(Z),
+      # and p^e kills the p-primary part of O/I.
+      H = I + PO^(e*degree(Z))
+      isone(H) && continue
+      E = first(quo(Z, P, p))
+      B = first(quo(O, PO, p))
+      # O_P is free over Z_P of rank n^2. The local index over R
+      # contributes the residue degree times n times the norm valuation.
+      d = dim(E)
+      n = isqrt(divexact(dim(B), d))
+      @assert n^2*d == dim(B)
+      v = EmbeddedModules._coefficient_valuation(M, module_index(H, O), p)
+      N *= P^divexact(v, d*n)
+    end
+  end
+  return N
 end
 
 RandomExtensions.maketype(I::AssociativeAlgebraOrderIdeal, _) =
@@ -485,6 +553,13 @@ Throw an error if no inverse exists.
 """
 function invmod(x::AssociativeAlgebraOrderElem,
                 I::AssociativeAlgebraOrderIdeal)
+  flag, y = _inverse_mod(x, I; check_exists = false)
+  @req flag "Not invertible modulo I"
+  return y
+end
+
+function _inverse_mod(x::AssociativeAlgebraOrderElem,
+                      I::AssociativeAlgebraOrderIdeal; check_exists::Bool)
   O = parent(x)
   @req O === base_ring(I) "The element has a different parent order"
   @req is_left_ideal(I) && is_right_ideal(I) "The ideal must be two-sided"
@@ -492,10 +567,17 @@ function invmod(x::AssociativeAlgebraOrderElem,
   f = underlying_map(multiplication_map(L, elem_in_lattice(x); side = :left))
   g = underlying_map(inclusion_map(coefficient_lattice(I), L))
   h, p, _ = addition_map(f, g)
-  z = preimage(h, elem_in_module(one(O)))
+  u = one(O)
+  v = elem_in_module(u)
+  if check_exists && !(ambient_coordinates(v; copy = false) in image(h))
+    return false, zero(O)
+  end
+  z = preimage(h, v)
   y = AssociativeAlgebraOrderElem(O, AssociativeAlgebraLatticeElem(L, p(z)))
-  @req x*y - one(O) in I && y*x - one(O) in I "Not invertible modulo I"
-  return mod(y, I)
+  if x*y - u in I && y*x - u in I
+    return true, mod(y, I)
+  end
+  return false, zero(O)
 end
 
 @doc raw"""
@@ -579,4 +661,173 @@ function _prime_ideals_over(O::AssociativeAlgebraOrder,
     push!(primes, preimage(f, ideal(B, [e]; side = :twosided)))
   end
   return primes
+end
+
+function _maximal_matrix_ideal_containing(D, J, side)
+  K, n = base_ring(D), Hecke._matdeg(D)
+  b = basis(J; copy = false)
+  T = zero_matrix(K, n*length(b), n)
+  for (i, x) in enumerate(b)
+    M = matrix(x)
+    T[(i - 1)*n + 1:i*n, :] = side === :left ? M : transpose(M)
+  end
+  # Left ideals consist of matrices with rows in a fixed subspace. Take
+  # any hyperplane containing that subspace. Transpose for right ideals.
+  v = Hecke.kernel(T; side = :right)[:, 1]
+  j = findfirst(x -> !iszero(x), v)
+  E = identity_matrix(K, n)
+  for i in 1:n
+    E[i, j] -= v[i]/v[j]
+  end
+  return ideal(D, side === :left ? E : transpose(E); side)
+end
+
+function _maximal_ideals_over_factor(O, P, p, side;
+                                     all::Bool = false, containing = nothing)
+  B, f = quo(O, P, p)
+  J = containing === nothing ? nothing : image(f, containing)
+  J !== nothing && dim(J) == dim(B) && return ideal_type(O)[]
+  is_commutative(B) && return [P]
+
+  @req base_ring(B) isa Hecke.FinField "Noncommutative residue factors require a finite field"
+  C, CtoB = Hecke._as_algebra_over_center(B)
+  D, CtoD = Hecke._as_matrix_algebra(C)
+  ideals = if J !== nothing
+    b = elem_type(D)[CtoD(preimage(CtoB, x)) for x in basis(J; copy = false)]
+    JD = Hecke._ideal_from_kgens(D, b; side)
+    [_maximal_matrix_ideal_containing(D, JD, side)]
+  elseif all
+    Hecke.maximal_ideals(D; side)
+  else
+    [Hecke.maximal_ideal(D; side)]
+  end
+
+  # The matrix ideals are over the center of B. Expand their bases over
+  # the residue field before lifting through the projection.
+  Z, ZtoB = center(B)
+  z = ZtoB.(basis(Z))
+  result = ideal_type(O)[]
+  for H in ideals
+    b = elem_type(B)[c*CtoB(preimage(CtoD, x))
+                     for x in basis(H; copy = false) for c in z]
+    S = Hecke._ideal_from_kgens(B, b; side)
+    M = preimage(f.data, S)
+    L = lattice(algebra(O), base_ring(O), M)
+    push!(result, ideal(O, L; side, check = false))
+  end
+  return result
+end
+
+@doc raw"""
+    maximal_integral_ideals(O::AssociativeAlgebraOrder, p; side)
+
+Return all maximal left or right ideals of `O` containing `p*O`.
+Use `side = :left` or `:right`. Noncommutative simple residue factors
+must be over finite fields.
+"""
+function maximal_integral_ideals(O::AssociativeAlgebraOrder, p; side::Symbol)
+  @req side in (:left, :right) "The side must be :left or :right"
+  result = ideal_type(O)[]
+  for P in prime_ideals_over(O, p)
+    append!(result, _maximal_ideals_over_factor(O, P, p, side; all = true))
+  end
+  return result
+end
+
+@doc raw"""
+    maximal_integral_ideal(O::AssociativeAlgebraOrder, p; side)
+
+Return one maximal left or right ideal of `O` containing `p*O`.
+Use the hypotheses of `maximal_integral_ideals`.
+"""
+function maximal_integral_ideal(O::AssociativeAlgebraOrder, p; side::Symbol)
+  @req side in (:left, :right) "The side must be :left or :right"
+  primes = prime_ideals_over(O, p)
+  @req !isempty(primes) "The order has no prime ideals above the given prime"
+  return only(_maximal_ideals_over_factor(O, first(primes), p, side))
+end
+
+maximal_integral_ideal(O::AssociativeAlgebraOrder, p, side::Symbol) =
+  maximal_integral_ideal(O, p; side)
+
+@doc raw"""
+    maximal_integral_ideal_containing(I::AssociativeAlgebraOrderIdeal, p, side)
+
+Return a maximal left or right ideal of the base order of `I` containing
+`I` and `p*O`. Require `I` to be an ideal on the specified side and such
+a maximal ideal to exist. Use the residue hypotheses of
+`maximal_integral_ideals`.
+"""
+function maximal_integral_ideal_containing(I::AssociativeAlgebraOrderIdeal,
+                                           p, side::Symbol)
+  @req side in (:left, :right) "The side must be :left or :right"
+  @req (side === :left ? is_left_ideal(I) : is_right_ideal(I)) "The ideal has the wrong sidedness"
+  O = base_ring(I)
+  for P in prime_ideals_over(O, p)
+    result = _maximal_ideals_over_factor(O, P, p, side; containing = I)
+    isempty(result) || return only(result)
+  end
+  throw(ArgumentError("No maximal ideal above the given prime contains the ideal"))
+end
+
+@doc raw"""
+    primary_decomposition(I::AssociativeAlgebraOrderIdeal, O = base_ring(I))
+
+Return pairs `(Q, P)`, with `Q` a `P`-primary ideal of `O`, whose product
+is `I`. Require a full integral ideal of `O` and a commutative separable
+ambient algebra. The order need not be maximal.
+"""
+function primary_decomposition(I::AssociativeAlgebraOrderIdeal,
+                               O::AssociativeAlgebraOrder = base_ring(I))
+  A = algebra(O)
+  @req is_commutative(A) && is_separable(A) "The ambient algebra must be commutative and separable"
+  @req is_full_lattice(I) "The ideal must have full rank"
+  if base_ring(I) !== O
+    I = twosided_ideal(O, coefficient_lattice(I))
+  end
+  result = Tuple{ideal_type(O), ideal_type(O)}[]
+  for (p, e) in _primary_moduli(I)
+    append!(result, _primary_components_at(I, p, e))
+  end
+  return result
+end
+
+function _primary_moduli(I::AssociativeAlgebraOrderIdeal)
+  O = base_ring(I)
+  return EmbeddedModules._coefficient_prime_factors(
+    underlying_module(O), contract(I, base_ring(O)))
+end
+
+function _primary_components_at(I::AssociativeAlgebraOrderIdeal, p, e)
+  O = base_ring(I)
+  result = Tuple{ideal_type(O), ideal_type(O)}[]
+  for P in prime_ideals_over(O, p)
+    isone(I + P) && continue
+    # In the local factor at P, the radical of O/pO has nilpotency
+    # index at most degree(O), and p^e annihilates O/I there.
+    Q = I + P^(degree(O)*e)
+    push!(result, (Q, P))
+  end
+  return result
+end
+
+@doc raw"""
+    factor(I::AssociativeAlgebraOrderIdeal)
+
+Return the prime ideal factorization of `I` as a dictionary. Require a
+full ideal of a maximal order in a commutative separable algebra.
+"""
+function factor(I::AssociativeAlgebraOrderIdeal)
+  O = base_ring(I)
+  @req is_commutative(O) && is_maximal(O) "The base order must be commutative and maximal"
+  @req is_full_lattice(I) "The ideal must have full rank"
+  M = underlying_module(O)
+  result = Dict{ideal_type(O), Int}()
+  for (p, e) in _primary_moduli(I), (Q, P) in _primary_components_at(I, p, e)
+    B, _ = quo(O, P, p)
+    v = EmbeddedModules._coefficient_valuation(M, module_index(Q, O), p)
+    # Each successive layer P^j/P^(j+1) has dimension one over O/P.
+    result[P] = divexact(v, dim(B))
+  end
+  return result
 end

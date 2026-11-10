@@ -1,3 +1,138 @@
+function _check_quotient_ideal(O::AssociativeAlgebraOrder,
+                               I::AssociativeAlgebraOrderIdeal)
+  @req base_ring(I) === O "The ideal belongs to a different order"
+  @req is_left_ideal(I) && is_right_ideal(I) "The ideal must be two-sided"
+end
+
+@doc raw"""
+    quo(O::AssociativeAlgebraOrder, I::AssociativeAlgebraOrderIdeal)
+
+Return the quotient ring `O/I` and its projection from `O`. Require a
+two-sided ideal of exactly `O`. The additive quotient can have torsion
+and supports PID and maximal Dedekind coefficient rings. Use
+`preimage(f, x)` for a representative in `O`.
+"""
+function quo(O::AssociativeAlgebraOrder, I::AssociativeAlgebraOrderIdeal)
+  _check_quotient_ideal(O, I)
+  _, q = quo(underlying_module(O), underlying_module(I))
+  Q = AssociativeAlgebraOrderQuotient(I, q)
+  return Q, _hom(O, _OrderQuotientMapData(Q); check = false)
+end
+
+ideal(Q::AssociativeAlgebraOrderQuotient) = Q.ideal
+base_ring(Q::AssociativeAlgebraOrderQuotient) = base_ring(base_ring(ideal(Q)))
+parent(x::AssociativeAlgebraOrderQuotientElem) = x.parent
+
+elem_type(::Type{Q}) where {I, M, V,
+    Q <: AssociativeAlgebraOrderQuotient{I, M, V}} =
+  AssociativeAlgebraOrderQuotientElem{Q, elem_type(V)}
+
+parent_type(::Type{AssociativeAlgebraOrderQuotientElem{Q, E}}) where {Q, E} = Q
+is_exact_type(::Type{<:AssociativeAlgebraOrderQuotientElem}) = true
+is_domain_type(::Type{<:AssociativeAlgebraOrderQuotientElem}) = false
+
+promote_rule(::Type{E}, ::Type{S}) where
+  {E <: AssociativeAlgebraOrderQuotientElem, S <: RingElem} = E
+
+function (Q::AssociativeAlgebraOrderQuotient)(x::AssociativeAlgebraOrderElem)
+  @req parent(x) === base_ring(ideal(Q)) "The element has a different order"
+  return AssociativeAlgebraOrderQuotientElem(Q, Q.projection(elem_in_module(x)))
+end
+
+function (Q::AssociativeAlgebraOrderQuotient)(x::AssociativeAlgebraOrderQuotientElem)
+  @req parent(x) === Q "The element has a different quotient ring"
+  return x
+end
+
+(Q::AssociativeAlgebraOrderQuotient)(a::Union{IntegerUnion, RingElem}) =
+  Q(base_ring(ideal(Q))(a))
+(Q::AssociativeAlgebraOrderQuotient)() = zero(Q)
+
+zero(Q::AssociativeAlgebraOrderQuotient) =
+  AssociativeAlgebraOrderQuotientElem(Q, zero(codomain(Q.projection)))
+one(Q::AssociativeAlgebraOrderQuotient) = Q(one(base_ring(ideal(Q))))
+iszero(x::AssociativeAlgebraOrderQuotientElem) = iszero(x.elem)
+isone(x::AssociativeAlgebraOrderQuotientElem) = x == one(parent(x))
+
+function +(x::AssociativeAlgebraOrderQuotientElem,
+           y::AssociativeAlgebraOrderQuotientElem)
+  @req parent(x) === parent(y) "The elements have different quotient rings"
+  return AssociativeAlgebraOrderQuotientElem(parent(x), x.elem + y.elem)
+end
+
+-(x::AssociativeAlgebraOrderQuotientElem) =
+  AssociativeAlgebraOrderQuotientElem(parent(x), -x.elem)
+-(x::AssociativeAlgebraOrderQuotientElem, y::AssociativeAlgebraOrderQuotientElem) =
+  x + (-y)
+
+function _quotient_lift(x::AssociativeAlgebraOrderQuotientElem)
+  Q = parent(x)
+  return base_ring(ideal(Q))(preimage(Q.projection, x.elem); check = false)
+end
+
+function *(x::AssociativeAlgebraOrderQuotientElem,
+           y::AssociativeAlgebraOrderQuotientElem)
+  @req parent(x) === parent(y) "The elements have different quotient rings"
+  return parent(x)(_quotient_lift(x)*_quotient_lift(y))
+end
+
+inv(x::AssociativeAlgebraOrderQuotientElem) =
+  parent(x)(invmod(_quotient_lift(x), ideal(parent(x))))
+
+function is_invertible(x::AssociativeAlgebraOrderQuotientElem)
+  Q = parent(x)
+  flag, y = _inverse_mod(_quotient_lift(x), ideal(Q); check_exists = true)
+  return flag, Q(y)
+end
+
+is_unit(x::AssociativeAlgebraOrderQuotientElem) = first(is_invertible(x))
+
+function ^(x::AssociativeAlgebraOrderQuotientElem, n::IntegerUnion)
+  if n < 0
+    return inv(x)^(n isa Integer ? -widen(n) : -n)
+  end
+  return Base.power_by_squaring(x, n isa Integer ? n : BigInt(n))
+end
+
+==(x::AssociativeAlgebraOrderQuotientElem, y::AssociativeAlgebraOrderQuotientElem) =
+  parent(x) === parent(y) && x.elem == y.elem
+hash(x::AssociativeAlgebraOrderQuotientElem, h::UInt) =
+  hash(x.elem, hash(objectid(parent(x)), h))
+deepcopy_internal(x::AssociativeAlgebraOrderQuotientElem, dict::IdDict) =
+  parent(x)(deepcopy_internal(_quotient_lift(x), dict))
+
+function show(io::IO, Q::AssociativeAlgebraOrderQuotient)
+  print(io, "Quotient of ")
+  show(io, base_ring(ideal(Q)))
+end
+
+show(io::IO, x::AssociativeAlgebraOrderQuotientElem) = show(io, _quotient_lift(x))
+
+@doc raw"""
+    quotient_order(O::AssociativeAlgebraOrder, I::AssociativeAlgebraOrderIdeal)
+
+Return the order `O/I` in the quotient of the ambient algebra by the
+fraction-field span of `I`, and the projection from `O`. Require a
+two-sided ideal of exactly `O` such that `O/I` is torsion-free over the
+coefficient ring. Preserve PID and maximal Dedekind coefficient rings.
+"""
+function quotient_order(O::AssociativeAlgebraOrder,
+                        I::AssociativeAlgebraOrderIdeal)
+  _check_quotient_ideal(O, I)
+  A, R = algebra(O), base_ring(O)
+  M, N = underlying_module(O), underlying_module(I)
+  # Over the fraction field the coefficient ideals disappear.
+  J = Hecke._ideal_from_matrix(A, matrix(EmbeddedModules._basis_data(N));
+                              side = :twosided)
+  B, g = quo(A, J)
+  L = EmbeddedModules.linear_image(M, g.mat; overstructure = B)
+  q = _hom_from_ambient_matrix(M, L, g.mat)
+  # The kernel on O is the saturation of I in O.
+  @req kernel(q) == N "The quotient has coefficient torsion"
+  Q = order(B, R, L; check = false)
+  return Q, _hom(O, _OrderToOrderMapData(q, Q); check = false)
+end
+
 @doc raw"""
     quo(O::AssociativeAlgebraOrder, I::AssociativeAlgebraOrderIdeal, p)
     quo(O::AssociativeAlgebraOrder, p)
@@ -8,8 +143,7 @@ its projection from `O`. Require `I` to be a two-sided ideal of exactly
 """
 function quo(O::AssociativeAlgebraOrder,
              I::AssociativeAlgebraOrderIdeal, p)
-  @req base_ring(I) === O "The ideal belongs to a different order"
-  @req is_left_ideal(I) && is_right_ideal(I) "The ideal must be two-sided"
+  _check_quotient_ideal(O, I)
   _, q = quotient_vector_space(underlying_module(O), underlying_module(I), p)
   return _residue_algebra(O, q)
 end

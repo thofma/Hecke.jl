@@ -26,6 +26,118 @@
   end
 end
 
+# Ideal division checks the requested product, even at a nonmaximal order.
+@testset "Exact ideal division" begin
+  A = matrix_algebra(QQ, 2)
+  O = AlgebraOrders.order(A, ZZ, basis(A))
+  J = twosided_ideal(O, 2)
+  U = one(J)
+  Q = divexact_left(U, J)
+  @test 2*Q == Hecke.coefficient_lattice(U)
+  @test Q == divexact_right(U, J)
+  M = Hecke.coefficient_lattice(right_ideal(O, A(QQ[2 1; 0 1])))
+  N = Hecke.coefficient_lattice(left_ideal(O, A(QQ[1 0; 1 3])))
+  @test divexact_left(M*N, M) == N
+  @test divexact_right(M*N, N) == M
+
+  Rx, x = polynomial_ring(QQ, :x)
+  B = associative_algebra(x^2 - x)
+  e = basis(B)[2]
+  S = AlgebraOrders.order(B, ZZ, [one(B), 2*e])
+  I = twosided_ideal(S, [2*one(B), 2*e])
+  @test_throws ArgumentError divexact_left(one(I), I)
+  @test_throws ArgumentError divexact_right(one(I), I)
+  @test Hecke.coefficient_lattice(I)*divexact_left(one(I), I; check = false) !=
+        Hecke.coefficient_lattice(one(I))
+end
+
+# Reduced norm valuations and primary components agree with known products.
+@testset "Reduced ideal norms and prime factors" begin
+  for (R, K, a) in (algebra_order_test_rings()...,
+      ((R, K, a) for (R, K, _, a) in algebra_order_dedekind_test_rings())...)
+    A = matrix_algebra(K, 2)
+    O = AlgebraOrders.order(A, R, basis(A))
+    I = right_ideal(O, A(K[a 1; 0 1]))
+    @test normred(I) == ideal(R, R(a))
+    @test Hecke.module_index(I, O) == normred(I)*normred(I)
+    @test iszero(normred(right_ideal(O, A(K[1 0; 0 0]))))
+
+    Rx, x = polynomial_ring(K, :x)
+    B = associative_algebra(x^2 - x)
+    S = AlgebraOrders.order(B, R, basis(B))
+    e = basis(B)[2]
+    J = twosided_ideal(S, a^2*e + a*(one(B) - e))
+    f = factor(J)
+    @test !isempty(f) && prod(P^v for (P, v) in f) == J
+    @test all(Q == P^f[P] for (Q, P) in primary_decomposition(J))
+    @test isempty(factor(one(J))) && isempty(primary_decomposition(one(J)))
+  end
+
+  Rx, x = polynomial_ring(QQ, :x)
+  B = associative_algebra(x^2 - x)
+  e = basis(B)[2]
+  S = AlgebraOrders.order(B, ZZ, [one(B), 2*e])
+  I = twosided_ideal(S, 6)
+  components = primary_decomposition(I)
+  @test length(components) == 3
+  @test prod(first.(components)) == I
+  @test_throws ArgumentError factor(I)
+
+  M, m = Hecke.StructureConstantAlgebra(matrix_algebra(QQ, 2))
+  F = associative_algebra(x)
+  A, maps = direct_product(M, F)
+  O = AlgebraOrders.order(A, ZZ, basis(A))
+  a = maps[1](preimage(m, codomain(m)(QQ[2 0; 0 1]))) + 4*maps[2](one(F))
+  J = right_ideal(O, a)
+  Z, iota = center(O)
+  ok, n = Hecke.has_preimage_with_preimage(iota,
+    2*maps[1](one(M)) + 4*maps[2](one(F)))
+  @test ok
+  @test Hecke.normred_over_center(J) == twosided_ideal(Z, n)
+  @test_throws ArgumentError normred(J)
+end
+
+# Maximal one-sided ideals above p lift maximal residue modules.
+@testset "Maximal one-sided ideals" begin
+  A = matrix_algebra(QQ, 2)
+  O = AlgebraOrders.order(A, ZZ, basis(A))
+  P = only(prime_ideals_over(O, 2))
+  @test P == twosided_ideal(O, 2)
+  for side in (:left, :right)
+    ideals = Hecke.maximal_integral_ideals(O, 2; side)
+    @test length(ideals) == length(unique(ideals)) == 3
+    @test all(issubset(P, I) && Hecke.module_index(I, O) == ideal(ZZ, 4)
+              for I in ideals)
+    @test all((side === :left ? is_left_ideal(I) && !is_right_ideal(I) :
+              is_right_ideal(I) && !is_left_ideal(I)) for I in ideals)
+    @test Hecke.maximal_integral_ideal(O, 2; side) in ideals
+    J = ideal(O, [2*one(A), A(QQ[0 0; 0 1])]; side)
+    H = Hecke.maximal_integral_ideal_containing(J, 2, side)
+    @test H in ideals && issubset(J, H)
+    @test_throws ArgumentError Hecke.maximal_integral_ideal_containing(one(P), 2, side)
+  end
+
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  p = first(prime_decomposition(R, 2))[1]
+  B = matrix_algebra(K, 2)
+  S = AlgebraOrders.order(B, R, basis(B))
+  ideals = Hecke.maximal_integral_ideals(S, p; side = :right)
+  @test length(ideals) == 3
+  @test all(normred(J) == p for J in ideals)
+
+  K, a = quadratic_field(5)
+  R = maximal_order(K)
+  B = matrix_algebra(K, 2)
+  C, f = Hecke.restrict_scalars(B, QQ)
+  S = AlgebraOrders.order(C, ZZ, [preimage(f, K(c)*b) for b in basis(B) for c in basis(R)])
+  J = right_ideal(S, preimage(f, B(K[2 0; 0 1])))
+  ideals = Hecke.maximal_integral_ideals(S, 2; side = :right)
+  @test length(ideals) == 5
+  @test J in ideals
+  @test all(Hecke.module_index(H, S) == ideal(ZZ, 16) for H in ideals)
+end
+
 @testset "Ordinary ideal norms" begin
   for (R, K, p) in algebra_order_test_rings()
     A = matrix_algebra(K, 2)

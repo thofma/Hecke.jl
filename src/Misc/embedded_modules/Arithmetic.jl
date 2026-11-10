@@ -359,6 +359,31 @@ function _denominator_ideal_multiple(M::EmbeddedModule{_DD}, entries)
   return inv(ideal(R, one(R)) + I)*M
 end
 
+# The scalar denominator is the intersection of R with the scalars taking N
+# into M.
+function _denominator_ideal(N::EmbeddedModule, M::EmbeddedModule)
+  _check_compatible(N, M)
+  @req rank(M) == ambient_rank(M) "The reference module must have full rank"
+  R, K = ring(M), overring(M)
+  iszero(rank(N)) && return ideal(R, one(R))
+  S = embedded_module(R, K, Hecke.identity_matrix(K, 1);
+                      is_basis_matrix = true)
+  D = bilinear_preimage(M, N, (x, y) -> x[1] .* y, 1)
+  return ideal(R, intersect(S, D))
+end
+
+_coefficient_prime_parameter(::EmbeddedModule{_PID}, I) = Hecke.gen(I)
+_coefficient_prime_parameter(::EmbeddedModule{_DD}, I) = I
+
+_coefficient_prime_factors(M::EmbeddedModule, I) =
+  Hecke.factor(_coefficient_prime_parameter(M, I))
+
+_coefficient_valuation(M::EmbeddedModule, I, p) =
+  Hecke.valuation(_coefficient_prime_parameter(M, I), p)
+
+_coefficient_prime_power(M::EmbeddedModule{_PID}, p, e) = ideal(ring(M), p^e)
+_coefficient_prime_power(::EmbeddedModule{_DD}, p, e) = p^e
+
 _bilinear_image_data(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PID}, B) = B
 
 function _bilinear_image_data(M::EmbeddedModule{_DD},

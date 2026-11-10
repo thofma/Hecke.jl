@@ -29,8 +29,23 @@ struct _OrderReductionMapData{Q <: EmbeddedModuleMap, B <: StructureConstantAlge
   target::B
 end
 
+struct AssociativeAlgebraOrderQuotient{I, M, V} <: NCRing
+  ideal::I
+  projection::EmbeddedModuleMap{M, V}
+end
+
+struct AssociativeAlgebraOrderQuotientElem{Q, E} <: NCRingElem
+  parent::Q
+  elem::E
+end
+
+struct _OrderQuotientMapData{Q <: AssociativeAlgebraOrderQuotient}
+  target::Q
+end
+
 const _OrderMapData =
-  Union{_GenericOrderMapData, _OrderToOrderMapData, _OrderReductionMapData}
+  Union{_GenericOrderMapData, _OrderToOrderMapData, _OrderReductionMapData,
+        _OrderQuotientMapData}
 
 struct AssociativeAlgebraOrderMap{D <: AssociativeAlgebraOrder,
                                 C <: NCRing} <:

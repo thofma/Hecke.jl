@@ -36,6 +36,36 @@ function colon(L::AssociativeAlgebraLattice, M::AssociativeAlgebraLattice;
 end
 
 @doc raw"""
+    divexact_left(L::AssociativeAlgebraLattice, M::AssociativeAlgebraLattice;
+                  check = true)
+
+Return the largest coefficient lattice `Q` with `M*Q` contained in `L`.
+Require compatible full lattices in a unital algebra. With `check = true`,
+require `M*Q == L` as coefficient lattices.
+"""
+function divexact_left(L::AssociativeAlgebraLattice,
+                       M::AssociativeAlgebraLattice; check::Bool = true)
+  Q = colon(L, M; side = :right)
+  @req !check || coefficient_lattice(M)*Q == coefficient_lattice(L) "Division is not exact"
+  return Q
+end
+
+@doc raw"""
+    divexact_right(L::AssociativeAlgebraLattice, M::AssociativeAlgebraLattice;
+                   check = true)
+
+Return the largest coefficient lattice `Q` with `Q*M` contained in `L`.
+Require compatible full lattices in a unital algebra. With `check = true`,
+require `Q*M == L` as coefficient lattices.
+"""
+function divexact_right(L::AssociativeAlgebraLattice,
+                        M::AssociativeAlgebraLattice; check::Bool = true)
+  Q = colon(L, M; side = :left)
+  @req !check || Q*coefficient_lattice(M) == coefficient_lattice(L) "Division is not exact"
+  return Q
+end
+
+@doc raw"""
     is_invertible(L::AssociativeAlgebraLattice)
 
 Return `(flag, J)`, testing invertibility of a full lattice in a unital

@@ -156,3 +156,97 @@
     test_residue_order(R, Kff, P, fractional_ideal(P))
   end
 end
+
+# General quotient rings and quotient orders represent the exact kernel.
+@testset "General quotients of orders" begin
+  function test_general_quotient(O, I, x, y)
+    Q, f = quo(O, I)
+    @test domain(f) === O && codomain(f) === Q
+    @test base_ring(Q) === base_ring(O)
+    @test ideal(Q) === I
+    @test kernel(f) == I
+    @test is_surjective(f) && is_injective(f) == iszero(I)
+    @test f(x + y) == f(x) + f(y)
+    @test f(x - y) == f(x) - f(y)
+    @test f(x*y) == f(x)*f(y)
+    @test f(base_ring(O)(2)*x) == base_ring(O)(2)*f(x)
+    @test f(zero(O)) == zero(Q) && iszero(zero(Q))
+    @test f(one(O)) == one(Q) && isone(one(Q))
+    @test f(preimage(f, f(x))) == f(x)
+    @test x - preimage(f, f(x)) in I
+    @test hash(f(x)) == hash(f(preimage(f, f(x))))
+    @test deepcopy(f(x)) == f(x)
+    @test inv(f(one(O))) == one(Q)
+    T, = quo(O, I)
+    @test_throws ArgumentError preimage(f, zero(T))
+  end
+
+  for (R, K, p) in algebra_order_test_rings()
+    A = matrix_algebra(K, 2)
+    O = AlgebraOrders.order(A, R, basis(A))
+    x, y = O(basis(A)[2]) + one(O), O(basis(A)[3]) + one(O)
+    m = R(p)^2
+    I = twosided_ideal(O, m)
+    test_general_quotient(O, I, x, y)
+    Q, f = quo(O, I)
+    @test inv(f(x)) == f(one(O) - O(basis(A)[2]))
+    @test is_unit(f(x)) && !is_unit(zero(Q))
+    @test f(x)^(-2) == inv(f(x))*inv(f(x))
+    @test_throws ArgumentError inv(zero(Q))
+    J = left_ideal(O, O(basis(A)[1]))
+    @test_throws ArgumentError quo(O, J)
+    @test_throws ArgumentError Hecke.quotient_order(O, J)
+    @test_throws ArgumentError Hecke.quotient_order(O, twosided_ideal(O, m))
+    if R === ZZ
+      test_general_quotient(O, twosided_ideal(O, 12), x, y)
+      test_general_quotient(O, zero(I), x, y)
+      test_general_quotient(O, one(I), x, y)
+    end
+  end
+
+  function test_quotient_order(R, K, C, a)
+    Rx, x = polynomial_ring(K, :x)
+    A = associative_algebra(x^2 - x)
+    O = AlgebraOrders.order(A, R, basis(A))
+    e = O(basis(A)[2])
+    I = twosided_ideal(O, e)
+    test_general_quotient(O, I, one(O) + e, e)
+    test_general_quotient(O, R(a)*I, one(O) + e, e)
+    Q, f = Hecke.quotient_order(O, I)
+    @test is_surjective(f) && !is_injective(f) && kernel(f) == I
+    @test degree(Q) == 1 && base_ring(Q) === R
+    @test f(one(O)) == one(Q) && iszero(f(e))
+    @test preimage(f, one(Q)) - one(O) in I
+    @test image(f) == AlgebraOrders.underlying_lattice(Q)
+    @test iszero(first(Hecke.quotient_order(O, twosided_ideal(O, one(O)))))
+    @test is_bijective(last(Hecke.quotient_order(O, zero(I))))
+    @test_throws ArgumentError Hecke.quotient_order(O, R(a)*I)
+
+    if C !== nothing
+      U = fractional_ideal(ideal(R, one(R)))
+      L = lattice(A, R, pseudo_matrix(R, identity_matrix(K, 2), [U, C]))
+      P = AlgebraOrders.order(L)
+      J = twosided_ideal(P, lattice(A, R, pseudo_matrix(R,
+               matrix(K, 1, 2, [zero(K), one(K)]), [C])))
+      S, g = Hecke.quotient_order(P, J)
+      @test kernel(g) == J && is_surjective(g) && degree(S) == 1
+      test_general_quotient(P, R(a)^2*twosided_ideal(P, one(P)), one(P), P(a*basis(A)[2]))
+
+      F = associative_algebra(x)
+      B, maps = direct_product(A, F)
+      L = lattice(B, R, pseudo_matrix(R, identity_matrix(K, 3), [U, C, U]))
+      T = AlgebraOrders.order(L)
+      H = twosided_ideal(T, maps[2](one(F)))
+      S, g = Hecke.quotient_order(T, H)
+      @test kernel(g) == H && is_surjective(g) && degree(S) == 2
+      W = AlgebraOrders.order(algebra(S), R, basis(algebra(S)))
+      @test Hecke.module_index(S, W) == numerator(C)
+    end
+  end
+  for (R, K, a) in algebra_order_test_rings()
+    test_quotient_order(R, K, nothing, a)
+  end
+  for (R, K, C, a) in algebra_order_dedekind_test_rings()
+    test_quotient_order(R, K, C, a)
+  end
+end
