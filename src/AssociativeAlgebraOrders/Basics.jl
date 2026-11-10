@@ -41,14 +41,15 @@ fraction field is the base field of `A`.
 function any_order(A::AbstractAssociativeAlgebra, R::Ring)
   @req has_one(A) "The ambient algebra must have an identity"
   L = lattice(A, R, basis(A))
-  iszero(dim(A)) && return order(L; check = false)
+  # The group basis already spans an order.
+  (iszero(dim(A)) || A isa Hecke.GroupAlgebra) && return order(L; check = false)
   M = underlying_module(L)
   table = Hecke.multiplication_table(A; copy = false)
-  D = EmbeddedModules._scale_by_denominator(M, table)
+  scaled_module = EmbeddedModules._denominator_ideal_multiple(M, table)
   # If d is the denominator ideal, d*(L*L) is contained in L.
   # Thus (d*L)^2 is contained in d*L and adjoining 1 gives an order.
   N = underlying_module(lattice(A, R, [one(A)]))
-  return order(A, R, D + N; check = false)
+  return order(A, R, scaled_module + N; check = false)
 end
 
 @doc raw"""

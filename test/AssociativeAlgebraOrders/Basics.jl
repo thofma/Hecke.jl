@@ -235,19 +235,29 @@ end
     @test iszero(AlgebraOrders.any_order(zero_algebra(K), R))
   end
 
+  R, K, _ = algebra_order_test_rings()[2]
+  G = group_algebra(K, FinGenAbGroup([2]); cached = false)
+  @test AlgebraOrders.any_order(G, R) ==
+        AlgebraOrders.order(G, R, basis(G))
+
   A = StructureConstantAlgebra(QQ, reshape([QQ(2)], 1, 1, 1), [QQ(1//2)])
   O = AlgebraOrders.any_order(A, ZZ)
   @test O == AlgebraOrders.order(A, ZZ, [one(A)])
   @test maximal_order(O) === O
   @test any_order(A, ZZ) isa Hecke.AlgAssAbsOrd
 
+  _, y = polynomial_ring(QQ, :y)
+  A = associative_algebra(y^2 - QQ(1//6)*y - QQ(1//4))
+  @test AlgebraOrders.any_order(A, ZZ) ==
+        AlgebraOrders.order(A, ZZ, [one(A), 12*basis(A)[2]])
+
   K, a = quadratic_field(-5)
   R = maximal_order(K)
   P = ideal(R, 2, R(1 + a))
   @test !is_principal(P)
   _, y = polynomial_ring(K, :y)
-  A = associative_algebra(y^2 - (1 + a)/2)
+  A = associative_algebra(y^2 - K(1//3)*y - (1 + a)/2)
   L = lattice(A, R, pseudo_matrix(R, identity_matrix(K, 2),
-             fractional_ideal.([ideal(R, one(R)), P])))
+             fractional_ideal.([ideal(R, one(R)), 3*P])))
   @test AlgebraOrders.any_order(A, R) == AlgebraOrders.order(L)
 end
