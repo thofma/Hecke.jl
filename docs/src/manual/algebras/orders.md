@@ -8,6 +8,17 @@ DocTestSetup = Hecke.doctestsetup()
 
 The following operations apply to `AssociativeAlgebraOrder`.
 
+## Construction
+
+Given a unital algebra `A` and a coefficient ring `R`, use
+`Hecke.AssociativeAlgebraOrders.any_order(A, R)` to construct an order.
+Apply `maximal_order` to the result to obtain a maximal overorder when
+the maximal-order algorithms apply.
+
+```@docs
+Hecke.AssociativeAlgebraOrders.any_order(::Hecke.AbstractAssociativeAlgebra, ::Ring)
+```
+
 ## Maps
 
 `hom(O, C, [x1 => y1, x2 => y2, ...])` constructs an

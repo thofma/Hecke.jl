@@ -219,3 +219,35 @@ end
     @test basis_pmatrix(O) == P
   end
 end
+
+# Construct orders from multiplication constants and the ambient identity.
+@testset "Initial order from an algebra" begin
+  rings = (algebra_order_test_rings()...,
+           ((R, K, p) for (R, K, _, p) in algebra_order_dedekind_test_rings())...)
+  for (R, K, p) in rings
+    _, y = polynomial_ring(K, :y)
+    A = associative_algebra(y^2 - inv(p)*y)
+    @test !Hecke.defines_order(lattice(A, R, basis(A)))
+    O = AlgebraOrders.any_order(A, R)
+    @test O == AlgebraOrders.order(A, R, [one(A), p*basis(A)[2]])
+    @test algebra(O) === A && base_ring(O) === R
+    @test Hecke.defines_order(AlgebraOrders.underlying_lattice(O))
+    @test iszero(AlgebraOrders.any_order(zero_algebra(K), R))
+  end
+
+  A = StructureConstantAlgebra(QQ, reshape([QQ(2)], 1, 1, 1), [QQ(1//2)])
+  O = AlgebraOrders.any_order(A, ZZ)
+  @test O == AlgebraOrders.order(A, ZZ, [one(A)])
+  @test maximal_order(O) === O
+  @test any_order(A, ZZ) isa Hecke.AlgAssAbsOrd
+
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  P = ideal(R, 2, R(1 + a))
+  @test !is_principal(P)
+  _, y = polynomial_ring(K, :y)
+  A = associative_algebra(y^2 - (1 + a)/2)
+  L = lattice(A, R, pseudo_matrix(R, identity_matrix(K, 2),
+             fractional_ideal.([ideal(R, one(R)), P])))
+  @test AlgebraOrders.any_order(A, R) == AlgebraOrders.order(L)
+end

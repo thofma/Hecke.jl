@@ -32,6 +32,26 @@ function order(A::AbstractAssociativeAlgebra, R::Ring,
 end
 
 @doc raw"""
+    any_order(A::AbstractAssociativeAlgebra, R::Ring)
+
+Return an `AssociativeAlgebraOrder` in the unital algebra `A` over the
+coefficient ring `R`. Support PIDs and maximal Dedekind orders whose
+fraction field is the base field of `A`.
+"""
+function any_order(A::AbstractAssociativeAlgebra, R::Ring)
+  @req has_one(A) "The ambient algebra must have an identity"
+  L = lattice(A, R, basis(A))
+  iszero(dim(A)) && return order(L; check = false)
+  M = underlying_module(L)
+  table = Hecke.multiplication_table(A; copy = false)
+  D = EmbeddedModules._scale_by_denominator(M, table)
+  # If d is the denominator ideal, d*(L*L) is contained in L.
+  # Thus (d*L)^2 is contained in d*L and adjoining 1 gives an order.
+  N = underlying_module(lattice(A, R, [one(A)]))
+  return order(A, R, D + N; check = false)
+end
+
+@doc raw"""
     preimage(f::AbsAlgAssMor, O::AssociativeAlgebraOrder)
 
 Return the order `{x in domain(f) | f(x) in O}` over `base_ring(O)`.

@@ -342,6 +342,19 @@ Computational Number Theory, Section 1.4; here basis vectors are rows.
   return D
 end
 
+# Scale by the ideal of coefficients that clear all the given denominators.
+function _scale_by_denominator(M::EmbeddedModule, entries)
+  R, K = ring(M), overring(M)
+  C = zero_matrix(K, length(entries) + 1, 1)
+  C[1, 1] = one(K)
+  for (i, c) in enumerate(entries)
+    C[i + 1, 1] = c
+  end
+  # Including 1 makes the coordinate dual an integral coefficient ideal.
+  D = ideal(R, dual(embedded_module(R, K, C)))
+  return _ring_type(M) === _PID ? Hecke.gen(D)*M : D*M
+end
+
 _bilinear_image_data(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PID}, B) = B
 
 function _bilinear_image_data(M::EmbeddedModule{_DD},
