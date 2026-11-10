@@ -8,6 +8,9 @@ function defining_constant_field(K::AbstractAlgebra.Generic.AbsSimpleFunctionFie
   return base_ring(base_ring(K))
 end
 
+# Every such field contains its underlying rational function field.
+is_finite(::Generic.AbsSimpleFunctionField) = false
+
 function is_constant(c::Generic.RationalFunctionFieldElem)
   return degree(numerator(c)) <= 0 && degree(denominator(c)) == 0
 end

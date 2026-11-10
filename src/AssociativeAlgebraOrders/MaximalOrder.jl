@@ -77,6 +77,7 @@ function _check_maximal_order_algebra(A::AbstractAssociativeAlgebra)
   # The trace criterion for the commutative center works over imperfect
   # fields as well. Reuse known simplicity before asking for the radical.
   @req dim(Z) == 1 || !iszero(det(trace_matrix(Z))) "The center must be separable"
+  dim(Z) == dim(A) && return nothing
   @req (is_simple_known(A) && is_simple(A)) || is_semisimple(A) "The ambient algebra must be semisimple"
   return nothing
 end

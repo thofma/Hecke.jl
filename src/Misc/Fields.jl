@@ -12,6 +12,13 @@ function _field_as_vector_space(K::RelSimpleNumField{AbsSimpleNumFieldElem}, Q::
   return BLoverK, m
 end
 
+function _field_as_vector_space(L::Generic.AbsSimpleFunctionField,
+                                K::Generic.RationalFunctionField)
+  @req K === base_field(L) "The field must be the underlying rational function field"
+  d = degree(L)
+  return powers(gen(L), d - 1), identity_matrix(K, d)
+end
+
 function _field_as_vector_space(K::fqPolyRepField, Q::fpField)
   d = degree(K)
   BLoverK = powers(gen(K), d - 1)
@@ -165,6 +172,12 @@ function image(f::FldToVecMor{T}, a) where {T <: FinField}
     v = z * f.M
   end
   return elem_type(K)[v[1, i] for i in 1:ncols(v)]
+end
+
+function image(f::FldToVecMor{<:Generic.AbsSimpleFunctionField},
+               a::Generic.AbsSimpleFunctionFieldElem)
+  @req parent(a) === f.L "The element belongs to a different field"
+  return [coeff(a, i) for i in 0:length(f.B)-1]
 end
 
 function preimage(f::FldToVecMor, v::Vector)

@@ -43,8 +43,17 @@ function _radical(A::AbstractAssociativeAlgebra)
     return _radical_zero(A)
   elseif is_finite(K)
     return _radical_finite(A)
-  elseif K isa Generic.RationalFunctionField # must have finit coefficients
+  elseif K isa Generic.RationalFunctionField # must have finite coefficients
     return _radical_funfield(A)
+  elseif K isa Generic.AbsSimpleFunctionField &&
+         defining_constant_field(K) isa FinField
+    # Restricting scalars leaves the ring and hence its Jacobson radical
+    # unchanged. Use the rational function-field algorithm over the subfield.
+    B, BtoA = restrict_scalars(A, base_field(K))
+    J = BtoA.(_radical_funfield(B))
+    isempty(J) && return J
+    # The transported vectors span over K, but are only a basis over base_field(K).
+    return basis(_ideal_from_kgens(A, J; side = :twosided))
   else
     throw(NotImplemented())
   end

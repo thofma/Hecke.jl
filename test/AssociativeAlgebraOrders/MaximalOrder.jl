@@ -305,3 +305,34 @@ end
   @test_throws ArgumentError maximal_order(O)
   @test_throws ArgumentError is_maximal(O)
 end
+
+# Maximality over an extension function field includes products of algebras.
+@testset "Maximal orders over an extension function field" begin
+  kt, t = rational_function_field(GF(2), :t; cached = false)
+  K, a = function_field(polynomial(kt, [t^3 + t + 1, 1, 1]))
+  _, y = polynomial_ring(K, :y)
+  A = associative_algebra(y^2 - y)
+  e = basis(A)[2]
+  T, = StructureConstantAlgebra(matrix_algebra(K, 2))
+  C, = Hecke.direct_product([T, associative_algebra(y - 1)])
+  B = associative_algebra(y^2)
+  D = associative_algebra(y^2 - K(t))
+  for (R, p) in ((finite_maximal_order(K), t),
+                 (infinite_maximal_order(K), inv(t)))
+    S = AlgebraOrders.order(A, R, basis(A))
+    @test is_maximal(S)
+    @test isone(discriminant(S))
+    O = AlgebraOrders.order(A, R, [one(A), K(p)*e])
+    @test !is_maximal(O)
+    @test maximal_order(O) == S
+
+    S = AlgebraOrders.order(C, R, basis(C))
+    @test is_maximal(S)
+    @test isone(discriminant(S))
+    for E in (B, D)
+      O = AlgebraOrders.order(E, R, [one(E), K(p)*basis(E)[2]])
+      @test_throws ArgumentError is_maximal(O)
+      @test_throws ArgumentError maximal_order(O)
+    end
+  end
+end
