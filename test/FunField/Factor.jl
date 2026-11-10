@@ -30,6 +30,17 @@
     @test all(isone(degree(p)) && isone(e) for (p, e) in fac)
   end
 
+  # Characteristic five allows every division for a norm of degree four.
+  let
+    kt, t = rational_function_field(GF(5), :t)
+    _, x = polynomial_ring(kt, :x)
+    K, a = function_field(x^2 - t)
+    _, y = polynomial_ring(K, :y)
+    N = norm((y - a)*(y - 1))
+    z = gen(parent(N))
+    @test N == (z^2 - t)*(z - 1)^2
+  end
+
   # The factors of the norm need not be monic over a rational function field.
   Qt, = rational_function_field(QQ, :t)
   Qtx, x = Qt[:x]

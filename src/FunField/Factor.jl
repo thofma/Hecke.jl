@@ -44,6 +44,16 @@ end
 
 function Hecke.norm(f::PolyRingElem{<: Generic.AbsSimpleFunctionFieldElem})
   K = base_ring(f)
+  n = degree(f)*degree(K)
+  p = characteristic(K)
+  # Recovering a norm of degree n from power sums divides by 1 through n.
+  if n > 0 && (iszero(p) || p > n) &&
+     is_monic(f) && !iszero(constant_coefficient(f))
+    P = polynomial_to_power_sums(f, n)
+    PQ = elem_type(base_field(K))[tr(x) for x in P]
+    return power_sums_to_polynomial(PQ)
+  end
+
   R, _ = polynomial_ring(base_field(K), :x; cached = false)
   S, _ = polynomial_ring(R, :a; cached = false)
   # Take the resultant in the field generator, with the coefficients of

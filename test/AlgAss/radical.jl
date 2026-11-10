@@ -150,7 +150,7 @@
     @test all(b -> b^3 == 0, basis(I)) # must be nilpotent
   end
 
-  # The strictly upper triangular ideal is one-dimensional over K.
+  # The strictly upper triangular ideal has dimension one over K.
   let
     kt, t = rational_function_field(GF(2), :t; cached = false)
     K, a = function_field(polynomial(kt, [t^3 + t + 1, 1, 1]))

@@ -48,7 +48,7 @@ function _radical(A::AbstractAssociativeAlgebra)
   elseif K isa Generic.AbsSimpleFunctionField &&
          defining_constant_field(K) isa FinField
     # Restricting scalars leaves the ring and hence its Jacobson radical
-    # unchanged. Use the rational function-field algorithm over the subfield.
+    # unchanged. Compute it over the underlying rational function field.
     B, BtoA = restrict_scalars(A, base_field(K))
     J = BtoA.(_radical_funfield(B))
     isempty(J) && return J
