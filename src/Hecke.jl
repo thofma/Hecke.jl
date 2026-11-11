@@ -778,7 +778,8 @@ include("AssociativeAlgebraOrders.jl")
 using .AssociativeAlgebraOrders: AssociativeAlgebraOrder,
   AssociativeAlgebraOrderMap,
   AssociativeAlgebraOrderElem, AssociativeAlgebraOrderIdeal, to_old_world,
-  central_conductor
+  central_conductor, is_locally_free_with_data,
+  is_locally_principal, is_locally_principal_with_data
 
 const _RealRings = _RealRing[_RealRing()]
 

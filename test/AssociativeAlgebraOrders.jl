@@ -9,5 +9,6 @@
   include("AssociativeAlgebraOrders/Map.jl")
   include("AssociativeAlgebraOrders/Quotients.jl")
   include("AssociativeAlgebraOrders/MaximalOrder.jl")
+  include("AssociativeAlgebraOrders/Local.jl")
   include("AssociativeAlgebraOrders/Legacy.jl")
 end

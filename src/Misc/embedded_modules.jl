@@ -85,6 +85,7 @@ include("embedded_modules/Arithmetic.jl")
 include("embedded_modules/Containment.jl")
 include("embedded_modules/Quotients.jl")
 include("embedded_modules/Map.jl")
+include("embedded_modules/Local.jl")
 
 export EmbeddedModule
 export EmbeddedModuleElem
@@ -170,6 +171,9 @@ import .EmbeddedModules:
   has_full_rank,
   index_multiple,
   intersect_with_rational_space,
+  is_equal_locally,
+  is_subset_locally,
+  lattice_with_local_conditions,
   module_index,
   overring,
   overstructure,

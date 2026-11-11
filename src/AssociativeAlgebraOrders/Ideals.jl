@@ -162,6 +162,50 @@ function module_index(I::AssociativeAlgebraOrderIdeal,
   return module_index(coefficient_lattice(I), coefficient_lattice(J); check)
 end
 
+@doc raw"""
+    is_subset_locally(I::AssociativeAlgebraOrderIdeal, J::AssociativeAlgebraOrderIdeal, p)
+
+Return whether `I` localized at `p` is contained in `J` localized at `p`.
+Require ideals of the same order.
+"""
+function is_subset_locally(I::AssociativeAlgebraOrderIdeal,
+                            J::AssociativeAlgebraOrderIdeal, p)
+  _check_ideal_parents(I, J)
+  return is_subset_locally(underlying_module(I), underlying_module(J), p)
+end
+
+@doc raw"""
+    is_equal_locally(I::AssociativeAlgebraOrderIdeal, J::AssociativeAlgebraOrderIdeal, p)
+
+Return whether ideals `I` and `J` of the same order have equal localizations
+at `p`.
+"""
+function is_equal_locally(I::AssociativeAlgebraOrderIdeal,
+                           J::AssociativeAlgebraOrderIdeal, p)
+  _check_ideal_parents(I, J)
+  return is_equal_locally(underlying_module(I), underlying_module(J), p)
+end
+
+@doc raw"""
+    lattice_with_local_conditions(I::AssociativeAlgebraOrderIdeal, primes, ideals)
+
+Return the integral ideal with localization `ideals[i]` at `primes[i]` and
+the same localizations as `I` elsewhere. Require ideals of the same order
+with the same fraction-field span and distinct primes. The resulting lattice
+must be a left or right ideal; a common side of all inputs guarantees this.
+"""
+function lattice_with_local_conditions(I::AssociativeAlgebraOrderIdeal,
+                                        primes, ideals::AbstractVector)
+  for J in ideals
+    _check_ideal_parents(I, J)
+  end
+  L = lattice_with_local_conditions(coefficient_lattice(I), primes,
+                                    coefficient_lattice.(ideals))
+  left = is_left_ideal(I) && all(is_left_ideal, ideals)
+  right = is_right_ideal(I) && all(is_right_ideal, ideals)
+  return _ideal_result(base_ring(I), L, left, right)
+end
+
 function _ideal_result(O::AssociativeAlgebraOrder,
                        L::AssociativeAlgebraLattice, left::Bool, right::Bool)
   if !left && !right

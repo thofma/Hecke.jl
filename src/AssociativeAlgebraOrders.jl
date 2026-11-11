@@ -121,6 +121,7 @@ import ..Hecke:
   is_full_rank,
   is_injective,
   is_invertible,
+  is_equal_locally,
   is_left_ideal,
   is_known,
   is_maximal,
@@ -131,12 +132,14 @@ import ..Hecke:
   is_simple_known,
   is_separable,
   is_surjective,
+  is_subset_locally,
   is_unit,
   isone,
   issubset,
   iszero,
   kernel,
   lattice,
+  lattice_with_local_conditions,
   left_ideal,
   left_order,
   make,
@@ -210,6 +213,7 @@ include("AssociativeAlgebraOrders/Ideals.jl")
 include("AssociativeAlgebraOrders/Map.jl")
 include("AssociativeAlgebraOrders/Quotients.jl")
 include("AssociativeAlgebraOrders/MaximalOrder.jl")
+include("AssociativeAlgebraOrders/Local.jl")
 include("AssociativeAlgebraOrders/Legacy.jl")
 
 end # module AssociativeAlgebraOrders

@@ -1,4 +1,25 @@
 # Lattice arithmetic preserves coefficient modules and declared order actions.
+@testset "Local lattice conditions" begin
+  A = matrix_algebra(QQ, 2)
+  O = Hecke.AssociativeAlgebraOrders.order(A, ZZ, basis(A))
+  L = lattice(A, O, basis(A); side = :right)
+  x = A(QQ[2 1; 0 1])
+  N = lattice(A, O, x*Hecke.coefficient_lattice(L); side = :right)
+  @test is_subset_locally(N, L, 2)
+  @test !is_equal_locally(N, L, 2)
+  @test is_equal_locally(N, L, 3)
+  M = lattice_with_local_conditions(L, [2, 3], [5*N, 3*L])
+  @test M == 3*N
+  @test base_ring(M) === O
+  @test is_right_ideal(M)
+  @test is_equal_locally(M, N, 2)
+  @test is_equal_locally(M, 3*L, 3)
+  @test is_equal_locally(M, L, 5)
+  @test_throws ArgumentError is_equal_locally(L, Hecke.coefficient_lattice(L), 2)
+  @test_throws ArgumentError lattice_with_local_conditions(L, [2],
+    [Hecke.coefficient_lattice(N)])
+end
+
 @testset "Associative algebra lattice arithmetic" begin
   @testset "PID" begin
     A = matrix_algebra(QQ, 2)

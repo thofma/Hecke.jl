@@ -572,9 +572,12 @@ export is_linearly_disjoint
 export is_local_norm
 export is_local_square
 export is_locally_free
+export is_locally_free_with_data
 export is_locally_hyperbolic
 export is_locally_isometric
 export is_locally_isomorphic
+export is_locally_principal
+export is_locally_principal_with_data
 export is_locally_represented_by
 export is_maximal
 export is_maximal_even

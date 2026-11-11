@@ -14,6 +14,46 @@ function intersect(L::AssociativeAlgebraLattice, M::AssociativeAlgebraLattice)
   return _lattice_like(L, intersect(underlying_module(L), underlying_module(M)))
 end
 
+@doc raw"""
+    is_subset_locally(L::AssociativeAlgebraLattice, M::AssociativeAlgebraLattice, p)
+
+Return whether `L` localized at `p` is contained in `M` localized at `p`.
+Require compatible lattices.
+"""
+function is_subset_locally(L::AssociativeAlgebraLattice,
+                            M::AssociativeAlgebraLattice, p)
+  _check_compatible(L, M)
+  return is_subset_locally(underlying_module(L), underlying_module(M), p)
+end
+
+@doc raw"""
+    is_equal_locally(L::AssociativeAlgebraLattice, M::AssociativeAlgebraLattice, p)
+
+Return whether compatible lattices `L` and `M` have equal localizations at `p`.
+"""
+function is_equal_locally(L::AssociativeAlgebraLattice,
+                           M::AssociativeAlgebraLattice, p)
+  _check_compatible(L, M)
+  return is_equal_locally(underlying_module(L), underlying_module(M), p)
+end
+
+@doc raw"""
+    lattice_with_local_conditions(L::AssociativeAlgebraLattice, primes, lattices)
+
+Return the lattice with localization `lattices[i]` at `primes[i]` and the
+same localizations as `L` elsewhere. Require compatible lattices with the
+same fraction-field span and distinct primes. Preserve the action of `L`.
+"""
+function lattice_with_local_conditions(L::AssociativeAlgebraLattice,
+                                        primes, lattices::AbstractVector)
+  for M in lattices
+    _check_compatible(L, M)
+  end
+  N = lattice_with_local_conditions(underlying_module(L), primes,
+                                    underlying_module.(lattices))
+  return _lattice_like(L, N)
+end
+
 function *(L::AssociativeAlgebraLattice, M::AssociativeAlgebraLattice)
   _check_compatible(L, M)
   @req ambient_space(L) isa AbstractAssociativeAlgebra "Lattice products require an algebra ambient"

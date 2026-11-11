@@ -109,6 +109,57 @@ Hecke.pmaximal_overorder(::Hecke.AssociativeAlgebraOrder, ::Any)
 Hecke.is_maximal(::Hecke.AssociativeAlgebraOrder, ::Any)
 ```
 
+## Local lattices and generators
+
+Local containment, equality, and gluing are available for coefficient
+lattices, lattices with a distinguished order action, and integral ideals.
+`lattice_with_local_conditions(L, primes, lattices)` uses `L` as the
+reference at every prime outside the list. Input lattices must have the
+same fraction-field span and compatible order actions. The result retains
+that action; gluing integral ideals returns an integral ideal whenever the
+result is stable on at least one side. A common left or right action of all
+inputs guarantees this.
+
+```@docs
+Hecke.is_subset_locally(::Hecke.AssociativeAlgebraLattice, ::Hecke.AssociativeAlgebraLattice, ::Any)
+Hecke.is_equal_locally(::Hecke.AssociativeAlgebraLattice, ::Hecke.AssociativeAlgebraLattice, ::Any)
+Hecke.lattice_with_local_conditions(::Hecke.AssociativeAlgebraLattice, ::Any, ::AbstractVector)
+Hecke.is_subset_locally(::Hecke.AssociativeAlgebraOrderIdeal, ::Hecke.AssociativeAlgebraOrderIdeal, ::Any)
+Hecke.is_equal_locally(::Hecke.AssociativeAlgebraOrderIdeal, ::Hecke.AssociativeAlgebraOrderIdeal, ::Any)
+Hecke.lattice_with_local_conditions(::Hecke.AssociativeAlgebraOrderIdeal, ::Any, ::AbstractVector)
+```
+
+`is_locally_free(L, p; side)` tests rank-one freeness over the distinguished
+order and returns a Boolean. `is_locally_free_with_data(L, p; side)` returns
+a flag and an ambient algebra generator. Use `:right` for `L_p = x*O_p` and
+`:left` for `L_p = O_p*x`. Both accept fractional algebra lattices and full
+integral ideals. `locally_free_basis` returns a generator or throws when the
+lattice is not locally free.
+
+For ideals, `is_locally_principal(I, p; side)` returns a Boolean.
+Use `is_locally_principal_with_data(I, p; side)` to also obtain a local
+generator. Both support zero ideals and ideals of smaller rank. For full
+ideals, local principality is equivalent to rank-one local freeness on the
+same side.
+
+For full right lattices in the same algebra module,
+`is_locally_isomorphic_with_isomorphism(L, M, p)` returns a flag and an
+ambient module map. On success its image of `L` equals `M` locally at `p`.
+`endomorphism_ring(L)` constructs the order of ambient module
+endomorphisms preserving `L`.
+
+```@docs
+Hecke.is_locally_free(::Hecke.AssociativeAlgebraOrder, ::Hecke.AssociativeAlgebraLattice, ::Any)
+Hecke.is_locally_free_with_data(::Hecke.AssociativeAlgebraOrder, ::Hecke.AssociativeAlgebraLattice, ::Any)
+Hecke.is_locally_principal(::Hecke.AssociativeAlgebraOrderIdeal, ::Any)
+Hecke.is_locally_principal_with_data(::Hecke.AssociativeAlgebraOrderIdeal, ::Any)
+Hecke.locally_free_basis(::Hecke.AssociativeAlgebraOrder, ::Hecke.AssociativeAlgebraLattice, ::Any)
+Hecke.image(::Hecke.ModAlgHom, ::Hecke.AssociativeAlgebraLattice{<:Any, <:Hecke.ModAlgAss})
+Hecke.endomorphism_ring(::Hecke.EndAlgMap, ::Hecke.AssociativeAlgebraLattice{<:Any, <:Hecke.ModAlgAss})
+Hecke.is_locally_isomorphic_with_isomorphism(::Hecke.AssociativeAlgebraLattice{<:Any, <:Hecke.ModAlgAss}, ::Hecke.AssociativeAlgebraLattice{<:Any, <:Hecke.ModAlgAss}, ::Any)
+Hecke.is_locally_isomorphic(::Hecke.AssociativeAlgebraLattice{<:Any, <:Hecke.ModAlgAss}, ::Hecke.AssociativeAlgebraLattice{<:Any, <:Hecke.ModAlgAss}, ::Any)
+```
+
 ## Global maximal orders
 
 `maximal_order(O)` returns a maximal overorder in the same algebra over the

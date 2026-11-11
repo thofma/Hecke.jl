@@ -267,6 +267,22 @@ N = Hecke.embedded_module(ZZ, QQ, QQ[4 0; 0 6])
 nothing
 ```
 
+### Local containment and gluing
+
+Use `is_subset_locally(M, N, p)` and `is_equal_locally(M, N, p)` to compare
+localizations. These operations allow modules of smaller ambient rank.
+`lattice_with_local_conditions(M, primes, modules)` replaces the specified
+localizations of `M` and keeps every other localization. All input modules
+must have the same fraction-field span. Prime arguments are prime elements
+over PIDs and nonzero prime ideals over maximal Dedekind orders, including
+finite and infinite function-field orders.
+
+```@docs
+Hecke.is_subset_locally(::Hecke.EmbeddedModule, ::Hecke.EmbeddedModule, ::Any)
+Hecke.is_equal_locally(::Hecke.EmbeddedModule, ::Hecke.EmbeddedModule, ::Any)
+Hecke.lattice_with_local_conditions(::Hecke.EmbeddedModule, ::Any, ::AbstractVector)
+```
+
 ### Intersection with a rational space
 
 `Hecke.intersect_with_rational_space(M, B)` intersects `M` with the row space

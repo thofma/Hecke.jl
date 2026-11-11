@@ -1,4 +1,39 @@
 # Integral ideals delegate arithmetic and norms to the module backend.
+@testset "Local ideal conditions" begin
+  for (R, K, pi) in algebra_order_test_rings()
+    p = R(pi)
+    A = matrix_algebra(K, 2)
+    O = AlgebraOrders.order(A, R, basis(A))
+    U = twosided_ideal(O, one(O))
+    I = right_ideal(O, A(K[pi 1; 0 1]))
+    @test is_subset_locally(I, U, p)
+    @test !is_subset_locally(U, I, p)
+    @test !is_equal_locally(I, U, p)
+    @test lattice_with_local_conditions(U, [p], [I]) == I
+    @test base_ring(lattice_with_local_conditions(U, [p], [I])) === O
+    @test is_right_ideal(lattice_with_local_conditions(U, [p], [I]))
+  end
+  A = matrix_algebra(QQ, 2)
+  O = AlgebraOrders.order(A, ZZ, basis(A))
+  U = twosided_ideal(O, one(O))
+  I = left_ideal(O, A(QQ[2 0; 0 1]))
+  J = right_ideal(O, A(QQ[3 0; 0 1]))
+  @test_throws ArgumentError lattice_with_local_conditions(U, [2, 3], [I, J])
+
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  P = ideal(R, 2, R(1 + a))
+  Q = first(prime_decomposition(R, 3))[1]
+  A = matrix_algebra(K, 2)
+  O = AlgebraOrders.order(A, R, basis(A))
+  U = twosided_ideal(O, one(O))
+  I = twosided_ideal(O, lattice(A, R, P*Hecke.underlying_module(O)))
+  J = twosided_ideal(O, lattice(A, R, Q*Hecke.underlying_module(O)))
+  @test is_equal_locally(I, U, Q)
+  @test !is_equal_locally(I, U, P)
+  @test lattice_with_local_conditions(U, [P, Q], [I, J]) == I*J
+end
+
 @testset "Residue radicals and primes" begin
   Rx, x = polynomial_ring(QQ, :x)
   for (f, p, nprimes, radical_dimension) in
