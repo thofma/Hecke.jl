@@ -21,6 +21,21 @@
   @test intersect(N, P) == P
 end
 
+# Generators span over the coefficient ring, including nonprincipal ideals.
+@testset "coefficient ring generators" begin
+  K, a = quadratic_field(-5)
+  for R in (maximal_order(K), maximal_order(Hecke.GenOrd(ZZ, K)))
+    I = K(1//3)*fractional_ideal(ideal(R, 2, R(1 + a)))
+    U = fractional_ideal(ideal(R, one(R)))
+    P = pseudo_matrix(R, K[1 0 0; 0 1 0], [I, U])
+    M = Hecke.embedded_module(R, K, P; is_basis_matrix = true)
+    b = gens(M)
+    @test all(x -> parent(x) === M, b)
+    B = matrix(K, length(b), 3, reduce(vcat, Hecke.ambient_coordinates.(b)))
+    @test Hecke.embedded_module(R, K, B) == M
+  end
+end
+
 @testset "basis" begin
   M = Hecke.embedded_module(ZZ, QQ, QQ[1//2 0 0; 0 3 0; 3//2 0 0])
   b = basis(M; copy = false)

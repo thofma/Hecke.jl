@@ -122,3 +122,18 @@
   @test codomain(g) === ZZ
   @test g(2*one(O) + 3*e) == 2
 end
+
+# The central image has rank one and extends to the full matrix ideal.
+@testset "Algebra morphisms on order ideals" begin
+  A = matrix_algebra(QQ, 2)
+  O = AlgebraOrders.order(A, ZZ, basis(A))
+  Z, j = center(O)
+  _, iota = center(A)
+  D = twosided_ideal(Z, 3)
+  L = iota(D)
+  @test L == lattice(A, ZZ, [3*one(A)])
+  @test image(j, Hecke.coefficient_lattice(D)) == L
+  @test L * O == lattice(A, ZZ, 3 .* basis(A))
+  @test iszero(iota(zero(D)) * O)
+  @test_throws ArgumentError iota(twosided_ideal(O, 3))
+end

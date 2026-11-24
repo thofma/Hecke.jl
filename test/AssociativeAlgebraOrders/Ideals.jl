@@ -86,6 +86,26 @@ end
         Hecke.coefficient_lattice(one(I))
 end
 
+# Exact roots recover coefficient ideals over maximal Dedekind orders.
+@testset "Exact roots of coefficient ideals" begin
+  for (_, _, C, _) in algebra_order_dedekind_test_rings()
+    J = numerator(C)
+    @test root(J^3, 3) == J
+  end
+
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  @test_throws ArgumentError root(ideal(R, 2, R(1 + a)), 2)
+  @test iszero(root(ideal(R, zero(R)), 2))
+  @test isone(root(ideal(R, one(R)), 2))
+
+  _, x = polynomial_ring(K, :x)
+  L, _ = number_field(x^2 - 2, "b")
+  T = maximal_order(L)
+  J = ideal(T, 3)
+  @test root(J^2, 2) == J
+end
+
 # Reduced norm valuations and primary components agree with known products.
 @testset "Reduced ideal norms and prime factors" begin
   for (R, K, a) in (algebra_order_test_rings()...,
@@ -125,9 +145,7 @@ end
   a = maps[1](preimage(m, codomain(m)(QQ[2 0; 0 1]))) + 4*maps[2](one(F))
   J = right_ideal(O, a)
   Z, iota = center(O)
-  ok, n = Hecke.has_preimage_with_preimage(iota,
-    2*maps[1](one(M)) + 4*maps[2](one(F)))
-  @test ok
+  n = preimage(iota, O(2*maps[1](one(M)) + 4*maps[2](one(F))))
   @test Hecke.normred_over_center(J) == twosided_ideal(Z, n)
   @test_throws ArgumentError normred(J)
 end
@@ -611,6 +629,23 @@ end
     @test_throws ArgumentError is_coprime(P, J)
     @test_throws ArgumentError idempotents(P, J)
   end
+end
+
+# A cached overorder permits lattice reuse only for ideals contained in O.
+@testset "Contraction from a cached maximal overorder" begin
+  A = matrix_algebra(QQ, 2)
+  e11, e21, e12, e22 = basis(A)
+  O = AlgebraOrders.order(A, ZZ, [e11, e21, 2*e12, e22])
+  M = maximal_order(O)
+  @test O != M
+  F = conductor(O, M; side = :twosided)
+  FO = @inferred contract(F, O)
+  @test base_ring(FO) === O
+  @test Hecke.underlying_module(FO) === Hecke.underlying_module(F)
+  @test is_left_ideal(FO) && is_right_ideal(FO)
+
+  U = twosided_ideal(M, one(M))
+  @test contract(U, O) == twosided_ideal(O, one(O))
 end
 
 @testset "Idempotents, contraction and modular powers over Dedekind rings" begin

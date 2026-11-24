@@ -136,15 +136,18 @@ end
     @test Hecke.defines_order(AlgebraOrders.underlying_lattice(Z))
     ZS, iota = @inferred center(O)
     @test ZS == Z
-    @test algebra(ZS) === domain(iota) && codomain(iota) === B
+    @test iota isa Hecke.AssociativeAlgebraOrderMap
+    @test domain(iota) === ZS && codomain(iota) === O
+    @test algebra(ZS) === C && algebra(codomain(iota)) === B
     @test base_ring(ZS) === R
     @test center(O)[1] === ZS && center(O)[2] === iota
-    @test preimage(iota, O) == ZS
+    @test is_injective(iota) && iota(one(ZS)) == one(O)
+    @test preimage(iota, one(O)) == one(ZS)
     ZP, iotaP = @inferred center(P)
     @test ZP == P
-    @test algebra(ZP) === domain(iotaP) && codomain(iotaP) === A
+    @test domain(iotaP) === ZP && codomain(iotaP) === P
     @test center(P)[1] === ZP && center(P)[2] === iotaP
-    @test all(b -> iotaP(b) == b, basis(A))
+    @test iotaP(one(ZP)) == one(P)
     D = B(K[p 0; 0 1])
     conjugation = hom(B, B, [D*b*inv(D) for b in basis(B)])
     Q = preimage(conjugation, O)
@@ -170,8 +173,8 @@ end
     @test preimage(Hecke.id_hom(D0), ZO) == ZO
     ZZ, iota0 = @inferred center(ZO)
     @test ZZ == ZO
-    @test domain(iota0) === algebra(ZZ) && codomain(iota0) === D0
-    @test preimage(iota0, ZO) == ZZ
+    @test domain(iota0) === ZZ && codomain(iota0) === ZO
+    @test iota0(one(ZZ)) == one(ZO)
   end
 
   for (R, K, p) in algebra_order_test_rings()

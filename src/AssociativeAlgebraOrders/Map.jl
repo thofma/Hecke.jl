@@ -116,6 +116,23 @@ function _check_order_map_lattice(L::AssociativeAlgebraLattice,
 end
 
 @doc raw"""
+    (f::AbsAlgAssMor)(D::AssociativeAlgebraOrderIdeal)
+
+Return the exact image of `D` as a coefficient lattice in `codomain(f)`.
+Require `algebra(D)` to be `domain(f)` and both algebras to be over the
+same scalar field.
+"""
+function (f::AbsAlgAssMor)(D::AssociativeAlgebraOrderIdeal)
+  @req domain(f) === algebra(D) "The ideal has a different ambient algebra"
+  @req isdefined(f, :mat) "The algebra morphism has no coordinate matrix"
+  A = codomain(f)
+  R = base_ring(base_ring(D))
+  M = EmbeddedModules.linear_image(underlying_module(D), f.mat;
+                                   overstructure = A)
+  return lattice(A, R, M)
+end
+
+@doc raw"""
     image(f::AssociativeAlgebraOrderMap, L::AssociativeAlgebraLattice)
 
 For a map between orders, return the exact image of `L` as a coefficient

@@ -145,6 +145,25 @@ function basis(M::EmbeddedModule{_PID}; copy::Bool = true)
   return copy ? deepcopy(b) : b
 end
 
+Hecke.gens(M::EmbeddedModule{_PID}) = basis(M)
+
+function Hecke.gens(M::EmbeddedModule{_DD})
+  P = basis_pmatrix(M)
+  K = overring(M)
+  result = elem_type(M)[]
+  for (i, I) in enumerate(Hecke.coefficient_ideals(P))
+    for a in _coefficient_ideal_generators(I)
+      c = zeros_array(K, rank(M))
+      c[i] = K(a)
+      push!(result, _element_from_coordinates(M, c; check = false))
+    end
+  end
+  return result
+end
+
+_coefficient_ideal_generators(I) = Hecke.gens(I)
+_coefficient_ideal_generators(I::Hecke.GenOrdFracIdl) = basis(I)
+
 function _basis_coordinates_in_generators(A::MatElem)
   # TODO: Improve this by using a normal form with a transformation matrix.
   R = base_ring(A)

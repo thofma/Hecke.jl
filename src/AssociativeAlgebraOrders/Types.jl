@@ -71,6 +71,16 @@ end
     AlgType <: AbstractAssociativeAlgebra}
   lattice::AssociativeAlgebraLattice{OrderType, AlgType}
 
+  # With check = false, the caller has established containment and stability.
+  function AssociativeAlgebraOrderIdeal(O::AssociativeAlgebraOrder,
+                                       M::EmbeddedModule;
+                                       side::Symbol, check::Bool = true)
+    A = algebra(O)
+    @req !check || issubset(M, underlying_module(O)) "The module is not contained in the order"
+    L = AssociativeAlgebraLattice(A, O, M; side, check)
+    return new{typeof(O), typeof(A)}(L)
+  end
+
   function AssociativeAlgebraOrderIdeal(O::AssociativeAlgebraOrder,
                                        L::AssociativeAlgebraLattice;
                                        side::Symbol, check::Bool = true)

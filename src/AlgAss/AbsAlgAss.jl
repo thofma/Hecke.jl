@@ -736,8 +736,14 @@ function _as_field_with_isomorphism(A::AbstractAssociativeAlgebra{S}, a::Abstrac
   return __as_field_with_isomorphism(A, mina, M)
 end
 
-function __as_field_with_isomorphism(A::AbstractAssociativeAlgebra{S}, f, M) where {S <: Union{QQFieldElem, AbsSimpleNumFieldElem}}
+function __as_field_with_isomorphism(A::AbstractAssociativeAlgebra{S}, f, M) where {S <: Union{QQFieldElem, NumFieldElem}}
   K = number_field(f, cached = false)[1]
+  return K, AbsAlgAssToNfAbsMor(A, K, inv(M), M)
+end
+
+function __as_field_with_isomorphism(
+    A::AbstractAssociativeAlgebra{<:Generic.RationalFunctionFieldElem}, f, M)
+  K, _ = function_field(f; cached = false)
   return K, AbsAlgAssToNfAbsMor(A, K, inv(M), M)
 end
 

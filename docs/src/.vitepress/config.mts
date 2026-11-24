@@ -163,7 +163,6 @@ export default defineConfig({
                 { text: 'Group algebras', link: '/manual/algebras/groupalgebras'},
                 { text: 'Quaternion algebras', link: '/manual/algebras/quaternion'},
                 { text: 'Ideals in algebras', link: '/manual/algebras/ideals'},
-                { text: 'Orders in algebras', link: '/manual/algebras/orders'},
               ]
             },
             {

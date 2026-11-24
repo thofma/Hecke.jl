@@ -388,10 +388,9 @@ nothing
 
 `center(S)` returns `(Z, iota)`, where `Z` is the center order over
 `base_ring(S)`. Its ambient algebra is the center of `algebra(S)`, and
-`iota` is the algebra embedding from `algebra(Z)` to `algebra(S)`.
-The elements of `Z` are exactly those `z` for which `iota(z)` belongs to `S`.
-Repeated calls return the same order and embedding objects. PID and supported
-maximal Dedekind coefficient rings are supported.
+`iota` is the order inclusion from `Z` to `S`. Repeated calls return the same
+order and map. This supports PIDs and supported maximal Dedekind coefficient
+rings.
 
 ```@docs
 Hecke.center(::Hecke.AssociativeAlgebraOrder)
@@ -399,8 +398,9 @@ Hecke.center(::Hecke.AssociativeAlgebraOrder)
 
 ```@example algebra_order_embedding_preimage
 Z, iota = center(S)
-@assert Z == preimage(iota, S)
-@assert domain(iota) === algebra(Z) && codomain(iota) === algebra(S)
+@assert domain(iota) === Z && codomain(iota) === S
+@assert iota(one(Z)) == one(S)
+@assert preimage(iota, twosided_ideal(S, 2)) == twosided_ideal(Z, 2)
 @assert center(S)[1] === Z && center(S)[2] === iota
 nothing
 ```
@@ -732,7 +732,9 @@ For compatible orders `O` contained in `S`, `conductor(O, S; side = :left)`
 returns the elements `x` of `O` satisfying `S*x` contained in `O`. With
 `side = :right`, the condition is `x*S` contained in `O`. These side conventions
 agree with the legacy conductor interface. The result is an integral two-sided
-ideal of `O` and a left or right ideal of `S`, respectively.
+ideal of `O` and a left or right ideal of `S`, respectively. The option
+`side = :twosided` returns the largest two-sided ideal of `S` contained in
+`O`, with base ring `S`.
 
 `Hecke.central_conductor(O, S)` returns an integral ideal of `center(S)[1]`.
 If `(Z, iota) = center(S)`, it consists of the central elements `z` with

@@ -41,12 +41,22 @@ function _ideal_from_module(M::EmbeddedModule{_DD})
 end
 
 @doc raw"""
-    *(I, M::EmbeddedModule{_DD})
-    *(M::EmbeddedModule{_DD}, I)
+    *(I, M::EmbeddedModule)
+    *(M::EmbeddedModule, I)
 
-Multiply `M` by an integral or fractional ideal `I` of `ring(M)`.
+Multiply `M` by an integral ideal `I` of `ring(M)`. Over a supported
+Dedekind ring, `I` may also be a fractional ideal.
 Preserve the ambient space and `overstructure(M)`.
 """
+function *(I::Union{Hecke.PIDIdeal, Hecke.NumFieldOrderIdeal},
+           M::EmbeddedModule{_PID})
+  @req Hecke.base_ring(I) === ring(M) "Ideal must belong to the coefficient ring"
+  return Hecke.gen(I)*M
+end
+
+*(M::EmbeddedModule{_PID}, I::Union{Hecke.PIDIdeal, Hecke.NumFieldOrderIdeal}) =
+  I*M
+
 function *(I::Union{Hecke.NumFieldOrderIdeal, Hecke.NumFieldOrderFractionalIdeal,
                    Hecke.GenOrdIdl, Hecke.GenOrdFracIdl}, M::EmbeddedModule{_DD})
   @req Hecke.order(I) === ring(M) "Ideal must belong to the coefficient ring"
@@ -372,16 +382,17 @@ function _denominator_ideal(N::EmbeddedModule, M::EmbeddedModule)
   return ideal(R, intersect(S, D))
 end
 
-_coefficient_prime_parameter(::EmbeddedModule{_PID}, I) = Hecke.gen(I)
-_coefficient_prime_parameter(::EmbeddedModule{_DD}, I) = I
+function _pid_prime_generator(p)
+  return p isa Union{Hecke.PIDIdeal, Hecke.ZZIdl} ? Hecke.gen(p) : p
+end
 
-_coefficient_prime_factors(M::EmbeddedModule, I) =
-  Hecke.factor(_coefficient_prime_parameter(M, I))
+_coefficient_valuation(::EmbeddedModule{_PID}, I, p) =
+  Hecke.valuation(Hecke.gen(I), _pid_prime_generator(p))
 
-_coefficient_valuation(M::EmbeddedModule, I, p) =
-  Hecke.valuation(_coefficient_prime_parameter(M, I), p)
+_coefficient_valuation(::EmbeddedModule{_DD}, I, p) = Hecke.valuation(I, p)
 
-_coefficient_prime_power(M::EmbeddedModule{_PID}, p, e) = ideal(ring(M), p^e)
+_coefficient_prime_power(M::EmbeddedModule{_PID}, p, e) =
+  ideal(ring(M), _pid_prime_generator(p)^e)
 _coefficient_prime_power(::EmbeddedModule{_DD}, p, e) = p^e
 
 _bilinear_image_data(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PID}, B) = B

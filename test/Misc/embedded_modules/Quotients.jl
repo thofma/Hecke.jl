@@ -28,6 +28,52 @@
   @test_throws ArgumentError quo(Mline, Nline)
 end
 
+# Prime ideals from index factorizations work as local and residue moduli.
+@testset "Principal prime ideal moduli" begin
+  K, t = rational_function_field(GF(7), :t)
+  Rinf = localization(K, degree)
+  for (R, F, p) in ((ZZ, QQ, ZZ(3)), (parent(numerator(t)), K, numerator(t)),
+                    (Rinf, K, gen(Rinf)))
+    M = Hecke.embedded_module(R, F, identity_matrix(F, 2))
+    N = F(p)*M
+    P = ideal(R, p)
+    @test factor(Hecke.module_index(N, M)) == Dict(P => 2)
+    V, f = Hecke.quotient_vector_space(M, P)
+    W, g = Hecke.quotient_vector_space(M, N, P)
+    X, h = Hecke.quotient_vector_space(M, Hecke.ring_map(f))
+    @test dim(V) == dim(W) == 2
+    @test base_ring(X) === base_ring(V)
+    @test kernel(f) == kernel(g) == kernel(h) == N
+    @test !is_equal_locally(M, N, P)
+    @test lattice_with_local_conditions(M, [P], [N]) == N
+  end
+end
+
+# The scalar lifts give the two coordinate idempotents modulo the product.
+@testset "Dedekind coefficient idempotents" begin
+  K, _ = quadratic_field(-5)
+  R = maximal_order(K)
+  I, J = ideal(R, 2), ideal(R, 3)
+  e, f = idempotents([I, J])
+  @test e + f == one(R)
+  @test e in J && f in I
+  @test idempotents([I]) == [one(R)]
+end
+
+# A residue map determines both the modulus and the field of the quotient.
+@testset "Quotients with a coefficient residue map" begin
+  K, _ = quadratic_field(-5)
+  R = maximal_order(K)
+  P = first(first(factor(ideal(R, 2))))
+  for (R, K, P) in ((R, K, P), (ZZ, QQ, ideal(ZZ, 3)))
+    F, red = residue_field(R, P)
+    M = Hecke.embedded_module(R, K, identity_matrix(K, 2))
+    V, f = Hecke.quotient_vector_space(M, red)
+    @test base_ring(V) === F
+    @test kernel(f) == P*M
+  end
+end
+
 @testset "Normal-form remainders" begin
   function test_remainder(M, N, x, z)
     c = Hecke.EmbeddedModules._coordinates(x)
@@ -144,6 +190,34 @@ end
     Rinf = infinite_maximal_order(K)
     test_pseudo_remainder(Rinf, K, K(inv(t))*Rinf, K(inv(t)))
   end
+end
+
+# Reduction in a rectangular image preserves the coset in the source module.
+@testset "Small lifts in linear images" begin
+  K, t = rational_function_field(GF(7), "t")
+  R = parent(numerator(t))
+  M = Hecke.embedded_module(R, K, identity_matrix(K, 2))
+  p = ideal(R, numerator(t))
+  N = p*M
+  @test N == M*p == t*M
+  x = Hecke._element_from_ambient_coordinates(M, [one(K), zero(K)])
+  T = K[(t^3 + 1)//t 0 inv(t); t 0 0]
+  y = Hecke.EmbeddedModules._small_lift(x, N, T)
+  @test parent(y) === M
+  @test Hecke.ambient_coordinates(x - y) in N
+  @test matrix(K, 1, 2, Hecke.ambient_coordinates(y))*T == K[inv(t) 0 inv(t)]
+
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  I = fractional_ideal(ideal(R, 2, R(1 + a)))
+  P = pseudo_matrix(R, identity_matrix(K, 2), [I, inv(I)])
+  M = Hecke.embedded_module(R, K, P)
+  N = K(2)*M
+  x = first(gens(M))
+  T = K[1 0 1; 0 a 0]
+  y = Hecke.EmbeddedModules._small_lift(x, N, T)
+  @test parent(y) === M
+  @test Hecke.ambient_coordinates(x - y) in N
 end
 
 @testset "embedded quotient validation" begin

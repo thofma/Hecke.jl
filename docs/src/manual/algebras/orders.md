@@ -68,13 +68,22 @@ Hecke.quo(::Hecke.AssociativeAlgebraOrder, ::Hecke.AssociativeAlgebraOrderIdeal)
 Hecke.quotient_order(::Hecke.AssociativeAlgebraOrder, ::Hecke.AssociativeAlgebraOrderIdeal)
 ```
 
+For a finite quotient ring `Q`, `unit_group_generators(Q)` returns generators
+of its unit group, and `K1_generators(Q)` returns units representing
+generators of its algebraic $K_1$. Both return elements of `Q`.
+
+```@docs
+Hecke.unit_group_generators(::Hecke.AssociativeAlgebraOrders.AssociativeAlgebraOrderQuotient)
+Hecke.K1_generators(::Hecke.AssociativeAlgebraOrders.AssociativeAlgebraOrderQuotient)
+```
+
 ### Residue algebras
 
 For a two-sided ideal `I` of `O` with `p*O` contained in `I`,
 `quo(O, I, p)` returns the algebra `O/I` over the residue field at `p`
-and its projection. Use `quo(O, p)` for `O/pO`. Over a PID, `p` is a prime
-element; over a supported maximal Dedekind coefficient ring, it is a
-nonzero prime ideal. This includes finite and infinite function-field orders.
+and its projection. Use `quo(O, p)` for `O/pO`. Pass a nonzero prime ideal
+of the coefficient ring, or a prime element over a PID. This includes
+finite and infinite function-field orders.
 
 The projection preserves products and the identity. Its `ring_map` is the
 coefficient-ring reduction. Element preimages are chosen representatives in
@@ -215,4 +224,37 @@ Hecke.maximal_integral_ideal(::Hecke.AssociativeAlgebraOrder, ::Any)
 Hecke.maximal_integral_ideal_containing(::Hecke.AssociativeAlgebraOrderIdeal, ::Any, ::Symbol)
 Hecke.primary_decomposition(::Hecke.AssociativeAlgebraOrderIdeal, ::Hecke.AssociativeAlgebraOrder)
 Hecke.factor(::Hecke.AssociativeAlgebraOrderIdeal)
+```
+
+## Ray class groups of maximal étale orders
+
+`ray_class_group(g)` computes the product of the ray class groups of the
+component field orders, using the projections of `g` as finite moduli.
+Use `infinite_places = pi -> ...` to supply places on the field
+`codomain(pi)` for each component.
+
+```@docs
+Hecke.ray_class_group(::Hecke.AssociativeAlgebraOrderIdeal)
+```
+
+## Locally free class groups
+
+For an order in a semisimple algebra, `locally_free_class_group(O)` returns
+its locally free class group as a finite abelian group. It requires
+maximal-order, residue-algebra and ray-class arithmetic for the relevant
+rings. Ray-class arithmetic must be available for the center fields
+in their native representation. In particular, relative number-field
+centers still require a ray-class backend.
+
+The computation uses the largest two-sided ideal of a maximal overorder
+contained in `O`. The `GRH` keyword is passed to the number-field class-group
+computations.
+
+`locally_free_class_group_with_map(O)` also returns a map from full,
+locally free right ideals to their classes over the same coefficient
+rings. It accepts fractional right `O`-lattices in `algebra(O)` as well.
+
+```@docs
+Hecke.locally_free_class_group(::Hecke.AssociativeAlgebraOrder)
+Hecke.locally_free_class_group_with_map(::Hecke.AssociativeAlgebraOrder)
 ```

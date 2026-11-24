@@ -1,5 +1,6 @@
 function _check_coefficient_prime(M::EmbeddedModule{_PID}, p)
   R = ring(M)
+  p = _pid_prime_generator(p)
   p isa Integer && (p = R(p))
   @req p isa RingElem && parent(p) === R "Prime must belong to the coefficient ring"
   if R isa ZZRing
@@ -22,7 +23,7 @@ function _check_coefficient_prime(M::EmbeddedModule{_DD}, p)
 end
 
 _scale_coefficient_prime_power(M::EmbeddedModule{_PID}, p, e) =
-  image(fraction_map(M), p)^e*M
+  image(fraction_map(M), _pid_prime_generator(p))^e*M
 
 _scale_coefficient_prime_power(M::EmbeddedModule{_DD}, p, e) =
   Hecke.fractional_ideal(p)^e*M
@@ -32,7 +33,7 @@ _scale_coefficient_prime_power(M::EmbeddedModule{_DD}, p, e) =
 
 Return whether `M` localized at `p` is contained in `N` localized at `p`.
 Require compatible modules over a PID or a maximal Dedekind order. Use a
-prime element for a PID and a nonzero prime ideal for a Dedekind order.
+nonzero prime ideal, or a prime element over a PID.
 """
 function is_subset_locally(M::EmbeddedModule, N::EmbeddedModule, p)
   _check_compatible(M, N)

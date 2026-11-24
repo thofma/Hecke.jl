@@ -68,6 +68,7 @@ export IdealSet
 export InfPlc
 export IntegerUnion
 export Isogeny
+export K1_generators
 export KInftyElem
 export KInftyRing
 export KodairaSymbol
@@ -704,6 +705,7 @@ export local_symbols
 export locally_free_basis
 export locally_free_class_group
 export locally_free_class_group_with_disc_log
+export locally_free_class_group_with_map
 export locally_isometric_sublattice
 export logarithmic_integral
 export map
@@ -1031,6 +1033,7 @@ export twosided_ideal
 export uniformizer
 export unit_group
 export unit_group_fac_elem
+export unit_group_generators
 export unramified_extension
 export valuation
 export valuation_ring

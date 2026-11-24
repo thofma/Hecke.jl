@@ -134,6 +134,35 @@
     end
   end
 
+  # Reduction commutes with multiplication between different lattices.
+  @testset "Induced residue maps" begin
+    F, t = rational_function_field(GF(3), "t")
+    Rpoly, Rinf = parent(numerator(t)), localization(F, degree)
+    K, _ = quadratic_field(-5)
+    Rnum = maximal_order(K)
+    P = first(prime_decomposition(Rnum, 3))[1]
+    for (R, K, p, s) in ((ZZ, QQ, ideal(ZZ, 3), QQ(3)),
+                        (Rpoly, F, ideal(Rpoly, numerator(t^2 + 1)), t^2 + 1),
+                        (Rinf, F, ideal(Rinf, gen(Rinf)), inv(t)),
+                        (Rnum, K, P, K(3)))
+      A = matrix_algebra(K, 2)
+      N = Hecke.lattice(A, R, basis(A))
+      L = inv(s)*N
+      m = Hecke.multiplication_map(L, N, s*one(A); side = :right)
+      f, qL, qN = Hecke.quotient_vector_space(m, p)
+      @test domain(qL) === L && domain(qN) === N
+      @test base_ring(domain(f)) === base_ring(codomain(f))
+      x = L(inv(s)*one(A))
+      y = qN(m(x))
+      @test !iszero(y) && f(qL(x)) == y
+      @test preimage(f, y) == qL(x)
+
+      m = Hecke.multiplication_map(N, s*one(A); side = :right)
+      f, q, _ = Hecke.quotient_vector_space(m, p)
+      @test iszero(f(q(N(one(A)))))
+    end
+  end
+
   @testset "Module quotients, torsion, and free parts" begin
     Kfun, t = rational_function_field(GF(3), "t")
     Rpoly = parent(numerator(t))

@@ -119,9 +119,13 @@ ambient_rank(I::AssociativeAlgebraOrderIdeal) =
 is_full_lattice(I::AssociativeAlgebraOrderIdeal) =
   is_full_lattice(coefficient_lattice(I))
 is_full_rank(I::AssociativeAlgebraOrderIdeal) = is_full_lattice(I)
-iszero(I::AssociativeAlgebraOrderIdeal) = iszero(coefficient_lattice(I))
-isone(I::AssociativeAlgebraOrderIdeal) =
-  coefficient_lattice(I) == underlying_lattice(base_ring(I))
+@attr Bool function iszero(I::AssociativeAlgebraOrderIdeal)
+  return iszero(coefficient_lattice(I))
+end
+
+@attr Bool function isone(I::AssociativeAlgebraOrderIdeal)
+  return coefficient_lattice(I) == underlying_lattice(base_ring(I))
+end
 
 basis(I::AssociativeAlgebraOrderIdeal; copy::Bool = true) =
   basis(coefficient_lattice(I); copy)
@@ -384,15 +388,13 @@ has reduced norm zero. For a general separable algebra use
 function normred(I::AssociativeAlgebraOrderIdeal)
   O, A = base_ring(I), algebra(I)
   @req dim(first(center(A))) == 1 && is_maximal(O) "The order must be maximal in a central simple algebra"
-  R, M = base_ring(O), underlying_module(O)
+  R = base_ring(O)
   is_full_lattice(I) || return ideal(R, zero(R))
   n = isqrt(dim(A))
   # Over a complete DVR a full one-sided ideal of a maximal order is
   # principal (Reiner, Maximal Orders, local structure of maximal orders).
   # The determinant of multiplication by its generator is nrd(x)^n.
-  return prod((EmbeddedModules._coefficient_prime_power(M, p, divexact(e, n))
-              for (p, e) in EmbeddedModules._coefficient_prime_factors(
-                    M, module_index(I, O))); init = ideal(R, one(R)))
+  return root(module_index(I, O), n)
 end
 
 @doc raw"""
@@ -407,17 +409,15 @@ function normred_over_center(I::AssociativeAlgebraOrderIdeal)
   @req is_full_lattice(I) && is_maximal(O) "Require a full ideal of a maximal order"
   Z, iota = center(O)
   N = twosided_ideal(Z, underlying_lattice(Z); check = false)
-  A, R, M = algebra(O), base_ring(O), underlying_module(O)
-  for (p, e) in EmbeddedModules._coefficient_prime_factors(M, module_index(I, O))
+  M = underlying_module(O)
+  for (p, e) in factor(module_index(I, O))
     for P in prime_ideals_over(Z, p)
-      T = EmbeddedModules.linear_image(underlying_module(P), iota.mat;
-                                        overstructure = A)
-      L = lattice(A, R, T)*underlying_lattice(O)
-      PO = twosided_ideal(O, L; check = false)
+      PO = twosided_ideal(O, image(iota, coefficient_lattice(P)) * O;
+                           check = false)
+      is_coprime(I, PO) && continue
       # Isolate the part at P. The ramification degree is at most degree(Z),
       # and p^e kills the p-primary part of O/I.
       H = I + PO^(e*degree(Z))
-      isone(H) && continue
       E = first(quo(Z, P, p))
       B = first(quo(O, PO, p))
       # O_P is free over Z_P of rank n^2. The local index over R
@@ -572,9 +572,21 @@ This is `I` intersected with `OO`; known left and right sidedness is retained.
 """
 function contract(I::AssociativeAlgebraOrderIdeal,
                   OO::AssociativeAlgebraOrder)
-  @req issubset(OO, base_ring(I)) "OO is not contained in the base order"
+  O = base_ring(I)
+  if get_attribute(OO, :maximal_order, nothing) === O
+    M = underlying_module(I)
+    if issubset(M, underlying_module(OO))
+      # The inclusion OO ⊆ O preserves the known ideal action on M.
+      left, right = is_left_ideal(I), is_right_ideal(I)
+      side = left ? (right ? :twosided : :left) : :right
+      return AssociativeAlgebraOrderIdeal(OO, M;
+                                          side, check = false)
+    end
+  else
+    @req issubset(OO, O) "OO is not contained in the base order"
+  end
   f = underlying_map(inclusion_map(underlying_lattice(OO),
-                                  underlying_lattice(base_ring(I))))
+                                  underlying_lattice(O)))
   M = preimage(f, underlying_module(I))
   L = lattice(algebra(OO), base_ring(OO), M)
   return _ideal_result(OO, L,
@@ -659,8 +671,8 @@ end
     pradical(O::AssociativeAlgebraOrder, p)
 
 Return the inverse image in `O` of the Jacobson radical of `O/(p*O)`, as an
-integral two-sided ideal of `O`. Use a prime element `p` over a PID or a
-nonzero prime ideal over a supported maximal Dedekind coefficient ring.
+integral two-sided ideal of `O`. Use a nonzero coefficient prime ideal `p`,
+or a prime element over a PID.
 Require the residue algebra to be supported by `radical`.
 """
 function pradical(O::AssociativeAlgebraOrder, p)
@@ -674,11 +686,10 @@ end
 @doc raw"""
     prime_ideals_over(O::AssociativeAlgebraOrder, p)
 
-Return all maximal two-sided ideals of `O` containing `p*O`. Use a prime
-element `p` over a PID or a nonzero prime ideal over a supported maximal
-Dedekind coefficient ring. Require the residue-algebra radical and
-semisimple decomposition to be supported. Return an empty vector for a
-zero-dimensional order.
+Return all maximal two-sided ideals of `O` containing `p*O`. Use a nonzero
+coefficient prime ideal `p`, or a prime element over a PID. Require support
+for the residue-algebra radical and semisimple decomposition. Return an
+empty vector for a zero-dimensional order.
 """
 function prime_ideals_over(O::AssociativeAlgebraOrder, p)
   return _prime_ideals_over(O, pradical(O, p), p)
@@ -838,15 +849,14 @@ end
 
 function _primary_moduli(I::AssociativeAlgebraOrderIdeal)
   O = base_ring(I)
-  return EmbeddedModules._coefficient_prime_factors(
-    underlying_module(O), contract(I, base_ring(O)))
+  return factor(contract(I, base_ring(O)))
 end
 
 function _primary_components_at(I::AssociativeAlgebraOrderIdeal, p, e)
   O = base_ring(I)
   result = Tuple{ideal_type(O), ideal_type(O)}[]
   for P in prime_ideals_over(O, p)
-    isone(I + P) && continue
+    is_coprime(I, P) && continue
     # In the local factor at P, the radical of O/pO has nilpotency
     # index at most degree(O), and p^e annihilates O/I there.
     Q = I + P^(degree(O)*e)

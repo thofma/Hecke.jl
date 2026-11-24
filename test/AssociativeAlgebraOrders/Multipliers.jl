@@ -40,19 +40,21 @@ end
                    AlgebraOrders.underlying_lattice(Z))
     for side in (:left, :right)
       I = conductor(O, S; side)
-      @test Hecke._preimage(iota, Hecke.underlying_module(I)) ==
-            Hecke.underlying_module(F)
+      @test preimage(iota, Hecke.coefficient_lattice(I)) ==
+            Hecke.coefficient_lattice(F)
     end
     A, C = algebra(S), algebra(Z)
+    _, ZtoA = center(A)
     K, R = base_ring(A), base_ring(S)
     for c in (zero(K), one(K), p, inv(p), p^2)
       z = c*one(C)
-      x = iota(z)
+      x = ZtoA(z)
       @test (z in F) == all(b -> x*b in O, basis(A))
       @test (z in F) == all(b -> b*x in O, basis(A))
     end
     ZO, _ = center(O)
     @test ZO == Z
+    @test algebra(ZO) === algebra(Z)
     @test isone(conductor(ZO, Z))
     @test isone(Hecke.central_conductor(S, S))
     @test base_ring(Hecke.central_conductor(S, S)) === Z
@@ -65,7 +67,7 @@ end
     ZZ, iota0 = center(zero_order)
     F0 = Hecke.central_conductor(zero_order, zero_order)
     @test iszero(F0) && isone(F0)
-    @test base_ring(F0) === ZZ && algebra(F0) === domain(iota0)
+    @test base_ring(F0) === ZZ && domain(iota0) === ZZ
   end
 
   function test_commutative_central_conductor(O, S, p)
@@ -75,8 +77,8 @@ end
     @test F == twosided_ideal(Z, p*AlgebraOrders.underlying_lattice(Z))
     @test base_ring(F) === Z
     @test center(S)[1] === Z && center(S)[2] === iota
-    @test Hecke.underlying_module(F) ==
-          Hecke._preimage(iota, Hecke.underlying_module(conductor(O, S)))
+    @test Hecke.coefficient_lattice(F) ==
+          preimage(iota, Hecke.coefficient_lattice(conductor(O, S)))
   end
 
   for (R, K, p) in algebra_order_test_rings()
@@ -136,8 +138,8 @@ end
     S = AlgebraOrders.order(A, ZZ, basis(A))
     Z, iota = @inferred center(S)
     @test dim(algebra(Z)) == d
-    @test domain(iota) === algebra(Z) && codomain(iota) === A
-    @test iota(one(algebra(Z))) == one(A)
+    @test domain(iota) === Z && codomain(iota) === S
+    @test iota(one(Z)) == one(S)
     @test center(S)[1] === Z && center(S)[2] === iota
     O = AlgebraOrders.order(lattice(A, ZZ, [one(A)]) +
                             2*AlgebraOrders.underlying_lattice(S))
@@ -183,6 +185,9 @@ end
       end
     end
     @test conductor(O, S) == conductor(O, S; side = :left)
+    F = @inferred conductor(O, S; side = :twosided)
+    @test base_ring(F) === S
+    @test Hecke.coefficient_lattice(F) == p*E
     @test Hecke.coefficient_lattice(conductor(O, O)) ==
           AlgebraOrders.underlying_lattice(O)
     @test_throws ArgumentError conductor(S, O)
@@ -235,7 +240,29 @@ end
     end
     @test_throws ArgumentError conductor(S, O)
     @test Hecke.coefficient_lattice(conductor(O, O)) == C
+    F = @inferred conductor(O, S; side = :twosided)
+    @test base_ring(F) === S
+    @test Hecke.underlying_module(F) == I*Hecke.underlying_module(S)
     Z = AlgebraOrders.order(Hecke.zero_lattice(zero_algebra(K), R))
     @test iszero(conductor(Z, Z)) && isone(conductor(Z, Z))
   end
+end
+
+# The radical of the Hurwitz order at 2 gives a conductor larger than 2M.
+@testset "Two-sided conductor at a ramified prime" begin
+  A = quaternion_algebra(QQ, -1, -1)
+  M = maximal_order(AlgebraOrders.order(A, ZZ, basis(A)))
+  P = Hecke.coefficient_lattice(pradical(M, 2))
+  O = AlgebraOrders.order(lattice(A, ZZ, [one(A)]) + P)
+  @test O != M
+  F = @inferred conductor(O, M; side = :twosided)
+  @test base_ring(F) === M
+  @test Hecke.coefficient_lattice(F) == P
+  Z, iota = center(M)
+  g = Hecke.central_conductor(O, M)
+  @test base_ring(g) === Z
+  @test preimage(iota, F) == g
+  L = image(iota, Hecke.coefficient_lattice(g))*M
+  @test L == 2*AlgebraOrders.underlying_lattice(M)
+  @test issubset(L, P) && L != P
 end

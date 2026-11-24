@@ -11,4 +11,6 @@
   include("AssociativeAlgebraOrders/MaximalOrder.jl")
   include("AssociativeAlgebraOrders/Local.jl")
   include("AssociativeAlgebraOrders/Legacy.jl")
+  include("AssociativeAlgebraOrders/RayClassGroup.jl")
+  include("AssociativeAlgebraOrders/LocallyFreeClassGroup.jl")
 end

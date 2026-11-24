@@ -157,6 +157,128 @@
   end
 end
 
+# Check that the quotient units generate the expected groups.
+@testset "Unit and K1 generators of finite order quotients" begin
+  function generated_group(Q, gs)
+    elements = [one(Q)]
+    seen = Set(elements)
+    for x in elements, g in gs
+      y = x*g
+      if !(y in seen)
+        push!(elements, y)
+        push!(seen, y)
+      end
+    end
+    return seen
+  end
+
+  function check_generators(Q, gs)
+    @test eltype(gs) == elem_type(Q)
+    @test all(g -> parent(g) === Q && is_unit(g), gs)
+  end
+
+  A = matrix_algebra(QQ, 2)
+  O = AlgebraOrders.order(A, ZZ, basis(A))
+  for (m, n_units, n_k1) in ((2, 6, 1), (3, 48, 2), (4, 96, 2), (6, 288, 2))
+    Q, f = quo(O, twosided_ideal(O, m))
+    units, k1 = unit_group_generators(Q), K1_generators(Q)
+    check_generators(Q, units)
+    check_generators(Q, k1)
+    @test length(generated_group(Q, units)) == n_units
+    # The determinant induces the K1 isomorphism for the matrix ring.
+    determinants = [Q(normred(preimage(f, g))) for g in k1]
+    @test length(generated_group(Q, determinants)) == n_k1
+  end
+
+  Q, f = quo(O, twosided_ideal(O, 16))
+  k1 = K1_generators(Q)
+  check_generators(Q, k1)
+  determinants = [Q(normred(preimage(f, g))) for g in k1]
+  @test length(generated_group(Q, determinants)) == 8
+
+  Q, _ = quo(O, twosided_ideal(O, 1))
+  @test unit_group_generators(Q) == K1_generators(Q) == elem_type(Q)[]
+  Q, _ = quo(O, twosided_ideal(O, 0))
+  @test_throws ArgumentError unit_group_generators(Q)
+  @test_throws ArgumentError K1_generators(Q)
+
+  function test_commutative_quotient(O, modulus, n_units)
+    Q, _ = quo(O, twosided_ideal(O, modulus))
+    units, k1 = unit_group_generators(Q), K1_generators(Q)
+    check_generators(Q, units)
+    check_generators(Q, k1)
+    G = generated_group(Q, units)
+    @test length(G) == n_units
+    @test G == generated_group(Q, k1)
+  end
+
+  _, x = polynomial_ring(QQ, :x)
+  B = associative_algebra(x^2 - x)
+  e = basis(B)[2]
+  O = AlgebraOrders.order(B, ZZ, [one(B), 2*e])
+  # At 3 the nonmaximal center splits, with factors of orders 9 and 3.
+  test_commutative_quotient(O, 9*e + 3*(one(B) - e), 12)
+  # At 2 the same center has one prime, and the residue algebra has radical.
+  test_commutative_quotient(O, 2, 2)
+
+  B = associative_algebra(x^2)
+  O = AlgebraOrders.order(B, ZZ, basis(B))
+  test_commutative_quotient(O, 3, 6)
+
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  P = ideal(R, 2, R(1 + a))
+  _, y = polynomial_ring(K, :y)
+  B = associative_algebra(y^2 - y)
+  O = AlgebraOrders.order(B, R, basis(B))
+  test_commutative_quotient(O, basis(P^3), 16)
+
+  K, t = rational_function_field(GF(3), :t)
+  R = parent(numerator(t))
+  B = matrix_algebra(K, 1)
+  O = AlgebraOrders.order(B, R, basis(B))
+  test_commutative_quotient(O, R((t^2 + 1)^2), 72)
+end
+
+# Finite models preserve the additive group, multiplication, and parents.
+@testset "Finite ring models of order quotients" begin
+  function test_model(O, I, n)
+    Q, _ = quo(O, I)
+    R, f = finite_ring(Q)
+    @test domain(f) === R && codomain(f) === Q
+    @test order(R) == n
+    @test f(zero(R)) == zero(Q)
+    @test f(one(R)) == one(Q)
+    gs = [zero(R); one(R); additive_generators(R)]
+    @test all(x -> preimage(f, f(x)) == x, gs)
+    @test all(f(x + y) == f(x) + f(y) for x in gs for y in gs)
+    @test all(f(x*y) == f(x)*f(y) for x in gs for y in gs)
+  end
+
+  A = matrix_algebra(QQ, 2)
+  O = AlgebraOrders.order(A, ZZ, basis(A))
+  test_model(O, twosided_ideal(O, 6), 6^4)
+  test_model(O, twosided_ideal(O, 1), 1)
+
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  P = ideal(R, 2, R(1 + a))
+  A = matrix_algebra(K, 1)
+  O = AlgebraOrders.order(A, R, basis(A))
+  test_model(O, twosided_ideal(O, basis(P^3)), 8)
+
+  for (R, K, p) in algebra_order_test_rings()[2:3]
+    A = matrix_algebra(K, 1)
+    O = AlgebraOrders.order(A, R, basis(A))
+    test_model(O, twosided_ideal(O, R(p)^2), 7^2)
+  end
+  for (R, K, _, p) in algebra_order_dedekind_test_rings()[3:4]
+    A = matrix_algebra(K, 1)
+    O = AlgebraOrders.order(A, R, basis(A))
+    test_model(O, twosided_ideal(O, R(p)^2), 5^4)
+  end
+end
+
 # General quotient rings and quotient orders represent the exact kernel.
 @testset "General quotients of orders" begin
   function test_general_quotient(O, I, x, y)

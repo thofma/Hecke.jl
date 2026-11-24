@@ -1,3 +1,28 @@
+# Some native PID residue maps do not retain the defining ideal.
+struct _PIDResidueMap{R, F, T, I} <: Map{R, F, HeckeMap, _PIDResidueMap}
+  map::T
+  kernel::I
+
+  function _PIDResidueMap(f::Map{R, F}, I) where {R, F}
+    return new{R, F, typeof(f), typeof(I)}(f, I)
+  end
+end
+
+domain(f::_PIDResidueMap) = domain(f.map)
+codomain(f::_PIDResidueMap) = codomain(f.map)
+kernel(f::_PIDResidueMap) = f.kernel
+image(f::_PIDResidueMap, x) = image(f.map, x)
+preimage(f::_PIDResidueMap, y) = preimage(f.map, y)
+
+function _pid_residue_map(R, p)
+  _, f = residue_field(R, p)
+  return _PIDResidueMap(f, ideal(R, p))
+end
+
+_pid_residue_prime(f::Map) = _pid_prime_generator(kernel(f))
+_pid_residue_prime(f::Hecke.Generic.EuclideanRingResidueMap{ZZRing, <:Hecke.Field}) =
+  Hecke.characteristic(codomain(f))
+
 domain(f::EmbeddedModuleDataPIDReduction) = f.domain
 
 codomain(f::EmbeddedModuleDataPIDReduction) = f.codomain

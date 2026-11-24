@@ -181,6 +181,7 @@ function zero_algebra(R::Ring)
   A = StructureConstantAlgebra{elem_type(R)}(R)
   A.iszero = true
   A.is_commutative = 1
+  A.issemisimple = 1
   A.has_one = true
   A.one = elem_type(R)[]
   A.mult_table = Array{elem_type(R), 3}(undef, 0, 0, 0)

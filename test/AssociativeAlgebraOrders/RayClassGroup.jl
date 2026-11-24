@@ -1,0 +1,67 @@
+# Etale ray class groups use places on the fields of the actual projections.
+@testset "Ray class groups of maximal etale orders" begin
+  table = [i == j == k ? QQ(1) : QQ(0)
+           for i in 1:2, j in 1:2, k in 1:2]
+  A = StructureConstantAlgebra(QQ, table)
+  O = AlgebraOrders.order(A, ZZ, basis(A))
+  e, f = basis(A)
+  g = twosided_ideal(O, 5*e + f)
+  G, m = ray_class_group(g; GRH = false)
+  @test elementary_divisors(G) == [2]
+  old = codomain(AlgebraOrders.to_old_world(O))
+  old_g = Hecke.ideal_from_lattice_gens(A, old, [5*e, f], :twosided)
+  @test elementary_divisors(first(ray_class_group(old_g))) ==
+        elementary_divisors(G)
+  @test all(x -> preimage(m, m(x)) == x, G)
+  @test preimage(m, twosided_ideal(O, 2*e + f)) == G[1]
+  @test_throws ArgumentError preimage(m, g)
+  @test_throws ArgumentError ray_class_group(twosided_ideal(O, e))
+
+  function places(pi)
+    @test domain(pi) === A
+    @test pi(preimage(pi, one(codomain(pi)))) == one(codomain(pi))
+    return isone(pi(e)) ? real_places(codomain(pi)) : nothing
+  end
+  H, n = ray_class_group(g; infinite_places = places)
+  @test elementary_divisors(H) == [4]
+  @test all(x -> preimage(n, n(x)) == x, H)
+  @test all(t -> base_ring(first(t)) === O, m(G[1]))
+
+  S = AlgebraOrders.order(A, ZZ, [one(A), 5*e])
+  @test_throws ArgumentError ray_class_group(twosided_ideal(S, 1))
+end
+
+@testset "Unit modulus over a quadratic number field" begin
+  K, _ = quadratic_field(-5)
+  A = associative_algebra(defining_polynomial(K))
+  B = associative_algebra(first(polynomial_ring(QQ, "x"))([0, 1]))
+  C, maps = direct_product(A, B)
+  O = maximal_order(AlgebraOrders.order(C, ZZ, basis(C)))
+  g = twosided_ideal(O, maps[1](one(A)) + 5*maps[2](one(B)))
+  G, m = ray_class_group(g)
+  @test elementary_divisors(G) == [2, 2]
+  @test all(x -> preimage(m, m(x)) == x, G)
+end
+
+@testset "Native function-field component orders" begin
+  K, t = rational_function_field(GF(5), "t")
+  _, x = polynomial_ring(K, "x")
+  A = associative_algebra(x^2 - t)
+  for R in (parent(numerator(t)), localization(K, degree))
+    O = maximal_order(AlgebraOrders.any_order(A, R))
+    g = twosided_ideal(O, 1)
+    for compute in (() -> ray_class_group(g), () -> locally_free_class_group(O))
+      err = try
+        compute()
+      catch e
+        e
+      end
+      @test err isa MethodError && err.f === ray_class_group
+      if err isa MethodError && err.f === ray_class_group
+        P = order(only(err.args))
+        @test base_ring(P) === R
+        @test base_field(Hecke.field(P)) === K
+      end
+    end
+  end
+end

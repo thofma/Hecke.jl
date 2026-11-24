@@ -4,9 +4,9 @@
 
 Return an order containing `O` whose localization at `p` is hereditary,
 with the same localizations as `O` away from `p`. Require the ambient
-algebra to be separable. Use a prime element over a PID or a nonzero
-prime ideal over a supported maximal Dedekind coefficient ring, with
-residue algebra supported by `radical`.
+algebra to be separable and the residue algebra to be supported by
+`radical`. Use a nonzero coefficient prime ideal, or a prime element over
+a PID.
 
 With `return_pradical = Val(true)`, return `(S, J)`, where `S` is the
 resulting order and `J` is its `p`-radical, as an ideal of exactly `S`.

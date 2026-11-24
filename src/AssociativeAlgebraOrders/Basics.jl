@@ -73,19 +73,20 @@ end
     center(S::AssociativeAlgebraOrder)
 
 Return `(Z, iota)`, where `Z` is the center order of `S` over `base_ring(S)`
-and `iota: algebra(Z) -> algebra(S)` is the inclusion of the center algebra.
-Thus `Z` consists of the elements `z` of `algebra(Z)` with `iota(z) in S`.
-Repeated calls return the same order and embedding objects.
+and `iota` is the order inclusion `Z -> S`. The ambient algebra of `Z` is
+the center of `algebra(S)`. Repeated calls return the same order and map.
 Support PID and maximal Dedekind coefficient rings.
 """
 function center(S::AssociativeAlgebraOrder{R, T, A}) where {R, T, A}
   C = StructureConstantAlgebra{elem_type(base_ring_type(A))}
-  # Keep the center order and its ambient embedding together, so subsequent
-  # pullbacks use the same parents and map.
+  ZType = AssociativeAlgebraOrder{R, T, C}
   return get_attribute!(S, :center) do
-    _, iota = center(algebra(S))
-    return preimage(iota, S), iota
-  end::Tuple{AssociativeAlgebraOrder{R, T, C}, morphism_type(C, A)}
+    _, ZtoA = center(algebra(S))
+    Z = preimage(ZtoA, S)
+    q = _hom_from_ambient_matrix(underlying_module(Z),
+                                 underlying_module(S), ZtoA.mat)
+    return Z, _hom(Z, _OrderToOrderMapData(q, S); check = false)
+  end::Tuple{ZType, AssociativeAlgebraOrderMap{ZType, typeof(S)}}
 end
 
 rank(O::AssociativeAlgebraOrder) = rank(underlying_lattice(O))

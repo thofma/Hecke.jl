@@ -92,6 +92,57 @@ function mod(x::EmbeddedModuleElem, N::EmbeddedModule)
   return _element_from_coordinates(M, c; check = false)
 end
 
+@doc raw"""
+    _small_lift(x::EmbeddedModuleElem, N::EmbeddedModule, T::MatElem)
+
+Return an element of `x + N` reduced with respect to the ambient coordinates
+after applying the injective row map `T`. Require `N` to be a submodule of
+`parent(x)` and `T` to be over their overring.
+"""
+function _small_lift(x::EmbeddedModuleElem, N::EmbeddedModule, T::MatElem)
+  M = parent(x)
+  _check_compatible(M, N)
+  K = overring(M)
+  v = matrix(K, 1, ambient_rank(M), ambient_coordinates(x))*T
+  P, Q = linear_image(M, T), linear_image(N, T)
+  w = _small_lift_row(v, P, Q)
+  z = Hecke.solve(T, w; side = :left)
+  return _element_from_ambient_coordinates(M, z[1, :]; check = false)
+end
+
+function _small_lift_row(v::MatElem, P::EmbeddedModule, Q::EmbeddedModule)
+  x = _element_from_ambient_coordinates(P, v[1, :]; check = false)
+  return matrix(base_ring(v), 1, ncols(v), ambient_coordinates(mod(x, Q)))
+end
+
+function _small_lift_row(v::MatElem, P::EmbeddedModule{_PID, <:PolyRing},
+                         Q::EmbeddedModule)
+  # Use a common denominator so polynomial row degree orders the lifts
+  # by their largest pole order at infinity.
+  f = fraction_map(Q)
+  B, d = decompose(f, vcat(generator_matrix(Q), v))
+  w = B[nrows(B):nrows(B), :]
+  # Mulders and Storjohann, On lattice reduction for polynomial matrices,
+  # Section 2 (2003), https://cs.uwaterloo.ca/~astorjoh/jscpopov.pdf
+  H = Hecke._weak_popov!(B[1:nrows(B) - 1, :])
+  reducers = Dict(Hecke._find_pivot_popov(H, i) => i for i in 1:nrows(H)
+                  if !is_zero_row(H, i))
+  # Distinct leading positions in weak Popov form give the predictable
+  # leading monomial property. A leading term that cannot be cancelled
+  # therefore already has minimal degree among the representatives.
+  while !is_zero_row(w, 1)
+    p = Hecke._find_pivot_popov(w, 1)
+    i = get(reducers, p, 0)
+    iszero(i) && break
+    q = div(w[1, p], H[i, p])
+    iszero(q) && break
+    for j in 1:ncols(w)
+      w[1, j] -= q*H[i, j]
+    end
+  end
+  return divexact(change_base_ring(base_ring(v), w), image(f, d))
+end
+
 function quo(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PID})
   _check_compatible(M, N)
   fl, T = _in(basis_matrix(N), M, Val(true))
@@ -120,6 +171,83 @@ function quo(M::EmbeddedModule{_DD}, N::EmbeddedModule{_DD})
                             Hecke.coefficient_ideals(B))
   d = EmbeddedModuleDataDDQuotient(M, Q, N)
   return Q, EmbeddedModuleMap(M, Q, d)
+end
+
+# Return the additive group of the quotient and maps to and from its
+# existing module representation.
+function _finite_additive_quotient(f::EmbeddedModuleMap{<:EmbeddedModule{_PID, ZZRing}})
+  S, StoQ = snf(codomain(f))
+  orders = invariant_factors(S)
+  @req all(!iszero, orders) "The additive quotient must be finite"
+  G = Hecke.abelian_group(orders)
+  return G, x -> StoQ(S(x.coeff[1, :])), y -> G(coordinates(preimage(StoQ, y)))
+end
+
+function _finite_additive_quotient(f::EmbeddedModuleMap)
+  M, N = domain(f), kernel(f)
+  index = module_index(N, M; check = false)
+  layers = EmbeddedModuleMap[]
+  lifts = Vector{elem_type(M)}[]
+  chars = Hecke.ZZRingElem[]
+  L = M
+  # The index ideal annihilates M/N. Use its prime factors to filter M/N
+  # by quotients over the corresponding residue fields.
+  for (p, e) in Hecke.factor(index)
+    for _ in 1:e
+      H = N + _scale_coefficient_prime_power(L, p, 1)
+      H == L && break
+      V, q = quotient_vector_space(L, H, p)
+      F = base_ring(V)
+      @req Hecke.is_finite(F) "The additive quotient must be finite"
+      scalars = Hecke.additive_generators(F)
+      push!(layers, q)
+      push!(lifts, [preimage(q, t*b) for b in basis(V) for t in scalars])
+      push!(chars, Hecke.characteristic(F))
+      L = H
+    end
+  end
+  @assert L == N
+
+  function layer_coordinates(x, first_layer)
+    result = Hecke.ZZRingElem[]
+    for i in first_layer:length(layers)
+      q = layers[i]
+      x = _element_from_ambient_coordinates(domain(q),
+          ambient_coordinates(x; copy = false); check = false)
+      for (a, b) in zip((Hecke.lift(Hecke.ZZ, c) for t in coordinates(q(x))
+                       for c in Hecke.absolute_coordinates(t)), lifts[i])
+        push!(result, a)
+        x -= a*b
+      end
+    end
+    return result
+  end
+
+  offsets = cumsum([0; length.(lifts)])
+  n = last(offsets)
+  relations = zero_matrix(Hecke.ZZ, n, n)
+  generators = elem_type(M)[]
+  for i in eachindex(lifts), (j, b) in enumerate(lifts[i])
+    # Multiplying a lift by the residue characteristic moves it into the
+    # next layer. Record that relation in the remaining generators.
+    k = offsets[i] + j
+    relations[k, k] = chars[i]
+    c = layer_coordinates(chars[i]*b, i + 1)
+    for (a, l) in zip(c, (offsets[i + 1] + 1):n)
+      relations[k, l] = -a
+    end
+    push!(generators, _element_from_ambient_coordinates(M,
+          ambient_coordinates(b; copy = false); check = false))
+  end
+  A = Hecke.abelian_group(relations)
+  G, GtoA = snf(A)
+  function from_group(x)
+    c = GtoA(x).coeff
+    return f(sum((c[i]*generators[i] for i in eachindex(generators));
+                 init = zero(M)))
+  end
+  to_group(y) = preimage(GtoA, A(layer_coordinates(preimage(f, y), 1)))
+  return G, from_group, to_group
 end
 
 @doc raw"""
@@ -153,19 +281,37 @@ quotient_vector_space(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PID},
                       p::Integer) = quotient_vector_space(M, N, ring(M)(p))
 
 function quotient_vector_space(M::EmbeddedModule{_PID}, p)
-  throw(ArgumentError("Prime must be an element of the coefficient ring"))
+  q = _pid_prime_generator(p)
+  @req q isa RingElem "Prime must be an element or ideal of the coefficient ring"
+  return quotient_vector_space(M, q)
 end
 
 function quotient_vector_space(M::EmbeddedModule{_PID},
                                N::EmbeddedModule{_PID}, p)
-  throw(ArgumentError("Prime must be an element of the coefficient ring"))
+  q = _pid_prime_generator(p)
+  @req q isa RingElem "Prime must be an element or ideal of the coefficient ring"
+  return quotient_vector_space(M, N, q)
 end
 
 function quotient_vector_space(M::EmbeddedModule{_PID}, p::RingElem)
   R = ring(M)
   @req parent(p) === R "Prime must belong to the coefficient ring"
   @req (R isa ZZRing ? is_prime(p) : Hecke.is_irreducible(p)) "Element must be prime"
-  F, RtoF = residue_field(R, p)
+  return quotient_vector_space(M, _pid_residue_map(R, p))
+end
+
+@doc raw"""
+    quotient_vector_space(M::EmbeddedModule, RtoF::Map)
+
+Return the quotient by `p*M` over `codomain(RtoF)`, where `RtoF` is the
+coefficient reduction at `p`. Use a map whose modulus is available, such
+as the `ring_map` of an existing residue-vector-space projection.
+"""
+function quotient_vector_space(M::EmbeddedModule{_PID}, RtoF::Map)
+  R = ring(M)
+  @req domain(RtoF) === R "The residue map has a different coefficient ring"
+  p = _pid_residue_prime(RtoF)
+  F = codomain(RtoF)
   V = free_module(F, rank(M); cached = false)
   s = image(fraction_map(M), p)
   N = embedded_module(R, overring(M), s * basis_matrix(M);
@@ -180,7 +326,8 @@ function quotient_vector_space(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PID},
   @req parent(p) === R "Prime must belong to the coefficient ring"
   @req (R isa ZZRing ? is_prime(p) : Hecke.is_irreducible(p)) "Element must be prime"
   @req issubset(N, M) "Not a submodule"
-  F, RtoF = residue_field(R, p)
+  RtoF = _pid_residue_map(R, p)
+  F = codomain(RtoF)
   Q, MtoQ = quo(M, N)
   S, StoQ = snf(Q)
   invfac = invariant_factors(S)
@@ -204,12 +351,17 @@ function quotient_vector_space(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PID},
   return V, EmbeddedModuleMap(M, V, data)
 end
 
-function _dd_reduction_data(M::EmbeddedModule{_DD}, p)
+function _dd_residue_map(M::EmbeddedModule{_DD}, p)
   R = ring(M)
   @req p isa Union{Hecke.NumFieldOrderIdeal, Hecke.GenOrdIdl} "Prime must be an integral ideal of the coefficient ring"
   @req Hecke.order(p) === R "Prime ideal must belong to the coefficient ring"
   @req !iszero(p) && is_prime(p) "Ideal must be nonzero and prime"
-  F, RtoF = residue_field(R, p)
+  return last(residue_field(R, p))
+end
+
+function _dd_reduction_data(M::EmbeddedModule{_DD}, p,
+                            RtoF = _dd_residue_map(M, p))
+  F = codomain(RtoF)
   KtoF = Hecke.extend(RtoF, overring(M))
   u = image(fraction_map(M), Hecke.uniformizer(p))
   iu = inv(u)
@@ -226,8 +378,13 @@ function _dd_reduction_data(M::EmbeddedModule{_DD}, p)
   return F, RtoF, KtoF, u, s, lifts
 end
 
-function quotient_vector_space(M::EmbeddedModule{_DD}, p)
-  F, RtoF, KtoF, _, s, lifts = _dd_reduction_data(M, p)
+quotient_vector_space(M::EmbeddedModule{_DD}, p) =
+  quotient_vector_space(M, _dd_residue_map(M, p))
+
+function quotient_vector_space(M::EmbeddedModule{_DD}, RtoF::Map)
+  @req domain(RtoF) === ring(M) "The residue map has a different coefficient ring"
+  p = kernel(RtoF)
+  F, _, KtoF, _, s, lifts = _dd_reduction_data(M, p, RtoF)
   V = free_module(F, rank(M); cached = false)
   N = p * M
   data = EmbeddedModuleDataDDReduction(M, V, N, RtoF, KtoF, s, lifts,

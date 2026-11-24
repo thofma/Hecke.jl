@@ -29,6 +29,7 @@ import ..Hecke:
   EmbeddedModules,
   HeckeMap,
   IntegerUnion,
+  K1_generators,
   Make2,
   MatElem,
   Map,
@@ -93,6 +94,7 @@ import ..Hecke:
   embedded_module,
   extend,
   factor,
+  finite_ring,
   fraction_map,
   get_attribute,
   get_attribute!,
@@ -153,7 +155,6 @@ import ..Hecke:
   mod,
   mod!,
   module_index,
-  morphism_type,
   mul!,
   multiplication_map,
   norm,
@@ -183,6 +184,7 @@ import ..Hecke:
   right_ideal,
   right_order,
   ring_map,
+  root,
   set_attribute!,
   show,
   tr,
@@ -193,6 +195,7 @@ import ..Hecke:
   twosided_ideal,
   underlying_module,
   underlying_map,
+  unit_group_generators,
   zero,
   zero!,
   zero_lattice,
@@ -215,5 +218,7 @@ include("AssociativeAlgebraOrders/Quotients.jl")
 include("AssociativeAlgebraOrders/MaximalOrder.jl")
 include("AssociativeAlgebraOrders/Local.jl")
 include("AssociativeAlgebraOrders/Legacy.jl")
+include("AssociativeAlgebraOrders/RayClassGroup.jl")
+include("AssociativeAlgebraOrders/LocallyFreeClassGroup.jl")
 
 end # module AssociativeAlgebraOrders

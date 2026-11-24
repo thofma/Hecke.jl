@@ -16,19 +16,27 @@ end
 For orders `O` contained in `S`, return the conductor
 `{x in O | S*x is contained in O}` for `side = :left`, or
 `{x in O | x*S is contained in O}` for `side = :right`.
-The result is an integral two-sided ideal of `O`, and a left or right ideal
-of `S`, respectively. The orders must have the same ambient algebra and
-coefficient ring.
+Both results are returned as two-sided ideals of `O`.
+For `side = :twosided`, return the largest two-sided ideal of `S` contained
+in `O`, given by `{x in O | S*x*S is contained in O}`, as an ideal of `S`.
+The orders must have the same ambient algebra and coefficient ring.
 
 """
 function conductor(O::AssociativeAlgebraOrder, S::AssociativeAlgebraOrder;
                    side::Symbol = :left)
-  @req side in (:left, :right) "The side must be :left or :right"
+  @req side in (:left, :right, :twosided) "The side must be :left, :right, or :twosided"
   @req is_compatible(O, S) "The orders have different ambient algebras or coefficient rings"
   @req issubset(O, S) "The first order must be contained in the second"
-  action = side === :left ? :right : :left
-  # Since S contains the identity, the relevant colon already lies in O.
-  L = colon(underlying_lattice(O), underlying_lattice(S); side = action)
+  LS = underlying_lattice(S)
+  action = side === :right ? :left : :right
+  # Since S contains the identity, the first colon already lies in O.
+  L = colon(underlying_lattice(O), LS; side = action)
+  if side === :twosided
+    # Require x*S to lie in the left conductor, so S*x*S lies in O.
+    L = colon(L, LS; side = :left)
+    return AssociativeAlgebraOrderIdeal(S, underlying_module(L);
+                                        side = :twosided, check = false)
+  end
   return ideal(O, L; side = :twosided, check = false)
 end
 
@@ -50,7 +58,6 @@ function central_conductor(O::AssociativeAlgebraOrder,
   Z, iota = center(S)
   # Central elements satisfy both one-sided conductor conditions. Pull back
   # one conductor; z*c*S lies in z*S for c in Z(S), giving an ideal of Z(S).
-  M = _preimage(iota, underlying_module(I))
-  L = lattice(algebra(Z), base_ring(Z), M)
-  return ideal(Z, L; side = :twosided, check = false)
+  L = preimage(iota, coefficient_lattice(I))
+  return twosided_ideal(Z, L; check = false)
 end

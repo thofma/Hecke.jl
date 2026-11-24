@@ -109,6 +109,55 @@ end
 show(io::IO, x::AssociativeAlgebraOrderQuotientElem) = show(io, _quotient_lift(x))
 
 @doc raw"""
+    finite_ring(Q::AssociativeAlgebraOrderQuotient)
+
+Return a finite ring `R` and an isomorphism from `R` to `Q`. Require the
+defining ideal of `Q` to have full rank and the quotient to be finite.
+"""
+function finite_ring(Q::AssociativeAlgebraOrderQuotient)
+  @req is_full_lattice(ideal(Q)) "The defining ideal must have full rank"
+  G, from_group, to_group = EmbeddedModules._finite_additive_quotient(Q.projection)
+  gs = Hecke.gens(G)
+  xs = [AssociativeAlgebraOrderQuotientElem(Q, from_group(g)) for g in gs]
+  mult = Hecke.FinGenAbGroupHom[
+    hom(G, G, [to_group((x*y).elem) for y in xs]) for x in xs]
+  R = Hecke.FiniteRing(G, mult)
+  function from_ring(x)
+    @req parent(x) === R "The element has a different finite ring"
+    return AssociativeAlgebraOrderQuotientElem(Q, from_group(Hecke.data(x)))
+  end
+  function to_ring(y)
+    @req parent(y) === Q "The element has a different quotient ring"
+    return Hecke.FiniteRingElem(R, to_group(y.elem))
+  end
+  R.one = to_ring(one(Q))
+  return R, Hecke.map_from_func(R, Q, from_ring, to_ring)
+end
+
+@doc raw"""
+    unit_group_generators(Q::AssociativeAlgebraOrderQuotient)
+
+Return units of `Q` that generate its multiplicative group. Require the
+defining ideal to have full rank and the residue-field arithmetic to be
+supported by the finite-algebra algorithms.
+"""
+function unit_group_generators(Q::AssociativeAlgebraOrderQuotient)
+  R, f = finite_ring(Q)
+  return elem_type(Q)[f(x) for x in unit_group_generators(R)]
+end
+
+@doc raw"""
+    K1_generators(Q::AssociativeAlgebraOrderQuotient)
+
+Return units of `Q` whose classes generate the algebraic group `K_1(Q)`.
+Use the same quotient rings as `unit_group_generators`.
+"""
+function K1_generators(Q::AssociativeAlgebraOrderQuotient)
+  R, f = finite_ring(Q)
+  return elem_type(Q)[f(x) for x in K1_generators(R)]
+end
+
+@doc raw"""
     quotient_order(O::AssociativeAlgebraOrder, I::AssociativeAlgebraOrderIdeal)
 
 Return the order `O/I` in the quotient of the ambient algebra by the
@@ -140,6 +189,7 @@ end
 Return `(B, f)`, where `B` is the residue-field algebra `O/I` and `f` is
 its projection from `O`. Require `I` to be a two-sided ideal of exactly
 `O` with `p*O` contained in `I`. The two-argument form uses `I = p*O`.
+Use a nonzero coefficient prime ideal `p`, or a prime element over a PID.
 """
 function quo(O::AssociativeAlgebraOrder,
              I::AssociativeAlgebraOrderIdeal, p)
