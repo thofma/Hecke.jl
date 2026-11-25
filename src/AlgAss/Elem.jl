@@ -366,21 +366,31 @@ end
 
 ################################################################################
 #
-#  Getindex for group algebra elements
+#  Coefficients of group algebra elements
 #
 ################################################################################
 
-function getindex(a::GroupAlgebraElem{S, GroupAlgebra{S, T, U}}, g::U) where {S, T, U}
-  if _is_sparse(a)
-    if !haskey(parent(a).group_to_base, g)
-      return zero(base_ring(parent(a)))
-    else
-      return _coeffs_sparse(a)[parent(a).group_to_base[g]]
-    end
+@doc raw"""
+    coeff(a::GroupAlgebraElem, g) -> RingElem
+
+Return the coefficient of the group element $g$ in $a$. Also available as
+`a[g]`.
+
+The result may share memory with $a$ and must not be mutated.
+"""
+function coeff(a::GroupAlgebraElem{S, GroupAlgebra{S, T, U}}, g::U) where {S, T, U}
+  @req parent(g) == group(parent(a)) "Parents don't match"
+  # In sparse algebras, only group elements seen so far have an index.
+  i = get(parent(a).group_to_base, g, nothing)
+  if i === nothing
+    return zero(base_ring(parent(a)))
   else
-    return a.coeffs[parent(a).group_to_base[g]]
+    return coeff(a, i)
   end
 end
+
+getindex(a::GroupAlgebraElem{S, GroupAlgebra{S, T, U}}, g::U) where {S, T, U} =
+  coeff(a, g)
 
 ################################################################################
 #
@@ -1396,7 +1406,7 @@ function coeff(a::GroupAlgebraElem, i::Int)
     if i > length(A.base_to_group) && is_finite(G) && i > order(G)
       throw(BoundsError(a, i))
     end
-    return a.coeffs_sparse[i]
+    return _coeffs_sparse(a)[i]
   else
     return a.coeffs[i]
   end

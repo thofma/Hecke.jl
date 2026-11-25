@@ -58,6 +58,11 @@
         y = 3 * B(g) + B(one(G))
         @test tr(y) == tr(x)
       end
+      g = gens(G)[1]
+      for z in (3 * D(g) + D(one(G)), 3 * B(g) + B(one(G)))
+        @test coeff(z, g) == 3
+        @test coeff(z, gens(G)[2]) == 0
+      end
       a = 2 * B(gens(G)[1]) + B(gens(G)[2])
       for g in G
         h = 3 * B(g)
@@ -368,6 +373,12 @@
     @test mul!(v, v, v) == elem(d) * elem(d)
     @test (2*B(g1) + B(g2)) * (3*B(g1) + B(g3)) ==
           2*B(g1 + g3) + 3*B(g1 + g2) + B(g2 + g3)
+
+    # Coefficients, also of group elements not seen so far
+    x = A(g1) + 2 * A(g2)
+    @test @inferred(coeff(x, g2)) == 2
+    @test coeff(x, g3) == 0
+    @test_throws ArgumentError coeff(x, gen(abelian_group([0, 0, 0]), 1))
 
     # Characteristic
     @test characteristic(A) == 0
