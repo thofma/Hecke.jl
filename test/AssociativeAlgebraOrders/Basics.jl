@@ -11,6 +11,8 @@
       @test Hecke.algebra_type(typeof(O)) === typeof(A)
       @test algebra(O) === A
       @test base_ring(O) === R
+      @test (@inferred Hecke.underlying_module(O, R)) === Hecke.underlying_module(O)
+      @test_throws ArgumentError Hecke.underlying_module(O, QQ)
       @test Hecke.rank(O) == Hecke.ambient_rank(O) == degree(O) == dim(A)
       @test Hecke.is_full_lattice(O) && Hecke.is_full_rank(O)
       @test characteristic(O) == characteristic(K)

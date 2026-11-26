@@ -721,6 +721,7 @@ place_type(T::DataType) = throw(MethodError(place_type, (T,)))
 order_type(x) = order_type(typeof(x))
 order_type(x, y) = order_type(typeof(x), typeof(y))
 order_type(T::DataType) = throw(MethodError(order_type, (T,)))
+order_type(T::DataType, U::DataType) = throw(MethodError(order_type, (T, U)))
 
 embedding_type(x) = embedding_type(typeof(x))
 embedding_type(T::DataType) = throw(MethodError(embedding_type, (T,)))

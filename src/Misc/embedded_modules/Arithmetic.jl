@@ -124,9 +124,10 @@ function _intersect(M::EmbeddedModule, N::EmbeddedModule, ::Type{_DD})
                     deepcopy(Hecke.coefficient_ideals(PN)))
   P2 = hcat(PN, Z)
   H = Hecke.pseudo_hnf(vcat(P1, P2), :upperright)
-  r = nrows(PM)
+  # The first block spans M + N, whose rank can exceed either input rank.
+  r = rank(vcat(matrix(PM), matrix(PN)))
   n = ncols(PM)
-  P = sub(H, r + 1:r + nrows(PN), n + 1:2*n)
+  P = sub(H, r + 1:nrows(H), n + 1:2*n)
   return embedded_module(ring(M), overring(M), P; overstructure = overstructure(M))
 end
 

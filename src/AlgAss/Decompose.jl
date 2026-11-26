@@ -4,6 +4,152 @@
 #
 ################################################################################
 
+@doc raw"""
+    product_decomposition(A::AbstractAssociativeAlgebra)
+
+Return a product decomposition of the unital semisimple algebra `A` over
+a field into simple associative algebras, in the order of `decompose(A)`.
+Return the empty decomposition for the zero algebra. Repeated calls return
+the same decomposition and component objects.
+"""
+@attr ProductDecomposition{
+  typeof(A), StructureConstantAlgebra{T},
+  morphism_type(typeof(A), StructureConstantAlgebra{T})
+} function product_decomposition(A::AbstractAssociativeAlgebra{T}) where {T}
+  @req base_ring(A) isa Field "The base ring must be a field"
+  @req has_one(A) "The algebra must have an identity"
+  C = StructureConstantAlgebra{T}
+  factors = C[]
+  projections = morphism_type(typeof(A), C)[]
+  iszero(dim(A)) && return ProductDecomposition(A, factors, projections)
+  @req (is_simple_known(A) && is_simple(A)) ||
+       is_semisimple(A) "The algebra must be semisimple"
+  parts = if isdefined(A, :decomposition)
+    A.decomposition::Vector{Tuple{C, morphism_type(C, typeof(A))}}
+  else
+    decompose(A)
+  end
+  for (B, iota) in parts
+    # The cached inclusions store a -> e*a as their reverse coordinate
+    # matrices, where e is the identity of the corresponding component.
+    push!(factors, B)
+    push!(projections, hom(A, B, iota.imat, iota.mat; check = false))
+  end
+  return ProductDecomposition(A, factors, projections)
+end
+
+@doc raw"""
+    product_decomposition(::Type{Field}, A::AbstractAssociativeAlgebra)
+
+Return a product decomposition of the unital commutative semisimple algebra
+`A` into native field components over its base field. Require native field
+construction and arithmetic for the components. The empty decomposition
+represents the zero algebra. Repeated calls return the same decomposition
+and component objects.
+"""
+function product_decomposition(::Type{Field},
+                               A::AbstractAssociativeAlgebra{T}) where {T}
+  @req base_ring(A) isa Field "The base ring must be a field"
+  @req has_one(A) "The algebra must have an identity"
+  @req is_commutative(A) "The algebra must be commutative"
+  C = _ext_type(T)
+  P = _abs_alg_ass_to_nf_abs_mor_type(A)
+  return get_attribute!(A, :field_product_decomposition) do
+    fields = C[]
+    projections = P[]
+    D = product_decomposition(A)
+    for (B, p) in zip(components(D), D.projections)
+      Q = _abs_alg_ass_to_nf_abs_mor_type(B)
+      E = get_attribute!(B, :field_product_decomposition) do
+        K, q = _as_field_with_isomorphism(B)
+        ProductDecomposition(B, C[K], Q[q])
+      end::ProductDecomposition{typeof(B), C, Q}
+      K, q = only(components(E)), projection(E, 1)
+      push!(fields, K)
+      # Compose the coordinate maps, retaining the reconstruction blocks
+      # of the full product isomorphism in the native projection maps.
+      push!(projections, AbsAlgAssToNfAbsMor(A, K, p.mat*q.mat,
+                                            q.imat*p.imat))
+    end
+    return ProductDecomposition(A, fields, projections)
+  end::ProductDecomposition{typeof(A), C, P}
+end
+
+@doc raw"""
+    algebra(D::ProductDecomposition)
+
+Return the algebra expressed as a product by `D`.
+"""
+algebra(D::ProductDecomposition) = D.algebra
+
+@doc raw"""
+    components(D::ProductDecomposition)
+
+Return the ordered factors of the product decomposition `D`.
+"""
+components(D::ProductDecomposition) = D.components
+
+@doc raw"""
+    projection(D::ProductDecomposition, i::Int)
+
+Return the unital projection from `algebra(D)` onto its `i`-th component.
+"""
+projection(D::ProductDecomposition, i::Int) = D.projections[i]
+
+@doc raw"""
+    decompose(D::ProductDecomposition, x::AbstractAssociativeAlgebraElem)
+
+Return the vector of component values $[\pi_1(x),\ldots,\pi_r(x)]$ in
+the product decomposition `D`. Require `x` to belong to `algebra(D)`.
+"""
+function decompose(D::ProductDecomposition{A, C},
+                   x::AbstractAssociativeAlgebraElem) where {A, C}
+  @req parent(x) === algebra(D) "The element belongs to a different algebra"
+  return elem_type(C)[p(x) for p in D.projections]
+end
+
+@doc raw"""
+    assemble(D::ProductDecomposition, values::AbstractVector)
+
+Return the unique element $x$ of `algebra(D)` with
+$\pi_i(x) = \mathrm{values}[i]$ for all
+components. Require exactly one value from each corresponding component.
+For the empty decomposition, return zero.
+"""
+function assemble(D::ProductDecomposition{A, C, P},
+                  values::AbstractVector) where {
+                    A <: AbstractAssociativeAlgebra,
+                    C <: AbstractAssociativeAlgebra, P <: AbsAlgAssMor}
+  @req length(values) == length(components(D)) "Require one value per component"
+  B = algebra(D)
+  k = base_ring(B)
+  # Assemble in coordinates and convert to the source algebra once.
+  c = elem_type(k)[zero(k) for _ in 1:dim(B)]
+  for (component, p, v) in zip(components(D), D.projections, values)
+    @req parent(v) === component "The value belongs to a different component"
+    # These matrices are blocks of the inverse of the full product map.
+    # Reconstruction does not depend on a generic choice of preimages.
+    c += coefficients(v; copy = false)*p.imat
+  end
+  return B(c)
+end
+
+function assemble(D::ProductDecomposition{A, C, P},
+                  values::AbstractVector) where {
+                    A <: AbstractAssociativeAlgebra, C <: Field,
+                    P <: AbsAlgAssToNfAbsMor}
+  @req length(values) == length(components(D)) "Require one value per component"
+  B = algebra(D)
+  k = base_ring(B)
+  c = elem_type(k)[zero(k) for _ in 1:dim(B)]
+  for (K, p, v) in zip(components(D), D.projections, values)
+    @req parent(v) === K "The value belongs to a different component"
+    a = elem_type(k)[x for x in (K === k ? (v,) : coordinates(v))]
+    c += a*p.imat
+  end
+  return B(c)
+end
+
 # Assume that A is a commutative algebra over a finite field of cardinality q.
 # This functions computes a basis for ker(x -> x^q).
 function kernel_of_frobenius(A::AbstractAssociativeAlgebra)
@@ -392,7 +538,15 @@ end
 
 _ext_type(::Type{QQFieldElem}) = AbsSimpleNumField
 
-_ext_type(::Type{AbsSimpleNumFieldElem}) = RelSimpleNumField{AbsSimpleNumFieldElem}
+_ext_type(::Type{T}) where {T <: NumFieldElem} = RelSimpleNumField{T}
+
+_ext_type(::Type{Generic.RationalFunctionFieldElem{T, U}}) where {T, U} =
+  Generic.AbsSimpleFunctionField{T, U}
+
+# Over an absolute function field, the currently supported native components
+# are copies of that base field. Nontrivial extensions need native methods.
+_ext_type(::Type{T}) where {T <: Generic.AbsSimpleFunctionFieldElem} =
+  parent_type(T)
 
 function _as_number_fields(A::AbstractAssociativeAlgebra{T}; use_maximal_order::Bool = true) where {T}
   d = dim(A)

@@ -1,6 +1,11 @@
 underlying_lattice(O::AssociativeAlgebraOrder) = O.lattice
 
 underlying_module(O::AssociativeAlgebraOrder) = underlying_module(underlying_lattice(O))
+
+function underlying_module(O::AssociativeAlgebraOrder, R::Ring)
+  @req R === base_ring(O) "The order has a different coefficient ring"
+  return underlying_module(O)
+end
 algebra(O::AssociativeAlgebraOrder) = O.algebra
 base_ring(O::AssociativeAlgebraOrder) = base_ring(underlying_lattice(O))
 algebra_type(::Type{AssociativeAlgebraOrder{R, K, A}}) where {R, K, A} = A

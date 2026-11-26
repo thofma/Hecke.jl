@@ -713,9 +713,43 @@ function _as_field(A::AbstractAssociativeAlgebra{T}) where T
   return a, mina, f
 end
 
-function _as_field_with_isomorphism(A::AbstractAssociativeAlgebra{QQFieldElem}) #<: Union{QQFieldElem, fpFieldElem, EuclideanRingResidueFieldElem{ZZRingElem}, fqPolyRepFieldElem, FqPolyRepFieldElem} }
-  return _as_field_with_isomorphism(A, _primitive_element(A)...)
+function _as_field_with_isomorphism(A::AbstractAssociativeAlgebra{T}) where {
+    T <: Union{QQFieldElem, NumFieldElem, Generic.RationalFunctionFieldElem,
+               Generic.AbsSimpleFunctionFieldElem}}
+  if has_attribute(A, :field_product_decomposition)
+    D = get_attribute(A, :field_product_decomposition)::ProductDecomposition{
+      typeof(A), _ext_type(T), _abs_alg_ass_to_nf_abs_mor_type(A)}
+    @req length(components(D)) == 1 "The algebra must be a field"
+    # A known native model needs no search, even if it is inseparable.
+    return only(components(D)), projection(D, 1)
+  end
+  k = base_ring(A)
+  if k isa Generic.AbsSimpleFunctionField && dim(A) == 1
+    N = matrix(k, 1, 1, coefficients(one(A)))
+    return k, AbsAlgAssToNfAbsMor(A, k, inv(N), N)
+  end
+  @req is_separable(A) "Primitive-element conversion requires separability"
+  # Try a(t) = b[1] + t*b[2] + ... + t^(d - 1)*b[d].
+  # Distinct embeddings give a nonzero polynomial equation for a collision,
+  # so only finitely many parameter values fail to separate them.
+  b = basis(A)
+  t = zero(k)
+  while true
+    a = zero(A)
+    for x in Iterators.reverse(b)
+      a = x + t*a
+    end
+    f = minpoly(a)
+    degree(f) == dim(A) && return _as_field_with_isomorphism(A, a, f)
+    t = _next_primitive_parameter(k, t)
+  end
 end
+
+_next_primitive_parameter(k, t) = t + one(k)
+_next_primitive_parameter(k::Generic.RationalFunctionField, t) =
+  iszero(t) ? one(k) : t*gen(k)
+_next_primitive_parameter(k::Generic.AbsSimpleFunctionField, t) =
+  iszero(t) ? one(k) : t*k(gen(base_field(k)))
 
 function _as_field_with_isomorphism(A::AbstractAssociativeAlgebra{S}) where { S } #<: Union{QQFieldElem, fpFieldElem, EuclideanRingResidueFieldElem{ZZRingElem}, fqPolyRepFieldElem, FqPolyRepFieldElem} }
   return _as_field_with_isomorphism(A, __primitive_element(A)...)
@@ -742,7 +776,9 @@ function __as_field_with_isomorphism(A::AbstractAssociativeAlgebra{S}, f, M) whe
 end
 
 function __as_field_with_isomorphism(
-    A::AbstractAssociativeAlgebra{<:Generic.RationalFunctionFieldElem}, f, M)
+    A::AbstractAssociativeAlgebra{<:Union{Generic.RationalFunctionFieldElem,
+                                         Generic.AbsSimpleFunctionFieldElem}},
+    f, M)
   K, _ = function_field(f; cached = false)
   return K, AbsAlgAssToNfAbsMor(A, K, inv(M), M)
 end

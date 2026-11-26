@@ -1,3 +1,17 @@
+# Integral closure retains the relative field and accepts native base orders.
+@testset "Relative integral closure" begin
+  K, _ = quadratic_field(-5)
+  _, x = polynomial_ring(K, "x")
+  L, _ = number_field(x^2 - 2, "b")
+  for R in (maximal_order(K), maximal_order(Hecke.GenOrd(ZZ, K)))
+    S = @inferred integral_closure(R, L)
+    @test Hecke.field(S) === L
+    @test is_maximal(S)
+  end
+  Q, _ = quadratic_field(2)
+  @test_throws ArgumentError integral_closure(maximal_order(Q), L)
+end
+
 @testset "NumFieldOrder" begin
   x = polynomial_ring(QQ, "x", cached = false)[2]
   K, a = number_field(x^2+1, check = false, cached = false)

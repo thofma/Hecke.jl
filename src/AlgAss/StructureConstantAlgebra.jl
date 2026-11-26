@@ -146,9 +146,10 @@ end
 
 @doc raw"""
     structure_constant_algebra(K::SimpleNumField) -> StructureConstantAlgebra, Map
+    structure_constant_algebra(K::Generic.AbsSimpleFunctionField)
 
-Given a number field $L/K$, return $L$ as a $K$-algebra $A$ together with a
-$K$-linear map $A \to L$.
+Given a finite simple field extension $L/K$, return $L$ as a $K$-algebra
+$A$ together with a $K$-linear map $A \to L$.
 
 # Examples
 
@@ -159,7 +160,8 @@ julia> structure_constant_algebra(L)
 (Structure constant algebra of dimension 2 over QQ, Map: structure constant algebra -> L)
 ```
 """
-function structure_constant_algebra(K::SimpleNumField)
+function structure_constant_algebra(
+    K::Union{SimpleNumField, Generic.AbsSimpleFunctionField})
   StructureConstantAlgebra(K)
 end
 
@@ -168,6 +170,22 @@ function StructureConstantAlgebra(K::SimpleNumField)
   k = base_field(K)
   m = AbsAlgAssToNfAbsMor(A, K, identity_matrix(k, dim(A)), identity_matrix(k, dim(A)))
   A.maps_to_numberfields = [ (K, m) ]
+  A.is_simple = 1
+  A.issemisimple = 1
+  set_attribute!(A, :field_product_decomposition,
+                 ProductDecomposition(A, [K], [m]))
+  return A, m
+end
+
+function StructureConstantAlgebra(K::Generic.AbsSimpleFunctionField)
+  A = StructureConstantAlgebra(defining_polynomial(K))
+  k = base_field(K)
+  M = identity_matrix(k, dim(A))
+  m = AbsAlgAssToNfAbsMor(A, K, M, M)
+  A.is_simple = 1
+  A.issemisimple = 1
+  set_attribute!(A, :field_product_decomposition,
+                 ProductDecomposition(A, [K], [m]))
   return A, m
 end
 

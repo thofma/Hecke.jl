@@ -23,6 +23,15 @@ base_ring(::AbsNumFieldOrder) = ZZ
 base_ring_type(::Type{<:AbsNumFieldOrder}) = ZZRing
 
 @doc raw"""
+    order_type(F, R)
+
+Return the native type of orders in the field `F` over the supported
+coefficient ring `R`. Both arguments may also be types.
+"""
+order_type(::Type{F}, ::Type{ZZRing}) where {F <: AbsSimpleNumField} =
+  order_type(F)
+
+@doc raw"""
     parent(O::AbsNumFieldOrder) -> AbsNumFieldOrderSet
 
 Returns the parent of $\mathcal O$, that is, the set of orders of the ambient

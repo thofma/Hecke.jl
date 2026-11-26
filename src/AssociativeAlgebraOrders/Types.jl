@@ -13,15 +13,30 @@ struct _GenericOrderMapData{Q <: EmbeddedModuleMap}
   q::Q
 end
 
-struct _OrderToOrderMapData{Q <: EmbeddedModuleMap, C <: AssociativeAlgebraOrder}
+struct _OrderToOrderMapData{Q <: EmbeddedModuleMap, C <: NCRing}
   q::Q
   target::C
 
   function _OrderToOrderMapData(q::Q, C::T) where
-      {Q <: EmbeddedModuleMap, T <: AssociativeAlgebraOrder}
-    @req codomain(q) === underlying_module(C) "The map has the wrong target module"
+      {Q <: EmbeddedModuleMap, T <: NCRing}
+    R = EmbeddedModules.ring(codomain(q))
+    @req codomain(q) === underlying_module(C, R) "The map has the wrong target module"
     return new{Q, T}(q, C)
   end
+end
+
+@doc raw"""
+    OrderProductDecomposition
+
+A product decomposition of a maximal commutative order `O` into native
+maximal orders, with unital component projections. Elements and integral
+ideals are uniquely determined by their component images.
+"""
+struct OrderProductDecomposition{O, A, C, P}
+  order::O
+  algebra_decomposition::A
+  components::Vector{C}
+  projections::Vector{P}
 end
 
 struct _OrderReductionMapData{Q <: EmbeddedModuleMap, B <: StructureConstantAlgebra}

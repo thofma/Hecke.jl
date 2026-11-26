@@ -4,6 +4,11 @@ coefficient_lattice(I::AssociativeAlgebraOrderIdeal) =
   coefficient_lattice(underlying_lattice(I))
 underlying_module(I::AssociativeAlgebraOrderIdeal) =
   underlying_module(underlying_lattice(I))
+
+function underlying_module(I::AssociativeAlgebraOrderIdeal, R::Ring)
+  @req R === base_ring(base_ring(I)) "The ideal has a different coefficient ring"
+  return underlying_module(I)
+end
 algebra(I::AssociativeAlgebraOrderIdeal) = algebra(base_ring(I))
 
 base_ring_type(::Type{AssociativeAlgebraOrderIdeal{O, L}}) where {O, L} = O

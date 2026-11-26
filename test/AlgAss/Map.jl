@@ -67,6 +67,28 @@
   end
 end
 
+# Native field maps preserve parents and support the functional map interface.
+@testset "Native algebra to field maps" begin
+  _, x = polynomial_ring(QQ, "x")
+  A = associative_algebra(x^2 - 2)
+  D = Hecke.product_decomposition(Hecke.Field, A)
+  p = Hecke.projection(D, 1)
+  K = codomain(p)
+  for a in basis(A)
+    b = @inferred p(a)
+    @test (@inferred preimage(p, b)) == a
+    @test Hecke.image_fn(p)(a) == b
+    @test Hecke.inverse_fn(p)(b) == a
+  end
+  B = associative_algebra(x^2 - 2)
+  L, _ = quadratic_field(2)
+  @test_throws ArgumentError p(one(B))
+  @test_throws ArgumentError preimage(p, one(L))
+  @test_throws ArgumentError p(1)
+  @test_throws ArgumentError preimage(p, 1)
+  @test parent(p(one(A))) === K
+end
+
 # Algebra-map preimages require unital injections and compatible ambients.
 @testset "Algebra morphism preimages of embedded modules" begin
   K = QQ

@@ -1,4 +1,8 @@
 function basis_pmatrix end
+function underlying_module end
+function elem_in_module end
+function elem_in_field end
+function fractional_ideal end
 
 module EmbeddedModules
 
@@ -46,7 +50,10 @@ import ..Hecke:
   domain,
   dual,
   elem_type,
+  elem_in_field,
+  elem_in_module,
   fraction_field_map,
+  fractional_ideal,
   free_module,
   get_attribute!,
   hom,
@@ -74,6 +81,7 @@ import ..Hecke:
   ring,
   snf,
   sub,
+  underlying_module,
   zero,
   zero_matrix,
   zeros_array
@@ -86,6 +94,7 @@ include("embedded_modules/Containment.jl")
 include("embedded_modules/Quotients.jl")
 include("embedded_modules/Map.jl")
 include("embedded_modules/Local.jl")
+include("embedded_modules/Adapters.jl")
 
 export EmbeddedModule
 export EmbeddedModuleElem

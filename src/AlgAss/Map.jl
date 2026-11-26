@@ -332,26 +332,10 @@ mutable struct AbsAlgAssToNfAbsMor{S, T, U, V} <: Map{S, U, HeckeMap, AbsAlgAssT
     z = new{S, T, U, V}()
     z.mat = M
     z.imat = N
-    z.t = zero_matrix(base_field(K), 1, dim(A))
-    z.tt = zero_matrix(base_field(K), 1, degree(K))
-
-    function _image(x::T)
-      for i = 1:dim(A)
-        z.t[1, i] = coeff(x, i)
-      end
-      s = z.t*M
-      return K(parent(K.pol)([ s[1, i] for i = 1:degree(K) ]))
-    end
-
-    function _preimage(x)
-      for i = 1:degree(K)
-        z.tt[1, i] = coeff(x, i - 1)
-      end
-      s = z.tt*N
-      return A([ s[1, i] for i = 1:dim(A) ])
-    end
-
-    z.header = MapHeader{S, U}(A, K, _image, _preimage)
+    z.t = zero_matrix(base_ring(A), 1, dim(A))
+    z.tt = zero_matrix(base_ring(A), 1, nrows(N))
+    # Keep the functional interface for callers requesting map functions.
+    z.header = MapHeader{S, U}(A, K, x -> image(z, x), y -> preimage(z, y))
     return z
   end
 end
@@ -362,6 +346,29 @@ end
 
 function _abs_alg_ass_to_nf_abs_mor_type(A::AbstractAssociativeAlgebra{T}) where {T}
   return AbsAlgAssToNfAbsMor{typeof(A), elem_type(A), _ext_type(T), dense_matrix_type(T)}
+end
+
+function image(f::AbsAlgAssToNfAbsMor, x)
+  A, K = domain(f), codomain(f)
+  @req parent(x) === A "The element belongs to a different algebra"
+  elem_to_mat_row!(f.t, 1, x)
+  c = f.t*f.mat
+  # A base-field component has one coordinate over the source scalar field,
+  # independently of the degree of K over its own base field.
+  K === base_ring(A) && return K(c[1, 1])
+  return K(parent(defining_polynomial(K))([c[1, i] for i in 1:ncols(c)]))
+end
+
+function preimage(f::AbsAlgAssToNfAbsMor, y)
+  A, K = domain(f), codomain(f)
+  @req parent(y) === K "The element belongs to a different field"
+  k = base_ring(A)
+  c = elem_type(k)[a for a in (K === k ? (y,) : coordinates(y))]
+  for i in eachindex(c)
+    f.tt[1, i] = c[i]
+  end
+  x = f.tt*f.imat
+  return A([x[1, i] for i in 1:ncols(x)])
 end
 
 ################################################################################

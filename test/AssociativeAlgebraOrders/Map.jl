@@ -137,3 +137,120 @@ end
   @test iszero(iota(zero(D)) * O)
   @test_throws ArgumentError iota(twosided_ideal(O, 3))
 end
+
+# Contraction works for nonsurjective maps, while ideal images stay exact.
+@testset "Maps to field orders through module adapters" begin
+  A = matrix_algebra(QQ, 1)
+  O = AlgebraOrders.order(A, ZZ, [one(A)])
+  K, a = quadratic_field(-5)
+  for S in (maximal_order(K), maximal_order(Hecke.GenOrd(ZZ, K)))
+    f = @inferred hom(O, S, [one(O) => one(S)])
+    @test is_injective(f) && !is_surjective(f)
+    @test iszero(kernel(f))
+    @test (@inferred preimage(f, S(2))) == O(2)
+    @test_throws ArgumentError preimage(f, S(a))
+    J = ideal(S, ZZ(2), S(1 + a))
+    @test (@inferred preimage(f, J)) == twosided_ideal(O, 2)
+    @test preimage(f, ideal(S, one(S))) == twosided_ideal(O, 1)
+    @test preimage(f, ideal(S, zero(S))) == twosided_ideal(O, 0)
+    @test image(f, twosided_ideal(O, 0)) == ideal(S, zero(S))
+    @test_throws ArgumentError image(f, twosided_ideal(O, 2))
+    @test_throws ArgumentError image(f)
+  end
+end
+
+# Algebra-to-field images retain the exact order, including coefficient ideals.
+@testset "Images of orders in native fields" begin
+  _, x = polynomial_ring(QQ, "x")
+  A = associative_algebra((x - 1)*(x^2 - 5))
+  O = AlgebraOrders.order(A, ZZ, [one(A), 2*A[2], 2*A[3]])
+  D = Hecke.product_decomposition(Hecke.Field, A)
+  for i in eachindex(Hecke.components(D))
+    f = Hecke.projection(D, i)
+    S = image(f, O)
+    K = codomain(f)
+    if K === QQ
+      @test S === ZZ
+    elseif degree(K) == 1
+      @test Hecke.field(S) === K
+      @test discriminant(S) == 1
+    else
+      a = f(A[2])
+      @test Hecke.field(S) === K
+      @test S == Hecke.order(K, [one(K), 2*a]; isbasis = true)
+      @test discriminant(S) == 80
+      @test !(a in S)
+      @test 2*a in S
+    end
+  end
+  B = associative_algebra((x - 1)*(x^2 - 5))
+  P = AlgebraOrders.order(B, ZZ, basis(B))
+  @test_throws ArgumentError image(Hecke.projection(D, 1), P)
+
+  K, a = quadratic_field(-5)
+  _, x = polynomial_ring(K, "x")
+  L, b = number_field(x^2 - 2, "b")
+  A, f = structure_constant_algebra(L)
+  for R in (maximal_order(K), maximal_order(Hecke.GenOrd(ZZ, K)))
+    I = fractional_ideal(ideal(R, ZZ(2), R(1 + a)))
+    U = fractional_ideal(ideal(R, one(R)))
+    P = pseudo_matrix(R, identity_matrix(K, 2), [U, I])
+    O = AlgebraOrders.order(lattice(A, R, P))
+    S = @inferred image(f, O)
+    @test Hecke.field(S) === L
+    @test Hecke.field(base_ring(S)) === K
+    M = Hecke.embedded_module(R, K, P; overstructure = L)
+    @test Hecke.underlying_module(S, R) == M
+    @test !(b in S)
+    @test L(2)*b in S
+    @test L(1 + a)*b in S
+  end
+
+  kt, t = rational_function_field(GF(5), "t")
+  _, x = polynomial_ring(kt, "x")
+  F, b = function_field(x^2 - t)
+  A, f = structure_constant_algebra(F)
+  for (R, c, p) in ((parent(numerator(t)), t, t),
+                    (localization(kt, degree), inv(t)^2, inv(t)))
+    O = AlgebraOrders.order(A, R, [one(A), c*A[2]])
+    S = @inferred image(f, O)
+    @test Hecke.field(S) === F
+    @test base_ring(S) === R
+    @test F(c)*b in S
+    @test !(F(c/p)*b in S)
+    @test discriminant(S) == R(4*t*c^2)
+  end
+
+  kt, t = rational_function_field(GF(3), "s")
+  _, x = polynomial_ring(kt, "x")
+  F, _ = function_field(x^3 - t)
+  A, f = structure_constant_algebra(F)
+  R = parent(numerator(t))
+  O = AlgebraOrders.order(A, R, basis(A))
+  S = image(f, O)
+  @test Hecke.field(S) === F
+  @test all(f(b) in S for b in basis(A))
+
+  rings = (algebra_order_test_rings()...,
+           ((R, K, p) for (R, K, _, p) in
+             algebra_order_dedekind_test_rings())...)
+  for (R, K, p) in rings
+    A = StructureConstantAlgebra(K,
+      [i == j == k ? one(K) : zero(K) for i in 1:2, j in 1:2, k in 1:2])
+    O = AlgebraOrders.order(A, R, [one(A), p*A[2]])
+    for j in 1:2
+      c = [i == j ? one(K) : zero(K) for i in 1:2]
+      f = Hecke.AbsAlgAssToNfAbsMor(A, K,
+        matrix(K, 2, 1, c), matrix(K, 1, 2, c))
+      @test f(one(A)) == one(K)
+      @test image(f, O) === R
+    end
+  end
+
+  A = matrix_algebra(QQ, 1)
+  O = AlgebraOrders.order(A, ZZ, [one(A)])
+  K, _ = quadratic_field(2)
+  f = Hecke.AbsAlgAssToNfAbsMor(A, K,
+    matrix(QQ, 1, 2, [1, 0]), matrix(QQ, 2, 1, [1, 0]))
+  @test_throws ArgumentError image(f, O)
+end

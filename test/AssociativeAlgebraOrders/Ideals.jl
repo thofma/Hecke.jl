@@ -6,6 +6,8 @@
     O = AlgebraOrders.order(A, R, basis(A))
     U = twosided_ideal(O, one(O))
     I = right_ideal(O, A(K[pi 1; 0 1]))
+    @test (@inferred Hecke.underlying_module(I, R)) === Hecke.underlying_module(I)
+    @test_throws ArgumentError Hecke.underlying_module(I, QQ)
     @test is_subset_locally(I, U, p)
     @test !is_subset_locally(U, I, p)
     @test !is_equal_locally(I, U, p)

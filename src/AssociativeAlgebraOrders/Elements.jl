@@ -19,6 +19,10 @@ function (O::AssociativeAlgebraOrder)(a::Union{AbstractAssociativeAlgebraElem, V
   return AssociativeAlgebraOrderElem(O, underlying_lattice(O)(a; check))
 end
 
+EmbeddedModules._order_element(O::AssociativeAlgebraOrder,
+                               x::EmbeddedModuleElem; check::Bool = true) =
+  O(x; check)
+
 function (O::AssociativeAlgebraOrder)(x::AssociativeAlgebraLatticeElem; check::Bool = true)
   return O(elem_in_algebra(x); check)
 end
@@ -42,6 +46,11 @@ one(x::AssociativeAlgebraOrderElem) = one(parent(x))
 
 elem_in_lattice(x::AssociativeAlgebraOrderElem) = x.elem_in_lattice
 elem_in_module(x::AssociativeAlgebraOrderElem) = elem_in_module(elem_in_lattice(x))
+
+function elem_in_module(x::AssociativeAlgebraOrderElem, R::Ring)
+  @req R === base_ring(parent(x)) "The order has a different coefficient ring"
+  return elem_in_module(x)
+end
 
 function elem_in_algebra(x::AssociativeAlgebraOrderElem; copy::Bool = true)
   a = elem_in_algebra(elem_in_lattice(x))

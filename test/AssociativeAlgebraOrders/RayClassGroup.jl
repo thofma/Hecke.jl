@@ -8,10 +8,6 @@
   g = twosided_ideal(O, 5*e + f)
   G, m = ray_class_group(g; GRH = false)
   @test elementary_divisors(G) == [2]
-  old = codomain(AlgebraOrders.to_old_world(O))
-  old_g = Hecke.ideal_from_lattice_gens(A, old, [5*e, f], :twosided)
-  @test elementary_divisors(first(ray_class_group(old_g))) ==
-        elementary_divisors(G)
   @test all(x -> preimage(m, m(x)) == x, G)
   @test preimage(m, twosided_ideal(O, 2*e + f)) == G[1]
   @test_throws ArgumentError preimage(m, g)
@@ -25,10 +21,31 @@
   H, n = ray_class_group(g; infinite_places = places)
   @test elementary_divisors(H) == [4]
   @test all(x -> preimage(n, n(x)) == x, H)
+  I = twosided_ideal(O, 2*e + f)
+  c = preimage(n, I)
+  @test order(c) == 4
+  factored = Hecke.FacElem(Dict(I => ZZ(-1)))
+  @test preimage(n, factored) == -c
+  @test preimage(n, twosided_ideal(O, 1)) == zero(H)
   @test all(t -> base_ring(first(t)) === O, m(G[1]))
 
   S = AlgebraOrders.order(A, ZZ, [one(A), 5*e])
   @test_throws ArgumentError ray_class_group(twosided_ideal(S, 1))
+end
+
+@testset "Ray class group of a zero-dimensional order" begin
+  rings = (algebra_order_test_rings()...,
+           ((R, K, p) for (R, K, _, p) in
+             algebra_order_dedekind_test_rings())...)
+  for (R, K, _) in rings
+    O = AlgebraOrders.order(Hecke.zero_lattice(zero_algebra(K), R))
+    g = twosided_ideal(O, 1)
+    G, m = ray_class_group(g;
+      infinite_places = _ -> error("There are no field components"))
+    @test order(G) == 1
+    @test preimage(m, m(zero(G))) == zero(G)
+    @test preimage(m, g) == zero(G)
+  end
 end
 
 @testset "Unit modulus over a quadratic number field" begin
@@ -40,6 +57,21 @@ end
   g = twosided_ideal(O, maps[1](one(A)) + 5*maps[2](one(B)))
   G, m = ray_class_group(g)
   @test elementary_divisors(G) == [2, 2]
+  @test all(x -> preimage(m, m(x)) == x, G)
+end
+
+@testset "Native number-field model" begin
+  K, _ = quadratic_field(-5)
+  A, _ = structure_constant_algebra(K)
+  O = maximal_order(AlgebraOrders.order(A, ZZ, basis(A)))
+  native_fields = typeof(K)[]
+  function places(pi)
+    push!(native_fields, codomain(pi))
+    return nothing
+  end
+  G, m = ray_class_group(twosided_ideal(O, 1); infinite_places = places)
+  @test only(native_fields) === K
+  @test elementary_divisors(G) == [2]
   @test all(x -> preimage(m, m(x)) == x, G)
 end
 

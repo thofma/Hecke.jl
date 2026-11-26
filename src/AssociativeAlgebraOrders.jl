@@ -69,6 +69,7 @@ import ..Hecke:
   charpoly,
   coefficient_lattice,
   coefficient_ring,
+  components,
   coefficients,
   codomain,
   colon,
@@ -167,6 +168,9 @@ import ..Hecke:
   phereditary_overorder,
   pmaximal_overorder,
   preimage,
+  product_decomposition,
+  projection,
+  assemble,
   pradical,
   primary_decomposition,
   prime_ideals_over,
@@ -216,6 +220,7 @@ include("AssociativeAlgebraOrders/Ideals.jl")
 include("AssociativeAlgebraOrders/Map.jl")
 include("AssociativeAlgebraOrders/Quotients.jl")
 include("AssociativeAlgebraOrders/MaximalOrder.jl")
+include("AssociativeAlgebraOrders/Decompose.jl")
 include("AssociativeAlgebraOrders/Local.jl")
 include("AssociativeAlgebraOrders/Legacy.jl")
 include("AssociativeAlgebraOrders/RayClassGroup.jl")

@@ -2,6 +2,26 @@ abstract type AbstractAssociativeAlgebra{T} <: NCRing end
 
 abstract type AbstractAssociativeAlgebraElem{T} <: NCRingElem end
 
+@doc raw"""
+    ProductDecomposition
+
+A chosen product decomposition of a unital algebra $A$ into components
+$A_1,\ldots,A_r$, with unital projections $\pi_i:A\to A_i$. The map
+
+```math
+A \longrightarrow \prod_{i=1}^r A_i, \qquad
+x \longmapsto (\pi_1(x),\ldots,\pi_r(x))
+```
+
+is an isomorphism. The empty product represents the zero algebra.
+"""
+struct ProductDecomposition{A, C, P}
+  algebra::A
+  components::Vector{C}
+  # Reconstruction reuses the matrices stored in the native projection maps.
+  projections::Vector{P}
+end
+
 ################################################################################
 #
 #  StructureConstantAlgebra / AssociativeAlgebraElem

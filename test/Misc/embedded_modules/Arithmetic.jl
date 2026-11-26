@@ -14,6 +14,29 @@
   @test intersect(M, N) == M
 end
 
+# Intersections use the rank of the sum when the input spans differ.
+@testset "Dedekind intersections with different spans" begin
+  K, a = quadratic_field(-5)
+  for R in (maximal_order(K), maximal_order(Hecke.GenOrd(ZZ, K)))
+    I = fractional_ideal(ideal(R, ZZ(2), R(a + 1)))
+    U = fractional_ideal(ideal(R, one(R)))
+    M = Hecke.embedded_module(R, K,
+      pseudo_matrix(R, K[1 0 0; 0 1 0], [I, U]))
+    N = Hecke.embedded_module(R, K,
+      pseudo_matrix(R, K[0 1 0; 0 0 1], [I, U]))
+    L = Hecke.embedded_module(R, K,
+      pseudo_matrix(R, K[0 1 0], [I]))
+    @test intersect(M, N) == L
+    @test intersect(N, M) == L
+    @test intersect(M, L) == L
+    @test intersect(N, L) == L
+    P = Hecke.embedded_module(R, K,
+      pseudo_matrix(R, K[1 0 0], [I]))
+    @test iszero(rank(intersect(P, L)))
+    @test intersect(P, P) == P
+  end
+end
+
 # Linear images preserve coefficient modules under singular ambient maps.
 @testset "Images under ambient linear maps" begin
   function test_linear_image(M, N, A, expected)

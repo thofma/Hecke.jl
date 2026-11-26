@@ -11,7 +11,7 @@ ring_map(f::AssociativeAlgebraOrderMap) = ring_map(_module_map(f.data))
 image(d::_GenericOrderMapData, x::EmbeddedModuleElem) = d.q(x)
 
 function image(d::_OrderToOrderMapData, x::EmbeddedModuleElem)
-  return d.target(d.q(x); check = false)
+  return EmbeddedModules._order_element(d.target, d.q(x); check = false)
 end
 
 function image(d::_OrderReductionMapData, x::EmbeddedModuleElem)
@@ -24,8 +24,10 @@ end
 
 preimage(d::_GenericOrderMapData, y::NCRingElement) = preimage(d.q, y)
 
-preimage(d::_OrderToOrderMapData, y::AssociativeAlgebraOrderElem) =
-  preimage(d.q, elem_in_module(y))
+function preimage(d::_OrderToOrderMapData, y::NCRingElement)
+  R = EmbeddedModules.ring(codomain(d.q))
+  return preimage(d.q, elem_in_module(y, R))
+end
 
 function preimage(d::_OrderReductionMapData, y::AbstractAssociativeAlgebraElem)
   V = codomain(d.q)
@@ -68,10 +70,11 @@ function hom(O::AssociativeAlgebraOrder, C::NCRing,
                 parent(first(p)) === O, imgs) "Source elements must belong to the domain"
   @req all(p -> parent(last(p)) === C, imgs) "Images must belong to the codomain"
   M = underlying_module(O)
-  if C isa AssociativeAlgebraOrder
-    N = underlying_module(C)
+  if C isa Union{AssociativeAlgebraOrder, Hecke.NumFieldOrder, Hecke.GenOrd}
+    R = base_ring(O)
+    N = underlying_module(C, R)
     pairs = Pair{elem_type(M), elem_type(N)}[
-      elem_in_module(x) => elem_in_module(y) for (x, y) in imgs]
+      elem_in_module(x) => elem_in_module(y, R) for (x, y) in imgs]
     return _hom(O, _OrderToOrderMapData(hom(M, N, pairs), C); check)
   end
   pairs = Pair{elem_type(M), elem_type(C)}[
@@ -106,7 +109,58 @@ image(d::_OrderQuotientMapData) = d.target
 function image(d::_OrderToOrderMapData)
   # An image need not have full rank or be an ideal of the codomain.
   C = d.target
-  return lattice(algebra(C), base_ring(C), image(d.q))
+  if C isa AssociativeAlgebraOrder
+    return lattice(algebra(C), base_ring(C), image(d.q))
+  end
+  @req is_surjective(d.q) "A field order image requires a surjective map"
+  return C
+end
+
+@doc raw"""
+    image(f::AbsAlgAssToNfAbsMor, O::AssociativeAlgebraOrder)
+
+Return the exact image of `O` as a native order in `codomain(f)`, over the
+same coefficient ring. Require `f` to be a surjective algebra homomorphism
+with `domain(f) === algebra(O)` and the native order construction to be
+supported.
+"""
+function image(f::Hecke.AbsAlgAssToNfAbsMor, O::AssociativeAlgebraOrder)
+  @req domain(f) === algebra(O) "The order has a different ambient algebra"
+  K = codomain(f)
+  M = EmbeddedModules.linear_image(underlying_module(O), f.mat;
+                                   overstructure = K)
+  @req rank(M) == ambient_rank(M) "The map must be surjective"
+  return _order_from_module(K, M)
+end
+
+function _order_from_module(K, M::EmbeddedModule)
+  R = EmbeddedModules.ring(M)
+  # M defines a unital order. Since R is integrally closed, its only finite
+  # unital overring inside its fraction field is R itself.
+  K === EmbeddedModules.overring(M) && return R
+  return _order_from_module(Hecke.order_type(K, R), K, M)
+end
+
+function _order_from_module(::Type{<:Hecke.AbsNumFieldOrder}, K, M)
+  return Hecke.order(K, EmbeddedModules._basis_data(M); check = false)
+end
+
+function _order_from_module(::Type{<:Hecke.RelNumFieldOrder}, K, M)
+  R = EmbeddedModules.ring(M)
+  # Use the coefficient-ideal representation of the native order type.
+  if !(R isa Hecke.order_type(Hecke.base_field(K)))
+    R = Hecke.maximal_order(Hecke.base_field(K))
+  end
+  B = EmbeddedModules._basis_data(EmbeddedModules._basis_data(M), R)
+  return Hecke.order(K, B)
+end
+
+function _order_from_module(::Type{<:Hecke.GenOrd}, K, M)
+  R = EmbeddedModules.ring(M)
+  B = EmbeddedModules._basis_data(M)
+  # The empty shell uses the native field basis as its coordinate basis.
+  E = Hecke.GenOrd(R, K, true)
+  return Hecke.order(E, B, one(EmbeddedModules.overring(M)); check = false)
 end
 
 function _check_order_map_lattice(L::AssociativeAlgebraLattice,
@@ -135,9 +189,9 @@ end
 @doc raw"""
     image(f::AssociativeAlgebraOrderMap, L::AssociativeAlgebraLattice)
 
-For a map between orders, return the exact image of `L` as a coefficient
-lattice in the target algebra. Require `L` to be contained in `domain(f)`
-and to have the same ambient algebra and coefficient ring.
+For a map between `AssociativeAlgebraOrder`s, return the exact image of `L`
+as a coefficient lattice in the target algebra. Require `L` to be contained
+in `domain(f)` and to have the same ambient algebra and coefficient ring.
 """
 function image(f::AssociativeAlgebraOrderMap, L::AssociativeAlgebraLattice)
   O, C = domain(f), codomain(f)
@@ -152,9 +206,10 @@ end
 @doc raw"""
     preimage(f::AssociativeAlgebraOrderMap, L::AssociativeAlgebraLattice)
 
-For a map between orders, return the coefficient lattice of elements of
-`domain(f)` mapping into `L`. Require `L` to have the same ambient algebra
-and coefficient ring as `codomain(f)`. Allow `L` to extend outside that order.
+For a map between `AssociativeAlgebraOrder`s, return the coefficient lattice
+of elements of `domain(f)` mapping into `L`. Require `L` to have the same
+ambient algebra and coefficient ring as `codomain(f)`. Allow `L` to extend
+outside that order.
 """
 function preimage(f::AssociativeAlgebraOrderMap, L::AssociativeAlgebraLattice)
   O, C = domain(f), codomain(f)
@@ -183,8 +238,51 @@ function image(f::AssociativeAlgebraOrderMap, I::AssociativeAlgebraOrderIdeal)
     return ideal(C, image(f, coefficient_lattice(I)); side)
   end
   d = f.data
+  if C isa Union{Hecke.NumFieldOrder, Hecke.GenOrd}
+    @req d isa _OrderToOrderMapData "The map must have an order target"
+    q = d.q
+    i = EmbeddedModules.inclusion_map(underlying_module(I), domain(q))
+    M = image(Hecke.compose(i, q))
+    return EmbeddedModules._ideal_from_module(C, M)::ideal_type(C)
+  end
   @req d isa _OrderReductionMapData "Ideal images require a map between orders or a residue projection"
   return image(d, I; side)
+end
+
+@doc raw"""
+    preimage(f::AssociativeAlgebraOrderMap, J::Union{NumFieldOrderIdeal, GenOrdIdl})
+
+Return the integral ideal of `domain(f)` mapping into the native order
+ideal `J`. Require `order(J) === codomain(f)`.
+"""
+function preimage(f::AssociativeAlgebraOrderMap,
+                  J::Union{Hecke.NumFieldOrderIdeal, Hecke.GenOrdIdl})
+  @req Hecke.order(J) === codomain(f) "The ideal belongs to a different order"
+  d = f.data
+  @req d isa _OrderToOrderMapData "The map must have an order target"
+  L = underlying_module(J, base_ring(domain(f)))
+  M = preimage(d.q, L)
+  return AssociativeAlgebraOrderIdeal(domain(f), M;
+                                      side = :twosided, check = false)
+end
+
+@doc raw"""
+    preimage(f::AssociativeAlgebraOrderMap, J::FacElem{<:Union{NumFieldOrderIdeal, GenOrdIdl}})
+
+Return the factored ideal with the component ideal `J` and unit ideals in
+the other components. Require a surjective map from a maximal order onto
+the native order of `J`.
+"""
+function preimage(f::AssociativeAlgebraOrderMap,
+                  J::Hecke.FacElem{<:Union{Hecke.NumFieldOrderIdeal,
+                                         Hecke.GenOrdIdl}})
+  @req Hecke.order(parent(J)) === codomain(f) "The ideals belong to a different order"
+  @req is_maximal(domain(f)) && is_surjective(f) "Require a surjective map from a maximal order"
+  result = Hecke.FacElemMon(Hecke.IdealSet(domain(f)))()
+  for (I, e) in J
+    Hecke.add_to_key!(result.fac, preimage(f, I), e)
+  end
+  return result
 end
 
 function image(d::_OrderReductionMapData, I::AssociativeAlgebraOrderIdeal;
