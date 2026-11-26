@@ -21,6 +21,39 @@
   @test intersect(N, P) == P
 end
 
+# Generator presentations and dimensions infer over all supported rings.
+@testset "dimension inference" begin
+  F, t = rational_function_field(GF(5), "t")
+  K, _ = quadratic_field(-5)
+  L, _ = function_field(polynomial(F, [-t^3 - t - 1, 0, 1]))
+  rings = ((ZZ, QQ), (parent(numerator(t)), F),
+           (localization(F, degree), F), (maximal_order(K), K),
+           (maximal_order(Hecke.GenOrd(ZZ, K)), K),
+           (finite_maximal_order(L), L), (infinite_maximal_order(L), L))
+  for (R, K) in rings
+    for (B, r) in ((identity_matrix(K, 2), 2),
+                   (K[1 0 0; 2 0 0], 1),
+                   (zero_matrix(K, 0, 3), 0),
+                   (zero_matrix(K, 0, 0), 0))
+      M = Hecke.embedded_module(R, K, B)
+      G = @inferred Hecke.generator_matrix(M)
+      @test nrows(G) == nrows(B)
+      @test ncols(G) == ncols(B)
+      @test (@inferred Hecke.ambient_rank(M)) == ncols(B)
+      @test (@inferred rank(M)) == r
+      @test (@inferred Hecke.has_full_rank(M)) == (r == ncols(B))
+    end
+  end
+  for (R, K) in rings[1:3], cached in (false, true)
+    V = view(identity_matrix(K, 3), 1:1, 1:3)
+    M = Hecke.embedded_module(R, K, V; is_basis_matrix = cached)
+    @test (@inferred Hecke.generator_matrix(M)) == V
+    @test (@inferred Hecke.ambient_rank(M)) == 3
+    @test (@inferred rank(M)) == 1
+    @test !(@inferred Hecke.has_full_rank(M))
+  end
+end
+
 # Generators span over the coefficient ring, including nonprincipal ideals.
 @testset "coefficient ring generators" begin
   K, a = quadratic_field(-5)
@@ -29,6 +62,7 @@ end
     U = fractional_ideal(ideal(R, one(R)))
     P = pseudo_matrix(R, K[1 0 0; 0 1 0], [I, U])
     M = Hecke.embedded_module(R, K, P; is_basis_matrix = true)
+    @test (@inferred Hecke.generator_matrix(M)) === P
     b = gens(M)
     @test all(x -> parent(x) === M, b)
     B = matrix(K, length(b), 3, reduce(vcat, Hecke.ambient_coordinates.(b)))

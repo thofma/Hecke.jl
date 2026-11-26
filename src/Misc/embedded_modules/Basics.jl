@@ -44,7 +44,13 @@ function _tmp_mat_overring(M::EmbeddedModule, r::Int = 1)
   end
 end
 
-generator_matrix(M::EmbeddedModule{_PID, RingType, OverringType}) where {RingType, OverringType} = M.generator_matrix
+function generator_matrix(M::EmbeddedModule{_PID, R, K}) where {R, K}
+  return M.generator_matrix::dense_matrix_type(K)
+end
+
+function generator_matrix(M::EmbeddedModule{_DD, R, K}) where {R, K}
+  return M.generator_matrix::Hecke.pseudo_matrix_type(R, K)
+end
 
 generator_matrix(M) = M.generator_matrix
 
@@ -270,6 +276,10 @@ function embedded_module(R::Ring, S::Ring, M#=::MatrixElem or PMat=#; overstruct
     B = base_ring(M) === S ? M : change_base_ring(S, M)
     C = [Hecke.fractional_ideal(ideal(R, one(R))) for _ in 1:nrows(B)]
     M = Hecke.pseudo_matrix(R, B, C)
+  elseif M isa MatElem && _ring_type(R) === _PID &&
+         !(M isa dense_matrix_type(S))
+    # Materialize views before caching the generating or basis matrix.
+    M = matrix(S, M)
   end
 
   if base_ring(M) === S || _ring_type(R) === _DD
