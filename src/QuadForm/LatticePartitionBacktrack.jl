@@ -181,7 +181,8 @@ import ..Hecke: @req, @vprintln, GrowingSubspace, RowSpan, ZZ, ZZLat,
                 ZZMatrix, ZZRingElem,
                 add_generator!, is_full,
                 change_base_ring, content, denominator, det, diagonal,
-                divexact, gram_matrix, identity_matrix, is_definite,
+                can_solve_with_solution, divexact, gram_matrix,
+                identity_matrix, is_definite,
                 fits, hnf_with_transform, inv, is_symmetric,
                 libflint, lll_gram_with_transform, matrix, nbits, nrows,
                 pseudo_inv, rank, sub, zero_matrix,
@@ -2096,8 +2097,10 @@ end
 #   `walk`           the walk; its reference is the smallest path found so
 #                    far, with the points individualized at its leaf as
 #                    `sequence`
-#   `key`, `basis`   the key and the basis of that leaf, see
-#                    `canonical_basis`
+#   `key`            the key of that leaf, see `leaf_key`
+#   `points`         its points: the individualized ones followed by the
+#                    basis of the node
+#   `spanning`       the basis of the node, which spans the space
 #   `automorphisms`  the automorphisms found so far
 #   `first`          the points individualized at the first leaf
 #   `base`           the base of the stabilizer chain along the path to the
@@ -2108,7 +2111,8 @@ end
 mutable struct Minimization
   walk::Walk
   key::Vector{ZZRingElem}
-  basis::ZZMatrix
+  points::Vector{Int}
+  spanning::Vector{Int}
   automorphisms::Vector{Generator}
   first::Vector{Int}
   base::Vector{Int}
@@ -2116,32 +2120,47 @@ mutable struct Minimization
   orbit_lengths::Vector{Int}
 end
 
-# For points which span the space: the basis of the lattice, as the rows of a
-# matrix U, for which the coordinate matrix H of the points is in column
-# Hermite normal form; and a key, consisting of H, the matrices of the forms
-# with respect to this basis, and the labels of the points.
-#
-# Two sequences of points have the same key if and only if an automorphism
-# of the forms maps one to the other, entry by entry, and respects their
-# labels: it maps the basis of the one to that of the other. If the points do
-# not span the space, the basis is not determined by them.
-function canonical_basis(S::ShortVectors, points::Vector{Int})
+# The coordinate matrix of some points, one in each row.
+function coordinate_matrix(S::ShortVectors, points::Vector{Int})
   Q = zero_matrix(ZZ, length(points), dim(S))
-  for (k, p) in enumerate(points)
-    Q[k, :] = coordinates(S, p)
+  for (k, p) in enumerate(points), j in 1:dim(S)
+    Q[k, j] = sign(p) * S.vectors[j, abs(p)]
   end
-  # T * transpose(Q) is in row Hermite normal form.
-  T = hnf_with_transform(transpose(Q))[2]
-  U = inv(transpose(T))
+  return Q
+end
+
+# The key of a sequence of points: their Gram matrices with respect to all
+# forms, followed by their labels.
+#
+# If the points span the space and two sequences have the same key, the map
+# of the one to the other, entry by entry, is an isometry of the space and
+# respects their labels. It is an automorphism if and only if its matrix is
+# integral, see `compare_leaf!`. The key is cheap: no basis of the lattice is
+# computed for it.
+function leaf_key(S::ShortVectors, points::Vector{Int})
+  Q = coordinate_matrix(S, points)
+  Qt = transpose(Q)
   key = ZZRingElem[]
-  append!(key, Q * transpose(T))
   for F in S.exact_forms
-    append!(key, U * F * transpose(U))
+    append!(key, Q * F * Qt)
   end
   for p in points
     push!(key, ZZ(label(S, p)[1]), ZZ(label(S, p)[2]))
   end
-  return U, key
+  return key
+end
+
+# For points which span the space: the basis of the lattice, as the rows of a
+# matrix U, for which the coordinate matrix H of the points is in column
+# Hermite normal form; and H. This basis only depends on the points up to
+# automorphisms of the lattice, and H tells where the lattice lies relative
+# to the points. If the points do not span the space, the basis is not
+# determined by them.
+function canonical_basis(S::ShortVectors, points::Vector{Int})
+  Q = coordinate_matrix(S, points)
+  # T * transpose(Q) is in row Hermite normal form.
+  T = hnf_with_transform(transpose(Q))[2]
+  return inv(transpose(T)), Q * transpose(T)
 end
 
 # Whether the isometry with matrix `M` maps every point of `source` to a
@@ -2179,13 +2198,16 @@ end
 # The walk is at a leaf (x_1, ..., x_depth) whose traces are those of the
 # reference. Compare it with the leaf of the reference.
 #
-# The key of a leaf is that of x_1, ..., x_depth followed by its basis. If
-# the two leaves have the same key, an automorphism g of the forms maps the
-# one sequence of points to the other; the leaves have the same depth, see
-# (O) at `minimize!`, so g maps the path of the reference to that of the
-# walk. If g respects the colours as well, the walk can go back to the last
-# node which the two leaves have in common, see (P) at `minimize!`. Returns
-# the depth of that node, and otherwise `typemax(Int)`.
+# The leaves are ordered by the key of x_1, ..., x_depth followed by the
+# basis of the node, see `leaf_key`, and for equal keys by the matrix H of
+# `canonical_basis`. If two leaves have the same key, the map g of the points
+# of the one to those of the other is an isometry of the space. If its matrix
+# is integral, g is an automorphism of the forms and the two leaves have the
+# same H, which therefore is not computed; they have the same depth, see (O)
+# at `minimize!`, so g maps the path of the reference to that of the walk. If
+# g respects the colours as well, the walk can go back to the last node which
+# the two leaves have in common, see (P) at `minimize!`. Returns the depth of
+# that node, and otherwise `typemax(Int)`.
 function compare_leaf!(state::Minimization, depth::Int)
   walk = state.walk
   S, best = walk.target, walk.reference
@@ -2193,24 +2215,38 @@ function compare_leaf!(state::Minimization, depth::Int)
   rank(node.span) == dim(S) ||
     error("the points of a leaf do not span the space")
   sequence = walk.sequence[1:depth]
-  U, key = canonical_basis(S, vcat(sequence, node.basis))
+  points = vcat(sequence, node.basis)
+  key = leaf_key(S, points)
   if isempty(state.base)
     state.first = copy(sequence)
     state.base = generating_base(walk, depth)
   end
   # While the walk is on an improved path, the reference has no leaf.
-  if walk.improved != typemax(Int) || key < state.key
+  smaller = walk.improved != typemax(Int) || key < state.key
+  if !smaller
+    key == state.key || return typemax(Int)
+    # The matrix of g maps the basis of the one node to that of the other.
+    fl, M = can_solve_with_solution(coordinate_matrix(S, state.spanning),
+                                    coordinate_matrix(S, node.basis);
+                                    side = :right)
+    if fl
+      A = Matrix{Int}(M)
+      (S.complete || respects_colours(S, S, A)) || return typemax(Int)
+      push!(state.automorphisms, Generator(A))
+      return findfirst(d -> sequence[d] != best.sequence[d], 1:depth)::Int - 1
+    end
+    # The lattice lies differently relative to the points.
+    smaller = vec(collect(canonical_basis(S, points)[2])) <
+              vec(collect(canonical_basis(S, state.points)[2]))
+  end
+  if smaller
     best.sequence = sequence
     state.key = key
-    state.basis = U
+    state.points = points
+    state.spanning = copy(node.basis)
     walk.improved = typemax(Int)
-    return typemax(Int)
   end
-  key == state.key || return typemax(Int)
-  M = Matrix{Int}(inv(state.basis) * U)
-  (S.complete || respects_colours(S, S, M)) || return typemax(Int)
-  push!(state.automorphisms, Generator(M))
-  return findfirst(d -> sequence[d] != best.sequence[d], 1:depth)::Int - 1
+  return typemax(Int)
 end
 
 # A base for the stabilizer chain along the path to the leaf (x_1, ...,
@@ -2376,10 +2412,10 @@ function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
   walk = Walk(S, best, :minimize, false)
   walk.improved = -1
   advance!(walk, 0)
-  state = Minimization(walk, ZZRingElem[], zero_matrix(ZZ, n, n), Generator[],
+  state = Minimization(walk, ZZRingElem[], Int[], Int[], Generator[],
                        Int[], Int[], Vector{Generator}[], Int[])
   minimize!(state, 0)
-  T = state.basis
+  T = canonical_basis(S, state.points)[1]
   # There is no chain if the root is a leaf; then the group is trivial.
   generators = ZZMatrix[matrix(ZZ, g.matrix) for level in state.levels
                         for g in level]
