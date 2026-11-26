@@ -475,7 +475,12 @@ function _canonical_gram_matrix(L::ZZLat; automorphisms::Bool = true)
   G1, T1 = lll_gram_with_transform(change_base_ring(ZZ, G * inv(s)))
   M = integer_lattice(; gram = G1, cached = false)
   set_attribute!(M, :is_definite, true)
-  if !iseven(M) && (sv = short_vectors(M, 0, 1); !isempty(sv))
+  # the vectors of norm 1; there are none if M is even, that is, if the
+  # diagonal entries of its Gram matrix are even
+  sv = !any(isodd, diagonal(G1)) ? Tuple{Vector{Int}, Int}[] :
+       all(x -> fits(Int, x), G1) ? __short_vectors(G1, nothing, 1) :
+       short_vectors(M, 0, 1)
+  if !isempty(sv)
     # The vectors of norm 1 span a sublattice S = ZZ^k, and M is the
     # orthogonal sum of S and its complement K. Both are determined by M, so
     # the identity matrix next to the canonical Gram matrix of K is

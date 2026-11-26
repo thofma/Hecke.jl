@@ -2102,6 +2102,9 @@ end
 #   `walk`           the walk; its reference is the smallest path found so
 #                    far, with the points individualized at its leaf as
 #                    `sequence`
+#   `small`          whether the Gram matrices of points with respect to
+#                    all forms can be computed with machine integers
+#                    without overflow
 #   `key`            the key of that leaf, see `leaf_key`
 #   `points`         its points: the individualized ones followed by the
 #                    basis of the node
@@ -2123,7 +2126,8 @@ end
 #                    has turned out not to be short, see `on_first_path`
 mutable struct Minimization
   walk::Walk
-  key::Vector{ZZRingElem}
+  small::Bool
+  key::Union{Vector{Int}, Vector{ZZRingElem}}
   points::Vector{Int}
   spanning::Vector{Int}
   inverse::Tuple{ZZMatrix, ZZRingElem}
@@ -2153,7 +2157,21 @@ end
 # respects their labels. It is an automorphism if and only if its matrix is
 # integral, see `compare_leaf!`. The key is cheap: no basis of the lattice is
 # computed for it.
-function leaf_key(S::ShortVectors, points::Vector{Int})
+function leaf_key(S::ShortVectors, points::Vector{Int}, small::Bool)
+  if small
+    # in machine integers, see `Minimization`
+    n = dim(S)
+    Q = Int[sign(p) * S.vectors[j, abs(p)] for p in points, j in 1:n]
+    Qt = permutedims(Q)
+    key = Int[]
+    for F in S.small_forms
+      append!(key, Q * F * Qt)
+    end
+    for p in points
+      push!(key, label(S, p)[1], label(S, p)[2] % Int)
+    end
+    return key
+  end
   Q = coordinate_matrix(S, points)
   Qt = transpose(Q)
   key = ZZRingElem[]
@@ -2248,7 +2266,7 @@ function compare_leaf!(state::Minimization, depth::Int)
     error("the points of a leaf do not span the space")
   sequence = walk.sequence[1:depth]
   points = vcat(sequence, node.basis)
-  key = leaf_key(S, points)
+  key = leaf_key(S, points, state.small)
   if isempty(state.base)
     state.first = copy(sequence)
     state.base = vcat(sequence, setdiff(node.basis, sequence))
@@ -2454,7 +2472,10 @@ function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
   walk = Walk(S, best, :minimize, false)
   walk.improved = -1
   advance!(walk, 0)
-  state = Minimization(walk, ZZRingElem[], Int[], Int[],
+  entry = maxabs(S.vectors)
+  small = !isempty(S.small_forms) &&
+          widemul(n, n) * S.form_size * widemul(entry, entry) < typemax(Int)
+  state = Minimization(walk, small, small ? Int[] : ZZRingElem[], Int[], Int[],
                        (zero_matrix(ZZ, 0, 0), ZZ(1)), Int[], Generator[],
                        Int[], Int[], Vector{Generator}[], Int[], group)
   minimize!(state, 0)
