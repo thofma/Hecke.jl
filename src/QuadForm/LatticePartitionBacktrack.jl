@@ -2112,6 +2112,10 @@ end
 #   `inverse`        a matrix N and an integer d such that N / d is the
 #                    inverse of the coordinate matrix of `spanning`, or an
 #                    empty matrix if it has not been computed
+#   `hermite`        `hermite` of `points`, or an empty matrix if it has not
+#                    been computed
+#   `ties`           the number of leaves with the key of the best one seen
+#                    so far
 #   `fixed`          further points to complete `base` with, see
 #                    `generating_base`
 #   `automorphisms`  the automorphisms found so far
@@ -2131,6 +2135,8 @@ mutable struct Minimization
   points::Vector{Int}
   spanning::Vector{Int}
   inverse::Tuple{ZZMatrix, ZZRingElem}
+  hermite::ZZMatrix
+  ties::Int
   fixed::Vector{Int}
   automorphisms::Vector{Generator}
   first::Vector{Int}
@@ -2184,21 +2190,26 @@ function leaf_key(S::ShortVectors, points::Vector{Int}, small::Bool)
   return key
 end
 
+# The row Hermite normal form of the transpose of the coordinate matrix of
+# some points.
+hermite(S::ShortVectors, points::Vector{Int}) =
+  hnf(transpose(coordinate_matrix(S, points)))
+
 # For points which span the space: the basis of the lattice, as the rows of a
 # matrix U, for which the coordinate matrix of the points is in column
 # Hermite normal form; and the transpose H of that matrix. This basis only
 # depends on the points up to automorphisms of the lattice, and H tells
 # where the lattice lies relative to the points. If the points do not span
 # the space, the basis is not determined by them.
-function canonical_basis(S::ShortVectors, points::Vector{Int})
+function canonical_basis(S::ShortVectors, points::Vector{Int},
+                         H::ZZMatrix = hermite(S, points))
   n = dim(S)
-  Q = coordinate_matrix(S, points)
   # With T * transpose(Q) == H in row Hermite normal form, U is the inverse
   # of transpose(T), so that Q == transpose(H) * U. If the i-th pivot of H is
   # in column c, the row c of this equation only involves the first i rows
   # of U; so U is found row by row, without T.
-  H = hnf(transpose(Q))
-  Hi, Qi = Matrix{Int}(H), Matrix{Int}(Q)
+  Hi = Matrix{Int}(H)
+  Qi = Int[sign(p) * S.vectors[j, abs(p)] for p in points, j in 1:n]
   U = zeros(Int, n, n)
   for i in 1:n
     c = findfirst(!iszero, view(Hi, i, :))
@@ -2276,8 +2287,19 @@ function compare_leaf!(state::Minimization, depth::Int)
   end
   # While the walk is on an improved path, the reference has no leaf.
   smaller = walk.improved != typemax(Int) || key < state.key
-  if !smaller
-    key == state.key || return typemax(Int)
+  H = zero_matrix(ZZ, 0, 0)
+  if !smaller && key != state.key
+    return typemax(Int)
+  elseif !smaller && !state.group && (state.ties += 1) <= CHEAP_TIES
+    # If the group is not asked for, then for the first such leaves it is
+    # only decided whether g is an automorphism; it is not computed. This is
+    # cheaper if the group is small, and if it is not, more such leaves
+    # follow soon.
+    isempty(state.hermite) && (state.hermite = hermite(S, state.points))
+    H = hermite(S, points)
+    H == state.hermite && return typemax(Int)
+    smaller = vec(collect(H)) < vec(collect(state.hermite))
+  elseif !smaller
     # The matrix of g maps the basis of the one node to that of the other.
     if isempty(state.inverse[1])
       state.inverse = pseudo_inv(coordinate_matrix(S, state.spanning))
@@ -2292,8 +2314,9 @@ function compare_leaf!(state::Minimization, depth::Int)
       return findfirst(d -> sequence[d] != best.sequence[d], 1:depth)::Int - 1
     end
     # The lattice lies differently relative to the points.
-    smaller = vec(collect(canonical_basis(S, points)[2])) <
-              vec(collect(canonical_basis(S, state.points)[2]))
+    isempty(state.hermite) && (state.hermite = hermite(S, state.points))
+    H = hermite(S, points)
+    smaller = vec(collect(H)) < vec(collect(state.hermite))
   end
   if smaller
     best.sequence = sequence
@@ -2301,6 +2324,7 @@ function compare_leaf!(state::Minimization, depth::Int)
     state.points = points
     state.spanning = copy(node.basis)
     state.inverse = (zero_matrix(ZZ, 0, 0), ZZ(1))
+    state.hermite = H
     walk.improved = typemax(Int)
   end
   return typemax(Int)
@@ -2412,6 +2436,11 @@ end
 # computed after this many nodes.
 const CHAIN_AFTER = 64
 
+# If the automorphism group is not asked for, no automorphism is computed
+# from the first leaves, up to this number, which have the key of the best
+# one.
+const CHEAP_TIES = 1
+
 function on_first_path(state::Minimization, depth::Int)
   walk = state.walk
   S = walk.target
@@ -2476,10 +2505,12 @@ function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
   small = !isempty(S.small_forms) &&
           widemul(n, n) * S.form_size * widemul(entry, entry) < typemax(Int)
   state = Minimization(walk, small, small ? Int[] : ZZRingElem[], Int[], Int[],
-                       (zero_matrix(ZZ, 0, 0), ZZ(1)), Int[], Generator[],
+                       (zero_matrix(ZZ, 0, 0), ZZ(1)), zero_matrix(ZZ, 0, 0),
+                       0, Int[], Generator[],
                        Int[], Int[], Vector{Generator}[], Int[], group)
   minimize!(state, 0)
-  T = canonical_basis(S, state.points)[1]
+  isempty(state.hermite) && (state.hermite = hermite(S, state.points))
+  T = canonical_basis(S, state.points, state.hermite)[1]
   canonical = ZZMatrix[T * F * transpose(T) for F in forms]
   group || return canonical, T, nothing, nothing
   # There is no chain if the root is a leaf; then the group is trivial.

@@ -473,7 +473,7 @@ function _canonical_gram_matrix(L::ZZLat; automorphisms::Bool = true)
   none = (nothing, nothing)
   s = sign(G[1, 1]) * scale(L)
   G1, T1 = lll_gram_with_transform(change_base_ring(ZZ, G * inv(s)))
-  M = integer_lattice(; gram = G1, cached = false)
+  M = integer_lattice(; gram = G1, cached = false, check = false)
   set_attribute!(M, :is_definite, true)
   # the vectors of norm 1; there are none if M is even, that is, if the
   # diagonal entries of its Gram matrix are even
