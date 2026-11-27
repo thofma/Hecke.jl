@@ -76,6 +76,94 @@ function product_decomposition(::Type{Field},
 end
 
 @doc raw"""
+    central_simple_decomposition(A::AbstractAssociativeAlgebra)
+
+Pair the simple factors of the unital semisimple algebra `A` with the native
+field factors of `center(A)`. Use the order of the center's field product
+decomposition. Construct each central simple algebra on first access.
+The zero algebra has no components.
+"""
+function central_simple_decomposition(A::AbstractAssociativeAlgebra)
+  D = product_decomposition(A)
+  Z, ZtoA = center(A)
+  DZ = product_decomposition(Field, Z)
+  by_idempotent = Dict(
+    preimage(p, one(codomain(p))) => p for p in D.projections)
+  projections = eltype(D.projections)[
+    by_idempotent[ZtoA(preimage(pi, one(codomain(pi))))]
+    for pi in DZ.projections
+  ]
+  return CentralSimpleDecomposition(DZ, ZtoA, projections,
+                                    Dict{Int, AlgAssExtMor}())
+end
+
+@doc raw"""
+    center_projection(D::CentralSimpleDecomposition, i::Int)
+
+Return the cached projection from the center onto its `i`-th field factor.
+"""
+center_projection(D::CentralSimpleDecomposition, i::Int) =
+  projection(D.center_decomposition, i)
+
+@doc raw"""
+    component(D::CentralSimpleDecomposition, i::Int)
+    component(D::CentralSimpleDecomposition, pi::AbsAlgAssToNfAbsMor)
+
+Return the central simple algebra over the `i`-th center field, or over the
+field selected by the exact center projection `pi` belonging to `D`.
+"""
+component(D::CentralSimpleDecomposition, i::Int) =
+  domain(_component_scalar_change(D, i))
+
+function component(D::CentralSimpleDecomposition, pi::AbsAlgAssToNfAbsMor)
+  i = findfirst(p -> p === pi, D.center_decomposition.projections)
+  @req i !== nothing "The projection does not belong to this center decomposition"
+  return component(D, i)
+end
+
+@doc raw"""
+    projection(D::CentralSimpleDecomposition, i::Int)
+
+Return the projection from the original algebra to `component(D, i)` as a
+homomorphism over the original scalar field.
+"""
+function projection(D::CentralSimpleDecomposition, i::Int)
+  p = D.algebra_projections[i]
+  EtoB = _component_scalar_change(D, i)
+  return map_from_func(domain(p), domain(EtoB),
+                       x -> preimage(EtoB, p(x)),
+                       y -> preimage(p, EtoB(y)))
+end
+
+function _component_scalar_change(D::CentralSimpleDecomposition, i::Int)
+  p = D.algebra_projections[i]
+  return get!(D.component_isomorphisms, i) do
+    B = codomain(p)
+    C, CtoB = center(B)
+    pi = center_projection(D, i)
+    K = codomain(pi)
+    ZtoA = D.center_inclusion
+    # Rows are images of the local center basis in the original algebra.
+    M = CtoB.mat*p.imat
+    local_fields = get_attribute(C, :field_product_decomposition)
+    q = isnothing(local_fields) ? nothing : only(local_fields.projections)
+    CtoK = if q !== nothing && codomain(q) === K &&
+              q.mat*pi.imat*ZtoA.mat == M
+      q
+    else
+      # Express the same basis in the global center and apply pi.
+      N = isdefined(ZtoA, :imat) ? M*ZtoA.imat :
+          solve(ZtoA.mat, M; side = :left)
+      N = N*pi.mat
+      AbsAlgAssToNfAbsMor(C, K, N, inv(N))
+    end
+    E, EtoB = __as_algebra_over_center(B, base_ring(B), K, CtoB, CtoK)
+    E.is_simple = 1
+    return EtoB
+  end
+end
+
+@doc raw"""
     algebra(D::ProductDecomposition)
 
 Return the algebra expressed as a product by `D`.

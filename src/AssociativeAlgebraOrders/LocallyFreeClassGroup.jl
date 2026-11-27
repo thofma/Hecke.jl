@@ -24,8 +24,9 @@ function _locally_free_class_group_data(O::AssociativeAlgebraOrder; GRH::Bool)
   g = preimage(iota, F)
 
   _, ZtoA = center(A)
+  D = central_simple_decomposition(A)
   G, mG = Hecke.ray_class_group(g;
-    infinite_places = pi -> _nonsplit_real_places(A, ZtoA, pi), GRH)
+    infinite_places = pi -> _nonsplit_real_places(D, pi), GRH)
   relations = elem_type(G)[]
   if !isone(F)
     # The conductor is already contained in O and stable on both sides.
@@ -54,7 +55,7 @@ end
 # The infinite part of the ray modulus consists of the real places where
 # the simple component selected by pi is nonsplit. Reduced norms of its
 # invertible elements are positive at those places.
-function _nonsplit_real_places(A, ZtoA, pi)
+function _nonsplit_real_places(D, pi)
   K = codomain(pi)
   if K isa Union{RationalFunctionField{<:FinFieldElem},
                  AbsSimpleFunctionField{<:FinFieldElem}}
@@ -62,15 +63,8 @@ function _nonsplit_real_places(A, ZtoA, pi)
   end
   places = real_places(K)
   isempty(places) && return places
-  e = ZtoA(preimage(pi, one(K)))
-  B, BtoA = only((B, f) for (B, f) in decompose(A) if f(one(B)) == e)
-  is_commutative(B) && return empty!(places)
-  C, CtoB = center(B)
-  central_basis = [BtoA(CtoB(c)) for c in basis(C)]
-  images = [pi(preimage(ZtoA, z)) for z in central_basis]
-  M = basis_matrix(images)
-  CtoK = AbsAlgAssToNfAbsMor(C, K, M, inv(M))
-  E, _ = __as_algebra_over_center(B, base_ring(B), K, CtoB, CtoK)
+  E = component(D, pi)
+  is_commutative(E) && return empty!(places)
   return filter!(p -> !is_split(E, p), places)
 end
 

@@ -46,6 +46,12 @@ end
     values = @inferred decompose(D, a)
     @test (@inferred Hecke.assemble(D, values)) == a
   end
+
+  C = Hecke.central_simple_decomposition(A)
+  E = Hecke.component(C, p)
+  q = Hecke.projection(C, 1)
+  @test base_ring(E) === K
+  @test all(q(a) == p(a)*one(E) for a in basis(A))
 end
 
 # Native field products preserve ring operations and reconstruct their source.
@@ -156,6 +162,44 @@ end
   _, x = polynomial_ring(QQ, "x")
   @test_throws ArgumentError Hecke.product_decomposition(
     Hecke.Field, associative_algebra(x^2))
+end
+
+# Center projections distinguish factors even when they have the same field.
+@testset "Central simple decomposition" begin
+  K, _ = quadratic_field(5)
+  A, _ = direct_product(K, K)
+  Z, ZtoA = center(A)
+  DZ = Hecke.product_decomposition(Hecke.Field, Z)
+  D = Hecke.central_simple_decomposition(A)
+  @test Hecke.component(D, 1) !== Hecke.component(D, 2)
+  for i in 1:2
+    pi = Hecke.center_projection(D, i)
+    E = Hecke.component(D, i)
+    p = Hecke.projection(D, i)
+    @test pi === Hecke.projection(DZ, i)
+    @test base_ring(E) === codomain(pi) === K
+    @test Hecke.component(D, pi) === E
+    @test domain(p) === A && codomain(p) === E
+    @test is_simple(E) && is_central(E)
+    @test p(one(A)) == one(E)
+    @test p(preimage(p, one(E))) == one(E)
+    for z in basis(Z)
+      @test p(ZtoA(z)) == pi(z)*one(E)
+    end
+    for x in basis(A), y in basis(A)
+      @test p(x*y) == p(x)*p(y)
+    end
+  end
+
+  B, _ = direct_product(K, K)
+  other = Hecke.central_simple_decomposition(B)
+  other_pi = Hecke.center_projection(other, 1)
+  @test_throws ArgumentError Hecke.component(D, other_pi)
+
+  D0 = Hecke.central_simple_decomposition(zero_algebra(QQ))
+  @test_throws BoundsError Hecke.center_projection(D0, 1)
+  @test_throws BoundsError Hecke.component(D0, 1)
+  @test_throws BoundsError Hecke.projection(D0, 1)
 end
 
 # Factory decompositions preserve simple factors, product operations, and parents.

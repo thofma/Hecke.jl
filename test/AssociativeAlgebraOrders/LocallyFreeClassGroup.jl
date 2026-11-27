@@ -85,18 +85,28 @@ end
   end
 end
 
-# The quaternion algebra splits at the real place where a is positive.
-@testset "Nonsplit real places of a center component" begin
+# Two components with isomorphic centers have different real ramification.
+@testset "Nonsplit real places of center components" begin
   K, a = quadratic_field(5)
   H = quaternion_algebra(K, K(-1), a)
-  A, AtoH = Hecke.restrict_scalars(H, QQ)
+  B, BtoH = Hecke.restrict_scalars(H, QQ)
+  S, _ = Hecke.restrict_scalars(matrix_algebra(K, 2), QQ)
+  A, inclusions = direct_product(B, S)
   Z, ZtoA = center(A)
-  D = Hecke.product_decomposition(Hecke.Field, Z)
-  pi = Hecke.projection(D, 1)
-  a_image = pi(preimage(ZtoA, preimage(AtoH, H(a))))
-  places = real_places(codomain(pi))
-  nonsplit = only(p for p in places if sign(a_image, p) < 0)
-  @test AlgebraOrders._nonsplit_real_places(A, ZtoA, pi) == [nonsplit]
+  DZ = Hecke.product_decomposition(Hecke.Field, Z)
+  D = Hecke.central_simple_decomposition(A)
+  a_center = preimage(ZtoA, inclusions[1](preimage(BtoH, H(a))))
+  for i in 1:2
+    pi = Hecke.projection(DZ, i)
+    E = Hecke.component(D, pi)
+    p = Hecke.projection(D, i)
+    @test base_ring(E) === codomain(pi)
+    @test all(p(ZtoA(z)) == pi(z)*one(E) for z in basis(Z))
+    a_image = pi(a_center)
+    expected = filter(p -> sign(a_image, p) < 0, real_places(codomain(pi)))
+    @test length(expected) == (iszero(a_image) ? 0 : 1)
+    @test AlgebraOrders._nonsplit_real_places(D, pi) == expected
+  end
 end
 
 @testset "Locally free class groups with relative centers" begin

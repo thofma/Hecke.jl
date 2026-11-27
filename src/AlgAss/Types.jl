@@ -22,6 +22,14 @@ struct ProductDecomposition{A, C, P}
   projections::Vector{P}
 end
 
+struct CentralSimpleDecomposition{D, Z, P, M}
+  center_decomposition::D
+  center_inclusion::Z
+  algebra_projections::Vector{P}
+  # Maps from each central simple component to its original simple factor.
+  component_isomorphisms::Dict{Int, M}
+end
+
 ################################################################################
 #
 #  StructureConstantAlgebra / AssociativeAlgebraElem
