@@ -2221,7 +2221,14 @@ function canonical_basis(S::ShortVectors, points::Vector{Int},
       U[i, j] = divexact(r, Hi[i, c])
     end
   end
-  return matrix(ZZ, U), H
+  # The rows of U were computed with machine integers. If that was not
+  # exact, which the defining equation shows, U is taken from T.
+  Q = coordinate_matrix(S, points)
+  Uz = matrix(ZZ, U)
+  if transpose(H) * Uz != Q
+    Uz = inv(transpose(hnf_with_transform(transpose(Q))[2]))
+  end
+  return Uz, H
 end
 
 # Whether the isometry with matrix `M` maps every point of `source` to a
@@ -2503,7 +2510,7 @@ function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
   advance!(walk, 0)
   entry = maxabs(S.vectors)
   small = !isempty(S.small_forms) &&
-          widemul(n, n) * S.form_size * widemul(entry, entry) < typemax(Int)
+          ZZ(n)^2 * S.form_size * ZZ(entry)^2 < typemax(Int)
   state = Minimization(walk, small, small ? Int[] : ZZRingElem[], Int[], Int[],
                        (zero_matrix(ZZ, 0, 0), ZZ(1)), zero_matrix(ZZ, 0, 0),
                        0, Int[], Generator[],
