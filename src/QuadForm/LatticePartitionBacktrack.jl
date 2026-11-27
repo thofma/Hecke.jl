@@ -2246,6 +2246,7 @@ function minimize!(state::Minimization, depth::Int,
       below = filter(g -> apply(S, g, x) == x, fixing)
       back = minimize!(state, depth + 1, below, seen)
     end
+    # `back` is the depth to go back to, `typemax(Int)` if there is none.
     back < depth && return back
     push!(searched, x)
   end
