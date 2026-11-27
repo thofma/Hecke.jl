@@ -22,10 +22,13 @@
   @test elementary_divisors(H) == [4]
   @test all(x -> preimage(n, n(x)) == x, H)
   I = twosided_ideal(O, 2*e + f)
-  c = preimage(n, I)
+  c = @inferred preimage(n, I)
   @test order(c) == 4
   factored = Hecke.FacElem(Dict(I => ZZ(-1)))
-  @test preimage(n, factored) == -c
+  representative = @inferred n(c)
+  @test Hecke.order(parent(representative)) === O
+  @test (@inferred preimage(n, representative)) == c
+  @test (@inferred preimage(n, factored)) == -c
   @test preimage(n, twosided_ideal(O, 1)) == zero(H)
   @test all(t -> base_ring(first(t)) === O, m(G[1]))
 

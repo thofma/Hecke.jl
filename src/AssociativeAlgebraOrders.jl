@@ -2,7 +2,8 @@ module AssociativeAlgebraOrders
 
 import ..Hecke
 import ..Hecke.Base: deepcopy_internal
-import ..Hecke.AbstractAlgebra: promote_rule
+import ..Hecke.AbstractAlgebra: SetMap, promote_rule
+import ..Hecke: order as order_of
 import ..Hecke:
   @attr,
   @attributes,
@@ -19,6 +20,7 @@ import ..Hecke:
   AbstractAssociativeAlgebraElem,
   AbsAlgAssIdl,
   AbsAlgAssMor,
+  AbsNumFieldOrderIdeal,
   AssociativeAlgebraLattice,
   AssociativeAlgebraLatticeElem,
   AbstractRNG,
@@ -27,7 +29,14 @@ import ..Hecke:
   EmbeddedModuleElem,
   EmbeddedModuleMap,
   EmbeddedModules,
+  FacElem,
+  FacElemMon,
+  FinGenAbGroup,
+  FinGenAbGroupElem,
+  FinGenAbGroupHom,
   HeckeMap,
+  IdealSet,
+  InfPlc,
   IntegerUnion,
   K1_generators,
   Make2,
@@ -37,6 +46,7 @@ import ..Hecke:
   NCRingElem,
   NCRingElement,
   PolyRing,
+  PrimeIdealsSet,
   PseudoElement,
   Random,
   Ring,
@@ -63,6 +73,7 @@ import ..Hecke:
   basis_matrix,
   basis_pmatrix,
   basis_matrix_inverse,
+  biproduct,
   change_base_ring,
   center,
   characteristic,
@@ -161,6 +172,7 @@ import ..Hecke:
   norm,
   normred,
   normred_over_center,
+  number_field,
   one,
   order_type,
   parent,
@@ -183,6 +195,7 @@ import ..Hecke:
   radical,
   rand,
   rank,
+  ray_class_group,
   reduced_charpoly,
   representation_matrix,
   right_ideal,
@@ -191,6 +204,7 @@ import ..Hecke:
   root,
   set_attribute!,
   show,
+  snf,
   tr,
   trace_dual,
   trace_matrix,
