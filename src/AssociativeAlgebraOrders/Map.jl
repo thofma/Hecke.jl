@@ -120,9 +120,9 @@ end
     image(f::AbsAlgAssToNfAbsMor, O::AssociativeAlgebraOrder)
 
 Return the exact image of `O` as a native order in `codomain(f)`, over the
-same coefficient ring. Require `f` to be a surjective algebra homomorphism
-with `domain(f) === algebra(O)` and the native order construction to be
-supported.
+identical coefficient ring. Require `f` to be a surjective algebra
+homomorphism with `domain(f) === algebra(O)`. Throw `MethodError` if the native
+order construction is unsupported.
 """
 function image(f::Hecke.AbsAlgAssToNfAbsMor, O::AssociativeAlgebraOrder)
   @req domain(f) === algebra(O) "The order has a different ambient algebra"
@@ -135,9 +135,6 @@ end
 
 function _order_from_module(K, M::EmbeddedModule)
   R = EmbeddedModules.ring(M)
-  # M defines a unital order. Since R is integrally closed, its only finite
-  # unital overring inside its fraction field is R itself.
-  K === EmbeddedModules.overring(M) && return R
   return _order_from_module(Hecke.order_type(K, R), K, M)
 end
 
@@ -145,14 +142,9 @@ function _order_from_module(::Type{<:Hecke.AbsNumFieldOrder}, K, M)
   return Hecke.order(K, EmbeddedModules._basis_data(M); check = false)
 end
 
-function _order_from_module(::Type{<:Hecke.RelNumFieldOrder}, K, M)
-  R = EmbeddedModules.ring(M)
-  # Use the coefficient-ideal representation of the native order type.
-  if !(R isa Hecke.order_type(Hecke.base_field(K)))
-    R = Hecke.maximal_order(Hecke.base_field(K))
-  end
-  B = EmbeddedModules._basis_data(EmbeddedModules._basis_data(M), R)
-  return Hecke.order(K, B)
+function _order_from_module(::Type{<:Hecke.RelNumFieldOrder}, K,
+                            M::EmbeddedModule{<:Any, <:Hecke.NumFieldOrder})
+  return Hecke.order(K, EmbeddedModules._basis_data(M))
 end
 
 function _order_from_module(::Type{<:Hecke.GenOrd}, K, M)

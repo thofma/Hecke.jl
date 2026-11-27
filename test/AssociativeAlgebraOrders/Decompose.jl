@@ -6,6 +6,7 @@
     @test Hecke.order(D) === O
     S = Hecke.components(D)
     @test all(is_maximal, S)
+    @test all(P -> base_ring(P) === base_ring(O), S)
     A = Hecke.product_decomposition(Hecke.Field, algebra(O))
     @test length(S) == length(Hecke.components(A))
     @test all(Hecke.field(P) === F for (P, F) in
@@ -72,7 +73,11 @@
     A = StructureConstantAlgebra(K,
       [i == j == k ? one(K) : zero(K) for i in 1:2, j in 1:2, k in 1:2])
     O = AlgebraOrders.order(A, R, basis(A))
-    test_order_product(O, p)
+    if R isa Hecke.GenOrd
+      @test_throws MethodError Hecke.product_decomposition(O)
+    else
+      test_order_product(O, p)
+    end
   end
 
   K, _ = quadratic_field(-5)
@@ -102,7 +107,10 @@
   test_order_product(O, K(2))
   @test Hecke.field(only(Hecke.components(Hecke.product_decomposition(O)))) === L
 
-  for (R, K, _) in algebra_order_test_rings()
+  rings = (algebra_order_test_rings()...,
+           ((R, K, p) for (R, K, _, p) in
+             algebra_order_dedekind_test_rings())...)
+  for (R, K, _) in rings
     Z = AlgebraOrders.order(Hecke.zero_lattice(zero_algebra(K), R))
     D = @inferred Hecke.product_decomposition(Z)
     @test isempty(Hecke.components(D))

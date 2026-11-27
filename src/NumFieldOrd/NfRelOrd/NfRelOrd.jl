@@ -23,27 +23,6 @@ base_ring_type(::Type{RelNumFieldOrder{T, S, U}}) where {T, S, U} = order_type(b
 order_type(::Type{F}, ::Type{R}) where
     {F <: RelSimpleNumField, R <: Union{NumFieldOrder, GenOrd}} = order_type(F)
 
-@doc raw"""
-    integral_closure(R::AbsNumFieldOrder, K::RelSimpleNumField)
-    integral_closure(R::GenOrd{<:AbsSimpleNumField, ZZRing}, K::RelSimpleNumField)
-
-Return the integral closure of the maximal order `R` in `K`.
-Require `field(R)` to be the base field of `K`. Retain the native relative
-number field and its maximal order.
-"""
-function integral_closure(R::AbsNumFieldOrder, K::RelSimpleNumField)
-  @req field(R) === base_field(K) "The order has a different fraction field"
-  @req is_maximal(R) "The coefficient order must be maximal"
-  return maximal_order(K)
-end
-
-function integral_closure(R::GenOrd{<:AbsSimpleNumField, ZZRing},
-                          K::RelSimpleNumField)
-  @req field(R) === base_field(K) "The order has a different fraction field"
-  @req is_maximal(R) "The coefficient order must be maximal"
-  return maximal_order(K)
-end
-
 elem_type(::Type{RelNumFieldOrder{T, S, U}}) where {T, S, U} = RelNumFieldOrderElem{T, U}
 
 ideal_type(::Type{RelNumFieldOrder{T, S, U}}) where {T, S, U} = RelNumFieldOrderIdeal{T, S, U}

@@ -543,8 +543,6 @@ _ext_type(::Type{T}) where {T <: NumFieldElem} = RelSimpleNumField{T}
 _ext_type(::Type{Generic.RationalFunctionFieldElem{T, U}}) where {T, U} =
   Generic.AbsSimpleFunctionField{T, U}
 
-# Over an absolute function field, the currently supported native components
-# are copies of that base field. Nontrivial extensions need native methods.
 _ext_type(::Type{T}) where {T <: Generic.AbsSimpleFunctionFieldElem} =
   parent_type(T)
 

@@ -169,9 +169,8 @@ end
     f = Hecke.projection(D, i)
     S = image(f, O)
     K = codomain(f)
-    if K === QQ
-      @test S === ZZ
-    elseif degree(K) == 1
+    @test base_ring(S) === base_ring(O)
+    if degree(K) == 1
       @test Hecke.field(S) === K
       @test discriminant(S) == 1
     else
@@ -191,20 +190,27 @@ end
   _, x = polynomial_ring(K, "x")
   L, b = number_field(x^2 - 2, "b")
   A, f = structure_constant_algebra(L)
-  for R in (maximal_order(K), maximal_order(Hecke.GenOrd(ZZ, K)))
+  R0 = maximal_order(K)
+  R1 = Hecke.order(K, basis_matrix(R0); cached = false)
+  @test R1 !== R0 && R1 == R0
+  for R in (R0, R1)
     I = fractional_ideal(ideal(R, ZZ(2), R(1 + a)))
     U = fractional_ideal(ideal(R, one(R)))
     P = pseudo_matrix(R, identity_matrix(K, 2), [U, I])
     O = AlgebraOrders.order(lattice(A, R, P))
     S = @inferred image(f, O)
     @test Hecke.field(S) === L
-    @test Hecke.field(base_ring(S)) === K
+    @test base_ring(S) === R
     M = Hecke.embedded_module(R, K, P; overstructure = L)
     @test Hecke.underlying_module(S, R) == M
     @test !(b in S)
     @test L(2)*b in S
     @test L(1 + a)*b in S
+    @test parent(S(L(2)*b)) === S
   end
+  R = maximal_order(Hecke.GenOrd(ZZ, K))
+  O = AlgebraOrders.order(A, R, basis(A))
+  @test_throws MethodError image(f, O)
 
   kt, t = rational_function_field(GF(5), "t")
   _, x = polynomial_ring(kt, "x")
@@ -230,22 +236,6 @@ end
   S = image(f, O)
   @test Hecke.field(S) === F
   @test all(f(b) in S for b in basis(A))
-
-  rings = (algebra_order_test_rings()...,
-           ((R, K, p) for (R, K, _, p) in
-             algebra_order_dedekind_test_rings())...)
-  for (R, K, p) in rings
-    A = StructureConstantAlgebra(K,
-      [i == j == k ? one(K) : zero(K) for i in 1:2, j in 1:2, k in 1:2])
-    O = AlgebraOrders.order(A, R, [one(A), p*A[2]])
-    for j in 1:2
-      c = [i == j ? one(K) : zero(K) for i in 1:2]
-      f = Hecke.AbsAlgAssToNfAbsMor(A, K,
-        matrix(K, 2, 1, c), matrix(K, 1, 2, c))
-      @test f(one(A)) == one(K)
-      @test image(f, O) === R
-    end
-  end
 
   A = matrix_algebra(QQ, 1)
   O = AlgebraOrders.order(A, ZZ, [one(A)])

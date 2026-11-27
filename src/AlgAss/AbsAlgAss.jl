@@ -724,10 +724,6 @@ function _as_field_with_isomorphism(A::AbstractAssociativeAlgebra{T}) where {
     return only(components(D)), projection(D, 1)
   end
   k = base_ring(A)
-  if k isa Generic.AbsSimpleFunctionField && dim(A) == 1
-    N = matrix(k, 1, 1, coefficients(one(A)))
-    return k, AbsAlgAssToNfAbsMor(A, k, inv(N), N)
-  end
   @req is_separable(A) "Primitive-element conversion requires separability"
   # Try a(t) = b[1] + t*b[2] + ... + t^(d - 1)*b[d].
   # Distinct embeddings give a nonzero polynomial equation for a collision,

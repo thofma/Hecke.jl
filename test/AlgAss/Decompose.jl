@@ -72,15 +72,14 @@ end
   AG = group_algebra(QQ, abelian_group([2]))
   for (A, k, degrees) in ((AQ, QQ, [1, 2, 2]), (AK, K, [1, 2]),
                           (AL, L, [1, 2]), (AF, F, [1, 2]),
-                          (AE, E, [1, 1]), (AE1, E, [1]),
                           (AH, H, [1, 2]), (AM, QQ, [1, 1]),
                           (AG, QQ, [1, 1]))
     D = @inferred Hecke.product_decomposition(Hecke.Field, A)
     @test (@inferred Hecke.product_decomposition(Hecke.Field, A)) === D
     @test algebra(D) === A
     fields = Hecke.components(D)
-    @test sort([C === k ? 1 : degree(C) for C in fields]) == degrees
-    @test all(C -> C === k || base_field(C) === k, fields)
+    @test sort(degree.(fields)) == degrees
+    @test all(C -> C !== k && base_field(C) === k, fields)
     @test (@inferred Hecke.assemble(D, zero.(fields))) == zero(A)
     @test (@inferred Hecke.assemble(D, one.(fields))) == one(A)
     for x in basis(A)
@@ -95,7 +94,7 @@ end
       for x in basis(A), y in basis(A)
         @test p(x*y) == p(x)*p(y)
       end
-      for x in (C === k ? [one(C)] : basis(C))
+      for x in basis(C)
         values = zero.(fields)
         values[i] = x
         z = @inferred Hecke.assemble(D, values)
@@ -104,7 +103,7 @@ end
       y = one(C) + gen(C)
       @test p(@inferred preimage(p, y)) == y
       @test_throws ArgumentError p(zero(zero_algebra(k)))
-      wrong = C === k ? one(base_field(k)) : one(k)
+      wrong = one(k)
       @test_throws ArgumentError preimage(p, wrong)
       values = Any[zero(B) for B in fields]
       values[i] = wrong
@@ -120,6 +119,14 @@ end
     @test isempty(values)
     @test (@inferred Hecke.assemble(E0, values)) == zero(Z)
   end
+
+  for A in (AE, AE1)
+    @test_throws MethodError Hecke.product_decomposition(Hecke.Field, A)
+  end
+  Z = zero_algebra(E)
+  D0 = @inferred Hecke.product_decomposition(Hecke.Field, Z)
+  @test isempty(Hecke.components(D0))
+  @test (@inferred Hecke.assemble(D0, decompose(D0, zero(Z)))) == zero(Z)
 
   K1, _ = quadratic_field(2)
   K2, _ = quadratic_field(3)
