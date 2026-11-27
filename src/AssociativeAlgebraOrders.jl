@@ -3,11 +3,13 @@ module AssociativeAlgebraOrders
 import ..Hecke
 import ..Hecke.Base: deepcopy_internal
 import ..Hecke.AbstractAlgebra: SetMap, promote_rule
+import ..Hecke.Generic: AbsSimpleFunctionField, RationalFunctionField
 import ..Hecke: order as order_of
 import ..Hecke:
   @attr,
   @attributes,
   @req,
+  __as_algebra_over_center,
   _PID,
   _RingType,
   _left_order_module,
@@ -20,6 +22,7 @@ import ..Hecke:
   AbstractAssociativeAlgebraElem,
   AbsAlgAssIdl,
   AbsAlgAssMor,
+  AbsAlgAssToNfAbsMor,
   AbsNumFieldOrderIdeal,
   AssociativeAlgebraLattice,
   AssociativeAlgebraLatticeElem,
@@ -31,6 +34,7 @@ import ..Hecke:
   EmbeddedModules,
   FacElem,
   FacElemMon,
+  FinFieldElem,
   FinGenAbGroup,
   FinGenAbGroupElem,
   FinGenAbGroupHom,
@@ -145,6 +149,7 @@ import ..Hecke:
   is_simple,
   is_simple_known,
   is_separable,
+  is_split,
   is_surjective,
   is_subset_locally,
   is_unit,
@@ -196,6 +201,7 @@ import ..Hecke:
   rand,
   rank,
   ray_class_group,
+  real_places,
   reduced_charpoly,
   representation_matrix,
   right_ideal,

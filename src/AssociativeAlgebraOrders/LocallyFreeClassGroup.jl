@@ -51,23 +51,27 @@ function _locally_free_class_group_data(O::AssociativeAlgebraOrder; GRH::Bool)
   return S, M, F, (mG, GtoC, StoC)
 end
 
+# The infinite part of the ray modulus consists of the real places where
+# the simple component selected by pi is nonsplit. Reduced norms of its
+# invertible elements are positive at those places.
 function _nonsplit_real_places(A, ZtoA, pi)
   K = codomain(pi)
-  if K isa Union{Hecke.Generic.RationalFunctionField{<:Hecke.FinFieldElem},
-                 Hecke.Generic.AbsSimpleFunctionField{<:Hecke.FinFieldElem}}
-    return Hecke.InfPlc[]
+  if K isa Union{RationalFunctionField{<:FinFieldElem},
+                 AbsSimpleFunctionField{<:FinFieldElem}}
+    return InfPlc[]
   end
-  places = Hecke.real_places(K)
+  places = real_places(K)
   isempty(places) && return places
   e = ZtoA(preimage(pi, one(K)))
   B, BtoA = only((B, f) for (B, f) in decompose(A) if f(one(B)) == e)
   is_commutative(B) && return empty!(places)
   C, CtoB = center(B)
-  CtoK = Hecke.map_from_func(C, K,
-    c -> pi(preimage(ZtoA, BtoA(CtoB(c)))),
-    k -> preimage(CtoB, preimage(BtoA, ZtoA(preimage(pi, k)))))
-  E, _ = Hecke.__as_algebra_over_center(B, base_ring(B), K, CtoB, CtoK)
-  return filter!(p -> !Hecke.is_split(E, p), places)
+  central_basis = [BtoA(CtoB(c)) for c in basis(C)]
+  images = [pi(preimage(ZtoA, z)) for z in central_basis]
+  M = basis_matrix(images)
+  CtoK = AbsAlgAssToNfAbsMor(C, K, M, inv(M))
+  E, _ = __as_algebra_over_center(B, base_ring(B), K, CtoB, CtoK)
+  return filter!(p -> !is_split(E, p), places)
 end
 
 struct AssociativeAlgebraOrderIdealSet{O <: AssociativeAlgebraOrder}

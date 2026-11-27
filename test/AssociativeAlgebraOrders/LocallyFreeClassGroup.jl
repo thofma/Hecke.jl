@@ -85,6 +85,20 @@ end
   end
 end
 
+# The quaternion algebra splits at the real place where a is positive.
+@testset "Nonsplit real places of a center component" begin
+  K, a = quadratic_field(5)
+  H = quaternion_algebra(K, K(-1), a)
+  A, AtoH = Hecke.restrict_scalars(H, QQ)
+  Z, ZtoA = center(A)
+  D = Hecke.product_decomposition(Hecke.Field, Z)
+  pi = Hecke.projection(D, 1)
+  a_image = pi(preimage(ZtoA, preimage(AtoH, H(a))))
+  places = real_places(codomain(pi))
+  nonsplit = only(p for p in places if sign(a_image, p) < 0)
+  @test AlgebraOrders._nonsplit_real_places(A, ZtoA, pi) == [nonsplit]
+end
+
 @testset "Locally free class groups with relative centers" begin
   K, a = quadratic_field(-5)
   R = maximal_order(K)
