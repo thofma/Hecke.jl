@@ -270,30 +270,30 @@ function pseudo_matrix(O::NumFieldOrder, m::AbstractAlgebra.MatElem{T}, c::Vecto
 end
 
 @doc raw"""
-    pseudo_matrix(m::Generic.Mat{AbsSimpleNumFieldElem}, c::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}) -> PMat{AbsSimpleNumFieldElem, AbsSimpleNumFieldOrderFractionalIdeal}
+    pseudo_matrix(m::Generic.Mat{<:AbsNumFieldElem}, c::Vector{<:AbsNumFieldOrderIdeal}) -> PMat
 
 Returns the (row) pseudo matrix representing the $Z_k$-module
  $$\sum c_i m_i$$
  where $c_i$ are the ideals in $c$ and $m_i$ the rows of $M$.
 """
-function pseudo_matrix(m::AbstractAlgebra.MatElem{AbsSimpleNumFieldElem}, c::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}})
+function pseudo_matrix(m::AbstractAlgebra.MatElem{T}, c::Vector{AbsNumFieldOrderIdeal{S, T}}) where {S <: Union{AbsSimpleNumField, AbsNonSimpleNumField}, T}
   @assert nrows(m) == length(c)
-  cc = map(z -> AbsSimpleNumFieldOrderFractionalIdeal(z, ZZRingElem(1)), c)
-  return PMat{AbsSimpleNumFieldElem, AbsSimpleNumFieldOrderFractionalIdeal}(m, cc)
+  cc = map(z -> AbsNumFieldOrderFractionalIdeal(z, ZZRingElem(1)), c)
+  return PMat{T, AbsNumFieldOrderFractionalIdeal{S, T}}(m, cc)
 end
 
 @doc raw"""
-    pseudo_matrix(m::Generic.Mat{AbsSimpleNumFieldOrderElem}, c::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}) -> PMat{AbsSimpleNumFieldElem, AbsSimpleNumFieldOrderFractionalIdeal}
+    pseudo_matrix(m::Generic.Mat{<:AbsNumFieldOrderElem}, c::Vector{<:AbsNumFieldOrderIdeal}) -> PMat
 
 Returns the (row) pseudo matrix representing the $Z_k$-module
  $$\sum c_i m_i$$
  where $c_i$ are the ideals in $c$ and $m_i$ the rows of $M$.
 """
-function pseudo_matrix(m::Generic.Mat{AbsSimpleNumFieldOrderElem}, c::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}})
+function pseudo_matrix(m::Generic.Mat{AbsNumFieldOrderElem{S, T}}, c::Vector{AbsNumFieldOrderIdeal{S, T}}) where {S <: Union{AbsSimpleNumField, AbsNonSimpleNumField}, T}
   @assert nrows(m) == length(c)
   mm = change_base_ring(nf(base_ring(m)), m)
-  cc = map(z -> AbsSimpleNumFieldOrderFractionalIdeal(z, ZZRingElem(1)), c)
-  return PMat{AbsSimpleNumFieldElem, AbsSimpleNumFieldOrderFractionalIdeal}(mm, cc)
+  cc = map(z -> AbsNumFieldOrderFractionalIdeal(z, ZZRingElem(1)), c)
+  return PMat{T, AbsNumFieldOrderFractionalIdeal{S, T}}(mm, cc)
 end
 
 @doc raw"""
@@ -331,8 +331,6 @@ function pseudo_matrix(c::Vector{S}) where S
    m = identity_matrix(K, length(c))
    return pseudo_matrix(m, c)
 end
-
-pseudo_matrix(c::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}) = pseudo_matrix(map(z -> AbsSimpleNumFieldOrderFractionalIdeal(z, ZZRingElem(1)), c))
 
 function number_of_rows(m::PMat)
   return number_of_rows(m.matrix)
