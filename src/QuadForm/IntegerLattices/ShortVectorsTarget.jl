@@ -1138,11 +1138,32 @@ end
   return mod!.(u, moduli)
 end
 
+# The entries of column i of A have to be residues modulo moduli[i].
 @inline function __mul_mod!(u::S, v::S, A::Matrix{Int}, moduli::S) where {S<:LinearAlgebra.Adjoint{Int, Vector{Int}}}
   #@assert length(v) == nrows(A)
   #@assert ncols(A)==length(moduli)==length(u)
-  u = LinearAlgebra.mul!(u, v, A)
-  u .= mod.(u, moduli)
+  # The moduli can be close to typemax(Int), so that v*A may overflow before
+  # it is reduced. No partial sum does if the sum of the absolute values of
+  # the entries of v, times the largest modulus, fits.
+  size = Int128(0)
+  for x in v
+    size += abs(Int128(x))
+  end
+  if size <= div(typemax(Int), maximum(moduli; init = 1))
+    u = LinearAlgebra.mul!(u, v, A)
+    u .= mod.(u, moduli)
+  else
+    # With 128 bits and a reduction after every product: the sum stays below
+    # the modulus, and a product of two machine integers below 2^126.
+    for i in 1:length(u)
+      m = moduli[i]
+      acc = Int128(0)
+      for k in 1:length(v)
+        acc = mod(acc + widemul(v[k], A[k, i]), m)
+      end
+      u[i] = Int(acc)
+    end
+  end
   return u'
 end
 
