@@ -129,6 +129,28 @@
       end
     end
 
+    @testset "Non-simple absolute number fields (issue #2634)" begin
+      # pseudo_matrix only special-cased AbsSimpleNumField when converting
+      # an all-integral coefficient vector to fractional ideals, so for a
+      # non-simple field the integral ideals were stored unconverted and
+      # pseudo_hnf_kb! later failed to convert a fractional ideal back
+      # into that slot.
+      L, = number_field([x^2 - 2, x^2 - 5])
+      OL = maximal_order(L)
+      P = prime_decomposition(OL, 11)[1][1]
+
+      c = [1 * OL, 1 * OL, P, 1 * OL]
+      @test eltype(c) == Hecke.AbsNumFieldOrderIdeal{AbsNonSimpleNumField, AbsNonSimpleNumFieldElem}
+
+      pm = pseudo_matrix(identity_matrix(L, 4), c)
+      @test eltype(pm.coeffs) <: Hecke.AbsNumFieldOrderFractionalIdeal
+
+      pm2 = pseudo_matrix(identity_matrix(L, 4), [fractional_ideal(OL, I) for I in c])
+      @test pm == pm2
+
+      @test pseudo_hnf(pm, :lowerleft) == pseudo_hnf(pm2, :lowerleft)
+    end
+
     @testset "Field towers" begin
       f = x^2 + 36*x + 16
       K,  a = number_field(f, "a")
