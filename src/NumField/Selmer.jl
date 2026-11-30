@@ -84,9 +84,12 @@ function pselmer_group_fac_elem(p::Int, S::Vector{<:AbsNumFieldOrderIdeal{AbsSim
     h = hom(U, A, [A([valuation(mU(g), pi) for pi = D]) for g = gens(U)])
     k, mk = kernel(h)
   end
-  #so k should be the SelmerGroup...
-  #sorry: k mod p*k is it.
-  Sel0, mSel0 = quo(k, p .* gens(k))
+  # For T = S union D, the T-class group has order prime to p. The
+  # Kummer exact sequence then gives K(T, p) = U/pU. See Cremona and
+  # Lingham, Section 2, https://johncremona.github.io/papers/egros.pdf.
+  # Vanishing valuations modulo p at D cut out K(S, p) as the image of
+  # k in U/pU. Since pU is contained in k, this image is k/pU.
+  Sel0, mSel0 = quo(k, [preimage(mk, p * g) for g in gens(U)])
   Sel, m = snf(Sel0)
   mSel = mSel0 * pseudo_inv(m)
 
