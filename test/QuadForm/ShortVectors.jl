@@ -363,6 +363,24 @@ end
     x = Hecke.__enumerate_gram(Hecke.FinckePohstInt, M, nothing, 4, ZZRingElem, identity, identity, ZZRingElem)
     @test length(x) == 8
   end
+
+  # elementary divisors of the gluing close to 2^60: the residues modulo them
+  # are computed exactly, so no basis vector is lost
+  let
+    h = 2^17
+    A = ZZ[2300003 766668; 766668 2300006]
+    B = ZZ[2300009 766671; 766671 2300014]
+    G = diagonal_matrix(h * A, (h + 1) * B)
+    D = diagonal_matrix(ZZ, [-1, 1, 1, 1])
+    L1 = integer_lattice(; gram = lll_gram(G))
+    L2 = integer_lattice(; gram = lll_gram(D * G * D))
+    fl, out1, out2 = Hecke.short_vectors_with_condition(Int, L1, L2)
+    @test fl
+    for V in (first.(out1[1]), first.(out2[1]))
+      @test all(i -> any(v -> count(!iszero, v) == 1 && abs(v[i]) == 1, V), 1:4)
+    end
+    @test is_isometric(L1, L2)
+  end
 end
 
 @testset "Theta series" begin
