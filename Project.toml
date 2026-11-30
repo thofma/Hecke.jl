@@ -26,7 +26,7 @@ PolymakeExt = "Polymake"
 SparseArraysExt = "SparseArrays"
 
 [compat]
-AbstractAlgebra = "0.51.1"
+AbstractAlgebra = "0.52.0"
 Artifacts = "1.10"
 Dates = "1.10"
 Distributed = "1.10"
