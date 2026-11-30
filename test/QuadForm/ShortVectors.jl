@@ -351,7 +351,9 @@ end
     G = B * D * transpose(B)
     L = integer_lattice(gram=G)
     vectors, _, _ = Hecke.short_vectors_with_condition(Int, L)
+    exact_vectors, _, _ = Hecke.short_vectors_with_condition(ZZRingElem, L)
     @test length(vectors) == 8
+    @test Set((ZZ.(v), ZZ.(norms)) for (v, norms) in vectors) == Set(exact_vectors)
     for (v, norms) in vectors
       w = matrix(ZZ, 1, 4, v)
       @test (w * G * transpose(w))[1, 1] == norms[1]

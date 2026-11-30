@@ -606,18 +606,32 @@ function _postprocess_short_vectors_with_condition(::Type{CoeffType},
                                                    signs::Vector{Int},
                                                    target_invariants,
                                                    short_vectors) where {CoeffType}
-  _B, d = integral_split(B, ZZ)
-  B_int, d_int, coordinate_bound = if CoeffType === Int && fits(Int, d)
-    # Bound the absolute column sums by 2^matrix_bits to protect partial sums
-    # before division and to leave room for sign normalization.
-    matrix_bits = maximum(nbits, _B) + nbits(max(0, nrows(_B) - 1))
-    # Divide typemax(Int) by 2^matrix_bits, rounding down, to bound abs(z[i]).
+  A, d = integral_split(B, ZZ)
+  if CoeffType === Int && fits(Int, d)
+    # Bound the partial sums of z*A and leave room for sign normalization.
+    matrix_bits = maximum(nbits, A) + nbits(max(0, nrows(A) - 1))
     bound = typemax(Int) >> matrix_bits
-    B_small = bound > 0 ? _int_matrix_with_overflow(_B, ZZ()) : nothing
-    (B_small, Int(d), bound)
-  else
-    (nothing, 1, 0)
+    if bound > 0 &&
+       all(z -> all(x -> -bound <= x <= bound, parent(z)),
+           Iterators.flatten(values(short_vectors)))
+      A = _int_matrix_with_overflow(A, ZZ())
+      d = Int(d)
+    end
   end
+  return _postprocess_short_vectors_with_condition(
+    CoeffType, A, d, denoms, gramZZ, grams, signs, target_invariants,
+    short_vectors)
+end
+
+function _postprocess_short_vectors_with_condition(
+    ::Type{CoeffType}, A::Union{Matrix{Int}, ZZMatrix},
+    d::Union{Int, ZZRingElem}, denoms::Vector{ZZRingElem}, gramZZ::ZZMatrix,
+    grams::Vector{ZZMatrix}, signs::Vector{Int}, target_invariants,
+    short_vectors) where {CoeffType}
+  divide = !isone(d)
+  use_buffers = A isa ZZMatrix && CoeffType === Int
+  z_buf = use_buffers ? zeros_array(ZZ, nrows(A)) : nothing
+  v_buf = use_buffers ? zeros_array(ZZ, ncols(A)) : nothing
 
   lcmd = lcm(denoms)
   sc = div.(lcmd, denoms)
@@ -660,25 +674,35 @@ function _postprocess_short_vectors_with_condition(::Type{CoeffType},
     for z in short_vectors[b]
       i = i+1
       # Transform back to the basis of L.
-      if B_int !== nothing &&
-         all(x -> -coordinate_bound <= x <= coordinate_bound, __not_adj(z))
-        vv = __not_adj(z * B_int)
-        if !isone(d_int)
-          vv .= divexact.(vv, d_int)
+      if A isa Matrix{Int}
+        vv = parent(z * A)
+        if divide
+          vv .= divexact.(vv, d)
         end
-        vv, _sign = _canonicalize_with_data!(vv)
       else
-        z_exact = convert(Vector{ZZRingElem}, __not_adj(z))
-        vv_exact = divexact.(z_exact * _B, d)
-        vv_exact, _sign = _canonicalize_with_data!(vv_exact)
-        vv = convert(Vector{CoeffType}, vv_exact)
+        if use_buffers
+          z_buf .= set!.(z_buf, parent(z))
+          z_exact = z_buf
+          vv = v_buf
+        else
+          z_exact = z
+          vv = zeros_array(ZZ, ncols(A))
+        end
+        mul!(vv, z_exact, A)
+        if divide
+          for x in vv
+            exact, _ = divides!(x, x, d)
+            exact || throw(ArgumentError("Not an exact division"))
+          end
+        end
       end
+      vv, _sign = _canonicalize_with_data!(vv)
       if isone(_sign)
         invariants[i] = invariant
       else
         invariants[i] = minus_invariant
       end
-      output[i] = (vv, copy(nrm))
+      output[i] = (convert(Vector{CoeffType}, vv), copy(nrm))
     end
   end
 
