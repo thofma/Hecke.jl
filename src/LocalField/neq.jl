@@ -1199,7 +1199,7 @@ function additive_quotient(pi::T, k::Int) where T<:Union{LocalFieldElem, PadicFi
     end
     @assert fl
     =#
-    return A(map(lift, d))
+    return A([lift(ZZ, x) for x = d])
   end
   return A, map_from_func(A, K, from_A, to_A)
 end
