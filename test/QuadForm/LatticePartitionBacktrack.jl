@@ -409,4 +409,16 @@
   fl, U = PB.isometry([identity_matrix(ZZ, n)], [identity_matrix(ZZ, n)], V, V)
   @test fl && U * transpose(U) == 1
 
+  # two vectors with different norms and the same colour, which is computed
+  # modulo 2^64 from several forms: both sets are cut by the same norm
+  q = 15_418_833_190
+  G = ZZ[2_810_020_972 0 0; 0 (q - 1) (q >> 1); 0 (q >> 1) q]
+  D = ZZ[1 0 0; 0 -1 0; 0 0 1]
+  L = integer_lattice(; gram = G)
+  M = integer_lattice(; gram = D * G * D)
+  @test is_isometric(L, M)
+  @test is_isometric_with_isometry(L, L)[1]
+  fl, T = is_isometric_with_isometry(L, M)
+  @test fl && T * gram_matrix(M) * transpose(T) == gram_matrix(L)
+
 end

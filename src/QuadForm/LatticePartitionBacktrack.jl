@@ -240,6 +240,9 @@ import ..Hecke: @req, @vprintln, GrowingSubspace, RowSpan, ZZ, ZZLat,
 # maps the set to itself and respects the colours; this is checked for every
 # automorphism which is found, see `is_isometry`.
 #
+# `cutoff` is the largest norm with respect to the first form in the set if
+# the set was cut down by that norm, and `nothing` otherwise.
+#
 # `tables[j]` caches the scalar products of all points with v_j, see
 # `tabulate!`.
 # A set of points, by their indices: the point with index i is in the set if
@@ -294,6 +297,7 @@ struct ShortVectors
   complete::Bool
   derived::Bool
   everything::Bool
+  cutoff::Union{Int, Nothing}
   tables::Vector{Table}
   work::Vector{Int}
   budget::Base.RefValue{Int}
@@ -413,8 +417,9 @@ end
 #     basis.
 #   * If there are no labels, the vectors up to the smallest norm for which
 #     they generate the lattice are kept.
-#   * If an isometry from `source` onto this lattice is sought, the vectors
-#     with a colour occurring in `source` are kept.
+#   * If an isometry from `source` onto this lattice is sought, the same
+#     rule is applied as for `source`: the vectors up to the norm at which
+#     `source` was cut, or those with a colour occurring in `source`.
 #
 # In each case the set is mapped to itself by all automorphisms, and onto
 # the set of `source` by all isometries. It is essential that the set
@@ -452,7 +457,20 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
   # the vectors one of whose signs has a colour which is needed
   coloured(needed) = Int[j for j in 1:length(list)
                          if plus[j] in needed || minus[j] in needed]
-  if source !== nothing
+  # the norms with respect to the first form
+  function norms()
+    gram_vectors = length(exact_forms) == 1 ? all_form_vectors :
+                     compress_forms(exact_forms[1:1])[1] * all_vectors
+    return Int[sum(all_vectors[i, j] * gram_vectors[i, j] for i in 1:n)
+               for j in 1:length(list)]
+  end
+  cutoff = nothing
+  if source !== nothing && source.cutoff !== nothing
+    # The source was cut down by the norm: so is this set, by the same
+    # norm. The colours would not do, since different norms can have the
+    # same colour.
+    keep = findall(<=(source.cutoff), norms())
+  elseif source !== nothing
     keep = coloured(Set(source.palette))
   elseif everything
     keep = collect(1:length(list))
@@ -467,9 +485,9 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
     end
     keep = coloured(needed)
   else
-    gram = compress_forms(exact_forms[1:1])[1]
-    keep = shortest_generating(all_vectors, length(exact_forms) == 1 ?
-                                 all_form_vectors : gram * all_vectors)
+    N = norms()
+    keep = shortest_generating(all_vectors, N)
+    cutoff = maximum(view(N, keep); init = 0)
   end
   nv = length(keep)
   palette = source === nothing ?
@@ -502,21 +520,17 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
                       source !== nothing ? source.complete :
                         !everything && (invariant || (!labelled && !given)),
                       invariant,
-                      everything,
+                      everything, cutoff,
                       fill(Table(Int[], PointSet[]), nv),
                       zeros(Int, nv), Ref(8 * cache_max_bytes), zeros(Int, n))
 end
 
 # The indices of the columns of `vectors` up to the smallest norm N for which
-# the vectors of norm at most N generate the lattice; `gram_vectors` is the
-# product of the Gram matrix with `vectors`. This set only depends on the
+# the vectors of norm at most N generate the lattice; `norms` are their norms
+# with respect to the first form. This set only depends on the
 # lattice and not on its basis, which `canonical_form` relies on.
-function shortest_generating(vectors::Matrix{Int}, gram_vectors::Matrix{Int})
+function shortest_generating(vectors::Matrix{Int}, norms::Vector{Int})
   n, nv = size(vectors)
-  norms = zeros(Int, nv)
-  for j in 1:nv, i in 1:n
-    norms[j] += vectors[i, j] * gram_vectors[i, j]
-  end
   # The standard basis vectors generate. If they are all there, N is at most
   # their largest norm, and only smaller norms have to be tried.
   units = Int[j for j in 1:nv if count(!iszero, view(vectors, :, j)) == 1 &&
