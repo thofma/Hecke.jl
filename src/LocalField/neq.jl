@@ -1190,6 +1190,15 @@ function additive_quotient(pi::T, k::Int) where T<:Union{LocalFieldElem, PadicFi
   function to_A(x::T)
     cf = ZZRingElem[]
     d = absolute_coordinates(x)
+    #=
+    fl = all(i->precision(d[i]) >= valuation(ab_inv[i], p), 1:length(d))
+    if !fl
+      @show [(precision(d[i]), valuation(ab_inv[i], p)) for i=1:length(d)]
+      @show ab_inv, x, d
+      @show pi, k
+    end
+    @assert fl
+    =#
     return A(map(lift, d))
   end
   return A, map_from_func(A, K, from_A, to_A)
@@ -1204,15 +1213,26 @@ the usual map.
 In short: (1+pi^a Z_K)/(1+pi^b Z_K) as an abelian group.
 """
 function one_units_a_b(pi::T, a::Int, b::Int) where T <:Union{LocalFieldElem, PadicFieldElem,QadicFieldElem}
-
   @assert a < b <= 2*a
+  pr = precision(pi)
+  e = absolute_ramification_index(parent(pi))
+  local o
+  setprecision(parent(pi), pr) do
+    o = one(parent(pi))
+  end
+  @assert precision(o) >= pr
   A, mA = additive_quotient(pi, b-a)
-  pi_a = pi^a
+  pi_a = uniformizer(parent(pi), a; prec = pr+a+e)
+  pi_ia = uniformizer(parent(pi), -a; prec = pr+a+e)
+#  @assert precision(pi_a*pi_ia) >= pr - a
   function from_A(a::FinGenAbGroupElem)
-    return 1+pi_a*mA(a)
+    return o+pi_a*mA(a)
   end
   function to_A(x::T)
-    return preimage(mA, divexact(x-1, pi_a))
+#    a1 = (x-o)*pi_ia
+#    a2 = divexact(x-o, pi^a)
+#    @show a1==a2, a, b, iszero(a1) || valuation(a1), precision(a1), precision(a2), precision(pi_a)
+return preimage(mA, (x-o)*pi_ia)
   end
   return A, map_from_func(A, parent(pi), from_A, to_A)
 end
@@ -1279,13 +1299,22 @@ function one_unit_group(K, k::Int = precision(K))
     return a
   end
   l = 2
+  e = absolute_ramification_index(K)
+  first = l<e
   while l<k
-    l2 = min(k, 2*l)
+    if first && 2*l>= e
+      first = false
+      l2 = e
+    else
+      @assert l < e || l % e == 0
+      l2 = min(k, 2*l)
+    end
     b = one_units_a_b(pi, l, l2)[2]
     a = exact_sequence(b, a)
     l = l2
   end
-  return domain(a), a
+  s, ms = snf(domain(a))
+  return s, ms*a
 end
 
 function teichmuller(a::LocalFieldElem)
