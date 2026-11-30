@@ -606,15 +606,32 @@ function _postprocess_short_vectors_with_condition(::Type{CoeffType},
                                                    signs::Vector{Int},
                                                    target_invariants,
                                                    short_vectors) where {CoeffType}
-  if CoeffType===ZZRingElem
-    _B = numerator(B)
-    d = denominator(B)
-  else
-    tmpZZ = ZZ()
-    _BZZ,dBZZ = integral_split(B,ZZ)
-    _B = _int_matrix_with_overflow(_BZZ, tmpZZ)
-    d = CoeffType(dBZZ)
+  A, d = integral_split(B, ZZ)
+  if CoeffType === Int && fits(Int, d)
+    # Bound the partial sums of z*A and leave room for sign normalization.
+    matrix_bits = maximum(nbits, A) + nbits(max(0, nrows(A) - 1))
+    bound = typemax(Int) >> matrix_bits
+    if bound > 0 &&
+       all(z -> all(x -> -bound <= x <= bound, parent(z)),
+           Iterators.flatten(values(short_vectors)))
+      A = _int_matrix_with_overflow(A, ZZ())
+      d = Int(d)
+    end
   end
+  return _postprocess_short_vectors_with_condition(
+    CoeffType, A, d, denoms, gramZZ, grams, signs, target_invariants,
+    short_vectors)
+end
+
+function _postprocess_short_vectors_with_condition(
+    ::Type{CoeffType}, A::Union{Matrix{Int}, ZZMatrix},
+    d::Union{Int, ZZRingElem}, denoms::Vector{ZZRingElem}, gramZZ::ZZMatrix,
+    grams::Vector{ZZMatrix}, signs::Vector{Int}, target_invariants,
+    short_vectors) where {CoeffType}
+  divide = !isone(d)
+  use_buffers = A isa ZZMatrix && CoeffType === Int
+  z_buf = use_buffers ? zeros_array(ZZ, nrows(A)) : nothing
+  v_buf = use_buffers ? zeros_array(ZZ, ncols(A)) : nothing
 
   lcmd = lcm(denoms)
   sc = div.(lcmd, denoms)
@@ -656,15 +673,36 @@ function _postprocess_short_vectors_with_condition(::Type{CoeffType},
     nrm[1] = divexact(dot(sc, nrm_orig),lcmd)  # since we set grams[1] = gramL
     for z in short_vectors[b]
       i = i+1
-      # transform back to the basis of L
-      vv = divexact.(__not_adj(z*_B), d)
-      vv, _sign = _canonicalize_with_data!(vv)  # why do we canonicalize here?
+      # Transform back to the basis of L.
+      if A isa Matrix{Int}
+        vv = parent(z * A)
+        if divide
+          vv .= divexact.(vv, d)
+        end
+      else
+        if use_buffers
+          z_buf .= set!.(z_buf, parent(z))
+          z_exact = z_buf
+          vv = v_buf
+        else
+          z_exact = z
+          vv = zeros_array(ZZ, ncols(A))
+        end
+        mul!(vv, z_exact, A)
+        if divide
+          for x in vv
+            exact, _ = divides!(x, x, d)
+            exact || throw(ArgumentError("Not an exact division"))
+          end
+        end
+      end
+      vv, _sign = _canonicalize_with_data!(vv)
       if isone(_sign)
         invariants[i] = invariant
       else
         invariants[i] = minus_invariant
       end
-      output[i] = (vv, copy(nrm))
+      output[i] = (convert(Vector{CoeffType}, vv), copy(nrm))
     end
   end
 
