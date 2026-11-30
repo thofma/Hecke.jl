@@ -155,6 +155,21 @@
     end
   end
 
+  # A basis which is kept although it is not reduced, since reduction does
+  # not lower the largest diagonal entry: the two summands have the
+  # automorphisms -1 only, so the order is 4 in every basis.
+  let
+    A = ZZ[2300003 766667; 766667 4600007]
+    B = ZZ[2300009 766669; 766669 4600019]
+    F = diagonal_matrix(A, B)
+    for (i, j) in ((1, 3), (3, 1))
+      U = identity_matrix(ZZ, 4)
+      U[i, j] = 1
+      L = integer_lattice(; gram = U * F * transpose(U))
+      @test automorphism_group_order(L) == 4
+    end
+  end
+
   # The complement of the roots can have norms beyond machine integers; then
   # the roots of norm greater than 2 are not looked for.
   let
