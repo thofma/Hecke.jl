@@ -694,3 +694,25 @@ end
     @test length(genus_representatives(L)) == 2
   end
 end
+
+@testset "Fix improper spinor genera enumeration for special indefinite genera" begin
+  P = ZZ(17 * 89)
+  L = integer_lattice(; gram=diagonal_matrix(QQ, QQ.([1, -P^2, P^4])))
+  R = genus_representatives(L)
+  @test length(R) == 4
+  classes = Int[]
+  for i in eachindex(R)
+    isnothing(findfirst(j -> is_isometric(R[i], R[j]), classes)) && push!(classes, i)
+  end
+  @test length(classes) == 4
+
+  P = ZZ(17 * 89 * 409)
+  L = integer_lattice(; gram=diagonal_matrix(QQ, QQ.([1, -P^2, P^4])))
+  R = genus_representatives(L)
+  @test length(R) == 8
+  classes = Int[]
+  for i in eachindex(R)
+    isnothing(findfirst(j -> is_isometric(R[j], R[i]), classes)) && push!(classes, i)
+  end
+  @test length(classes) == 8
+end
