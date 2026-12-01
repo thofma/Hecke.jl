@@ -177,14 +177,13 @@ function _basis_coord_nonneg(x::AbsSimpleNumFieldOrderElem)
   return true
 end
 
+function rand(rng::AbstractRNG, M::Generic.MatSpace{AbsSimpleNumFieldOrderElem},
+              B::Union{Int, ZZRingElem})
+  return rand(rng, make(M, B))
+end
+
 function rand(M::Generic.MatSpace{AbsSimpleNumFieldOrderElem}, B::Union{Int, ZZRingElem})
-  z = M()
-  for i in 1:nrows(z)
-    for j in 1:ncols(z)
-      z[i, j] = Hecke.rand(Hecke.base_ring(M), B)
-    end
-  end
-  return z
+  return rand(Random.default_rng(), M, B)
 end
 
 ==(P::PMat, Q::PMat) = P.matrix == Q.matrix && P.coeffs == Q.coeffs
@@ -270,30 +269,30 @@ function pseudo_matrix(O::NumFieldOrder, m::AbstractAlgebra.MatElem{T}, c::Vecto
 end
 
 @doc raw"""
-    pseudo_matrix(m::Generic.Mat{AbsSimpleNumFieldElem}, c::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}) -> PMat{AbsSimpleNumFieldElem, AbsSimpleNumFieldOrderFractionalIdeal}
+    pseudo_matrix(m::Generic.Mat{<:AbsNumFieldElem}, c::Vector{<:AbsNumFieldOrderIdeal}) -> PMat
 
 Returns the (row) pseudo matrix representing the $Z_k$-module
  $$\sum c_i m_i$$
  where $c_i$ are the ideals in $c$ and $m_i$ the rows of $M$.
 """
-function pseudo_matrix(m::AbstractAlgebra.MatElem{AbsSimpleNumFieldElem}, c::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}})
+function pseudo_matrix(m::AbstractAlgebra.MatElem{T}, c::Vector{AbsNumFieldOrderIdeal{S, T}}) where {S <: Union{AbsSimpleNumField, AbsNonSimpleNumField}, T}
   @assert nrows(m) == length(c)
-  cc = map(z -> AbsSimpleNumFieldOrderFractionalIdeal(z, ZZRingElem(1)), c)
-  return PMat{AbsSimpleNumFieldElem, AbsSimpleNumFieldOrderFractionalIdeal}(m, cc)
+  cc = map(z -> AbsNumFieldOrderFractionalIdeal(z, ZZRingElem(1)), c)
+  return PMat{T, AbsNumFieldOrderFractionalIdeal{S, T}}(m, cc)
 end
 
 @doc raw"""
-    pseudo_matrix(m::Generic.Mat{AbsSimpleNumFieldOrderElem}, c::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}) -> PMat{AbsSimpleNumFieldElem, AbsSimpleNumFieldOrderFractionalIdeal}
+    pseudo_matrix(m::Generic.Mat{<:AbsNumFieldOrderElem}, c::Vector{<:AbsNumFieldOrderIdeal}) -> PMat
 
 Returns the (row) pseudo matrix representing the $Z_k$-module
  $$\sum c_i m_i$$
  where $c_i$ are the ideals in $c$ and $m_i$ the rows of $M$.
 """
-function pseudo_matrix(m::Generic.Mat{AbsSimpleNumFieldOrderElem}, c::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}})
+function pseudo_matrix(m::Generic.Mat{AbsNumFieldOrderElem{S, T}}, c::Vector{AbsNumFieldOrderIdeal{S, T}}) where {S <: Union{AbsSimpleNumField, AbsNonSimpleNumField}, T}
   @assert nrows(m) == length(c)
   mm = change_base_ring(nf(base_ring(m)), m)
-  cc = map(z -> AbsSimpleNumFieldOrderFractionalIdeal(z, ZZRingElem(1)), c)
-  return PMat{AbsSimpleNumFieldElem, AbsSimpleNumFieldOrderFractionalIdeal}(mm, cc)
+  cc = map(z -> AbsNumFieldOrderFractionalIdeal(z, ZZRingElem(1)), c)
+  return PMat{T, AbsNumFieldOrderFractionalIdeal{S, T}}(mm, cc)
 end
 
 @doc raw"""
@@ -331,8 +330,6 @@ function pseudo_matrix(c::Vector{S}) where S
    m = identity_matrix(K, length(c))
    return pseudo_matrix(m, c)
 end
-
-pseudo_matrix(c::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}) = pseudo_matrix(map(z -> AbsSimpleNumFieldOrderFractionalIdeal(z, ZZRingElem(1)), c))
 
 function number_of_rows(m::PMat)
   return number_of_rows(m.matrix)
@@ -452,20 +449,20 @@ function rand(rng::AbstractRNG, sp::SamplerTrivial{<:Make2{<:AbsNumFieldOrderEle
   return z
 end
 
-rand(I::AbsNumFieldOrderIdeal, B::Int) = rand(GLOBAL_RNG, I, B)
+rand(I::AbsNumFieldOrderIdeal, B::Int) = rand(Random.default_rng(), I, B)
 rand(rng::AbstractRNG, I::AbsNumFieldOrderIdeal, B::Int) = rand(rng, make(I, B))
 
 
 RandomExtensions.maketype(I::AbsSimpleNumFieldOrderFractionalIdeal, ::Int) = AbsSimpleNumFieldElem
 
 function rand(rng::AbstractRNG, sp::SamplerTrivial{<:Make2{AbsSimpleNumFieldElem,AbsSimpleNumFieldOrderFractionalIdeal,Int}})
-  I, B = sp[][1:2]
+  I, B = sp[][1:end]
   z = rand(rng, make(numerator(I), B))
   return divexact(elem_in_nf(z), denominator(I))::AbsSimpleNumFieldElem
   # type assert to help inference in Julia 1.0
 end
 
-rand(I::AbsSimpleNumFieldOrderFractionalIdeal, B::Int) = rand(GLOBAL_RNG, I, B)
+rand(I::AbsSimpleNumFieldOrderFractionalIdeal, B::Int) = rand(Random.default_rng(), I, B)
 rand(rng::AbstractRNG, I::AbsSimpleNumFieldOrderFractionalIdeal, B::Int) = rand(rng, make(I, B))
 
 @doc raw"""
