@@ -62,7 +62,9 @@
       for z in (3 * D(g) + D(one(G)), 3 * B(g) + B(one(G)))
         @test coeff(z, g) == 3
         @test coeff(z, gens(G)[2]) == 0
+        @test Set(support(z)) == Set([g, one(G)])
       end
+      @test isempty(support(zero(D))) && isempty(support(zero(B)))
       a = 2 * B(gens(G)[1]) + B(gens(G)[2])
       for g in G
         h = 3 * B(g)
@@ -379,6 +381,14 @@
     @test @inferred(coeff(x, g2)) == 2
     @test coeff(x, g3) == 0
     @test_throws ArgumentError coeff(x, gen(abelian_group([0, 0, 0]), 1))
+
+    # Support; mutating the returned group elements is harmless.
+    @test @inferred(support(x)) isa Vector{FinGenAbGroupElem}
+    @test Set(support(x)) == Set([g1, g2])
+    for g in support(x)
+      add!(g, g3)
+    end
+    @test Set(support(x)) == Set([g1, g2])
 
     # Characteristic
     @test characteristic(A) == 0

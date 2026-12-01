@@ -392,6 +392,22 @@ end
 getindex(a::GroupAlgebraElem{S, GroupAlgebra{S, T, U}}, g::U) where {S, T, U} =
   coeff(a, g)
 
+@doc raw"""
+    support(a::GroupAlgebraElem) -> Vector
+
+Return the group elements with nonzero coefficient in $a$.
+"""
+function support(a::GroupAlgebraElem)
+  A = parent(a)
+  # Copies, since the algebra stores the group elements as dictionary keys.
+  if _is_sparse(a)
+    return [deepcopy(A.base_to_group[i]) for (i, _) in _coeffs_sparse(a)]
+  else
+    ca = coefficients(a, copy = false)
+    return [deepcopy(A.base_to_group[i]) for i in 1:dim(A) if !iszero(ca[i])]
+  end
+end
+
 ################################################################################
 #
 #  Unsafe operations
