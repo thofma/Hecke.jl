@@ -421,4 +421,12 @@
   fl, T = is_isometric_with_isometry(L, M)
   @test fl && T * gram_matrix(M) * transpose(T) == gram_matrix(L)
 
+  # forms whose entries modulo 2^64 are all zero or the smallest machine
+  # integer: the search tells nothing apart, the exact check decides
+  F = ZZ(2)^62 * ZZ[1 0; 0 5]
+  fl, U = PB.isometry([2 * F, F], [2 * F, F])
+  @test fl && U * F * transpose(U) == F
+  @test PB.automorphism_group([2 * F, F])[2] == 4
+  @test !PB.isometry([2 * F, F], [2 * F, ZZ(2)^62 * ZZ[1 0; 0 3]])[1]
+
 end

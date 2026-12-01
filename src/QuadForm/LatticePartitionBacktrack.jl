@@ -487,7 +487,8 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
   else
     N = norms()
     keep = shortest_generating(all_vectors, N)
-    cutoff = maximum(view(N, keep); init = 0)
+    # The norms are computed modulo 2^64 and can be negative.
+    cutoff = maximum(view(N, keep))
   end
   nv = length(keep)
   palette = source === nothing ?
