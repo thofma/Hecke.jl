@@ -495,8 +495,17 @@ function _canonical_gram_matrix(L::ZZLat)
     # them. The Weyl group W is normal in O(M) and acts simply transitively
     # on the chambers, so O(M) is the semidirect product of W and the
     # stabilizer of the set.
-    roots = ZZMatrix[matrix(ZZ, 1, n, v) for (v, _) in vectors]
-    filter!(r -> (r * G1 * transpose(r))[1, 1] == 2, roots)
+    # The norms are computed with machine integers if no vector can make
+    # them overflow, which is decided once for all vectors.
+    entry = maximum(v -> maximum(abs, v[1]), vectors; init = 0)
+    if ZZ(n)^2 * maximum(abs, G1) * ZZ(entry)^2 < typemax(Int)
+      GInt = Matrix{Int}(G1)
+      is_root = v -> dot(v, GInt * v) == 2
+    else
+      is_root = v -> (r = matrix(ZZ, 1, n, v);
+                      (r * G1 * transpose(r))[1, 1] == 2)
+    end
+    roots = ZZMatrix[matrix(ZZ, 1, n, v) for (v, _) in vectors if is_root(v)]
     append!(gens, (_reflection(G1, v) for v in roots))
     types, _ = _root_lattice_recognition_fundamental(M, roots)
     order *= _weyl_group_order(types)

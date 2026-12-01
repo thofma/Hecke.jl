@@ -224,6 +224,7 @@ import ..Hecke: @req, @vprintln, GrowingSubspace, RowSpan, ZZ, ZZLat,
 # `small_forms` are the forms as matrices of machine integers if all their
 # entries fit, and `form_size` is then the largest absolute value of an
 # entry; they serve the exact check of an isometry, see `preserves_forms`.
+# `vector_size` is the largest absolute value of a coordinate of a vector.
 # `gram_inverse` is for the inverses of automorphisms, see `inverse`; its
 # denominator is 0 as long as it has not been computed.
 # `derived` tells whether the caller asserted that the other forms are
@@ -285,7 +286,8 @@ struct ShortVectors
   exact_forms::Vector{ZZMatrix}
   small_forms::Vector{Matrix{Int}}
   form_size::Int
-  gram_inverse::Base.RefValue{Tuple{Matrix{Int}, Int}}
+  vector_size::Int
+  gram_inverse::Base.RefValue{Tuple{Matrix{Int}, Int, Int}}
   form::Matrix{Int}
   vectors::Matrix{Int}                  # n x nv, column j is v_j
   form_vectors::Matrix{Int}             # form * vectors
@@ -365,9 +367,21 @@ fits_int(A::ZZMatrix) =
   abs(@ccall libflint.fmpz_mat_max_bits(A::Ref{ZZMatrix})::Int) <
   Sys.WORD_SIZE - 1
 
-# The largest absolute value of the entries of `A`, or `typemax(Int)`.
-maxabs(A) = mapreduce(x -> x == typemin(Int) ? typemax(Int) : abs(x), max, A;
-                      init = 0)
+# The largest absolute value of the entries of `A`, or `typemax(Int)` if
+# that is the smallest machine integer.
+function maxabs(A::AbstractArray{Int})
+  low, high = 0, 0
+  @inbounds @simd for i in eachindex(A)
+    low = min(low, A[i])
+    high = max(high, A[i])
+  end
+  return low == typemin(Int) ? typemax(Int) : max(high, -low)
+end
+
+# Whether the product of the given non-negative integers is smaller than
+# `typemax(Int)`. It is computed in ZZ, so that it cannot overflow itself;
+# this is how every bound for machine integer arithmetic is decided.
+fits_product(factors...) = prod(ZZ, factors) < typemax(Int)
 
 # All non-zero vectors of norm at most `bound` with respect to the positive
 # definite form `G`, up to sign.
@@ -515,7 +529,8 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
   end
   return ShortVectors(exact_forms, small_forms,
                       maximum(maxabs, small_forms; init = 0),
-                      Ref((zeros(Int, 0, 0), 0)), form,
+                      maxabs(view(all_vectors, :, keep)),
+                      Ref((zeros(Int, 0, 0), 0, 0)), form,
                       nv == length(list) ? all_vectors : all_vectors[:, keep],
                       nv == length(list) ? all_form_vectors :
                         all_form_vectors[:, keep],
@@ -1451,7 +1466,8 @@ function record(S::ShortVectors, sequence::Vector{Int} = generators(S);
   # as for the standard basis. In general the Hermite normal form of B is
   # the identity matrix on top of zero rows.
   Bt = permutedims(B)
-  if m == n && ZZ(n) * ZZ(maxabs(B))^2 < typemax(Int) && isone(B * Bt)
+  if m == n && fits_product(n, S.vector_size, S.vector_size) &&
+     isone(B * Bt)
     reference.solver, reference.small_solver = matrix(ZZ, Bt), Bt
   else
     solver = sub(hnf_with_transform(matrix(ZZ, B))[2], 1:n, 1:m)
@@ -1530,9 +1546,10 @@ function is_isometry(walk::Walk)
     X[k, j] = sign(sequence[k]) * vectors[j, abs(sequence[k])]
   end
   B, solver = reference.matrix, reference.small_solver
-  # The bound is computed in ZZ, so that it cannot overflow itself.
+  # The entries of X and B are coordinates of vectors.
   if !isempty(solver) &&
-     ZZ(m) * maxabs(solver) * maxabs(X) * maxabs(B) * n < typemax(Int)
+     fits_product(m, maxabs(solver), target.vector_size, source.vector_size,
+                  n)
     M = solver * X
     (m == n || B * M == X) || return false
   else
@@ -1583,8 +1600,9 @@ end
 # The inverse of the matrix `M` of an automorphism. It preserves the first
 # form G, so its inverse is G * transpose(M) * inverse(G). The inverse of G
 # is computed once, as an integer matrix N and a denominator d with
-# G * N == d; then the inverse of an automorphism costs two products of
-# matrices of machine integers, if no entry of them can overflow.
+# G * N == d, together with the largest absolute value of an entry of N;
+# then the inverse of an automorphism costs two products of matrices of
+# machine integers, if no entry of them can overflow.
 function inverse(S::ShortVectors, M::Matrix{Int})
   n = dim(S)
   if !isempty(S.small_forms)
@@ -1593,11 +1611,14 @@ function inverse(S::ShortVectors, M::Matrix{Int})
       N, d = pseudo_inv(S.exact_forms[1])
       small = fits(Int, d) &&
               fits_int(N)
-      S.gram_inverse[] = small ? (Matrix{Int}(N), Int(d)) : (G, -1)
+      S.gram_inverse[] = (G, -1, 0)
+      if small
+        N = Matrix{Int}(N)
+        S.gram_inverse[] = (N, Int(d), maxabs(N))
+      end
     end
-    N, d = S.gram_inverse[]
-    if d != -1 &&
-       ZZ(n)^2 * maxabs(G) * maxabs(M) * maxabs(N) < typemax(Int)
+    N, d, size_N = S.gram_inverse[]
+    if d != -1 && fits_product(n, n, S.form_size, maxabs(M), size_N)
       return divexact.(G * transpose(M) * N, d)
     end
   end
@@ -1624,7 +1645,7 @@ function preserves_forms(source::ShortVectors, target::ShortVectors,
   n = size(M, 1)
   entry = maxabs(M)
   if isempty(source.small_forms) || isempty(target.small_forms) ||
-     ZZ(n)^2 * target.form_size * ZZ(entry)^2 >= typemax(Int)
+     !fits_product(n, n, target.form_size, entry, entry)
     Z = matrix(ZZ, M)
     return all(Z * T * transpose(Z) == F for (F, T) in
                zip(source.exact_forms, target.exact_forms))
@@ -2134,7 +2155,7 @@ function respects_colours(source::ShortVectors, target::ShortVectors,
   # An image which does not fit into a machine integer is not a point of
   # `target`, but reduced modulo 2^64 it could be taken for one. So the
   # images are computed with machine integers only if no entry can overflow.
-  small = ZZ(dim(source)) * maxabs(M) * maxabs(source.vectors) < typemax(Int)
+  small = fits_product(dim(source), maxabs(M), source.vector_size)
   Mt = permutedims(M)
   Z = small ? zero_matrix(ZZ, 0, 0) : matrix(ZZ, Mt)
   for j in 1:nv
