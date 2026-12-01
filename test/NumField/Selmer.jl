@@ -26,4 +26,11 @@
     coordinate = preimage(mSel2, codomain(mSel2)(value))
     @test is_square(evaluate(mSel2(coordinate)) / value)
   end
+
+  # Auxiliary prime classes can be dependent modulo 2 in the class group.
+  M, _ = number_field(x^2 + 17, "c")
+  S5 = first.(prime_decomposition(maximal_order(M), 5))
+  Sel5, mSel5 = pselmer_group_fac_elem(2, S5)
+  @test order(Sel5) == 8
+  @test all(g -> iszero(g) || !is_square(evaluate(mSel5(g))), Sel5)
 end
