@@ -152,23 +152,6 @@ function (Q::Union{PadicField, QadicField, LocalField})(a::LocalFieldValuationRi
   return data(a)
 end
 
-(Q::QadicField)(a::PadicFieldElem) =  _map(Q, a) #TODO: do properly
-
-function _map(Q::QadicField, a::PadicFieldElem)
-  K = parent(a)
-  @assert prime(K) == prime(Q)
-  v = valuation(a)
-  if v >= 0
-    q = Q(lift(ZZ, a))
-    return setprecision(q, precision(a))
-  else
-    d = uniformizer(K)^-v
-    n = a*d
-    n1 = divexact(Q(lift(ZZ, n)), Q(lift(ZZ, d)))
-    return n1
-  end
-end
-
 ################################################################################
 #
 #  Printing
