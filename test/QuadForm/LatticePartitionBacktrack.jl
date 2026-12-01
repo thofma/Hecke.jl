@@ -429,4 +429,12 @@
   @test PB.automorphism_group([2 * F, F])[2] == 4
   @test !PB.isometry([2 * F, F], [2 * F, ZZ(2)^62 * ZZ[1 0; 0 3]])[1]
 
+  # images which only modulo 2^64 are points of the set
+  V = [(Int[2^62, 1], 0), (Int[2^62, 3], 0)]
+  S = PB.short_vectors([identity_matrix(ZZ, 2)], V, Int[], UInt[])
+  @test PB.respects_colours(S, S, Int[1 0; 0 1])
+  @test !PB.respects_colours(S, S, Int[5 0; 0 1])
+  @test_throws ArgumentError PB.short_vectors(
+    [identity_matrix(ZZ, 2)], [(Int[typemin(Int), 1], 0)], Int[], UInt[])
+
 end

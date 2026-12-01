@@ -223,6 +223,15 @@
               automorphism_group_generators(L; ambient_representation = false))
   end
 
+  # Long roots of type A_9 and norm 2^61: the scalar product of the highest
+  # root with twice the Weyl vector is 9 * 2^61, which is 2^61 modulo 2^64.
+  let
+    A9 = change_base_ring(ZZ, gram_matrix(root_lattice(:A, 9)))
+    G = diagonal_matrix(ZZ[3;;], ZZ(2)^60 * A9)
+    L = integer_lattice(; gram = G, cached = false)
+    @test automorphism_group_order(L) == 4 * factorial(10)
+  end
+
   # Entries beyond Int: the search first runs with Int entries allowing
   # overflows, which must not reject a candidate. Scaling a form changes
   # neither its automorphisms nor its isometries.

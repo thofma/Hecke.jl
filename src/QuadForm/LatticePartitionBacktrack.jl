@@ -439,6 +439,9 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
   for (j, v) in enumerate(list)
     all_vectors[:, j] = v
   end
+  # The negative of the smallest machine integer is not its negative.
+  @req !(typemin(Int) in all_vectors) (
+    "The coordinates of the vectors must be larger than typemin(Int)")
 
   # the colours of v_j and of -v_j
   all_form_vectors = form * all_vectors
@@ -523,7 +526,9 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
                       invariant,
                       everything, cutoff,
                       fill(Table(Int[], PointSet[]), nv),
-                      zeros(Int, nv), Ref(8 * cache_max_bytes), zeros(Int, n))
+                      zeros(Int, nv),
+                      Ref(8 * min(cache_max_bytes, typemax(Int) >> 3)),
+                      zeros(Int, n))
 end
 
 # The indices of the columns of `vectors` up to the smallest norm N for which
@@ -1446,7 +1451,7 @@ function record(S::ShortVectors, sequence::Vector{Int} = generators(S);
   # as for the standard basis. In general the Hermite normal form of B is
   # the identity matrix on top of zero rows.
   Bt = permutedims(B)
-  if m == n && isone(B * Bt)
+  if m == n && ZZ(n) * ZZ(maxabs(B))^2 < typemax(Int) && isone(B * Bt)
     reference.solver, reference.small_solver = matrix(ZZ, Bt), Bt
   else
     solver = sub(hnf_with_transform(matrix(ZZ, B))[2], 1:n, 1:m)
@@ -1566,8 +1571,7 @@ mutable struct Generator
   images::Vector{Int}
 end
 
-Generator(M::Matrix{Int}, inverse::Matrix{Int} = zeros(Int, 0, 0)) =
-  Generator(M, inverse, Int[])
+Generator(M::Matrix{Int}) = Generator(M, zeros(Int, 0, 0), Int[])
 
 function inverse(S::ShortVectors, g::Generator)
   if isempty(g.inverse) && !isempty(g.matrix)
@@ -1794,15 +1798,18 @@ function seed_stabilizer!(generators::Vector{Vector{Generator}},
     if sign * image(base[l]) in deeper
       failures += 1
     else
+      # The product is computed modulo 2^64. If it preserves the forms, it
+      # is the product over the integers: the quotient of the two is an
+      # isometry of a positive definite form, so of finite order, and
+      # congruent to the identity modulo 2^64, hence it is the identity.
       one = stabilizer[1].matrix^0
       s = prod(stabilizer[a].matrix for a in first) *
           prod(inverse(S, stabilizer[a]) for a in Iterators.reverse(last);
                init = one)
-      back = prod(stabilizer[a].matrix for a in last; init = one) *
-             prod(inverse(S, stabilizer[a])
-                  for a in Iterators.reverse(first))
-      preserves_forms(S, S, s) || error("Schreier generator is not exact")
-      push!(generators[l], Generator(sign * s, sign * back))
+      preserves_forms(S, S, s) ||
+        error("the entries of an automorphism do not fit into a machine " *
+              "integer")
+      push!(generators[l], Generator(sign * s))
       filter!(entry -> entry.first > l, known)
       failures = 0
     end
@@ -2124,8 +2131,22 @@ end
 function respects_colours(source::ShortVectors, target::ShortVectors,
                           M::Matrix{Int})
   nv = number_of_vectors(source)
+  # An image which does not fit into a machine integer is not a point of
+  # `target`, but reduced modulo 2^64 it could be taken for one. So the
+  # images are computed with machine integers only if no entry can overflow.
+  small = ZZ(dim(source)) * maxabs(M) * maxabs(source.vectors) < typemax(Int)
+  Mt = permutedims(M)
+  Z = small ? zero_matrix(ZZ, 0, 0) : matrix(ZZ, Mt)
   for j in 1:nv
-    q = find_point(target, transpose(M) * view(source.vectors, :, j))
+    v = view(source.vectors, :, j)
+    if small
+      w = Mt * v
+    else
+      z = Z * ZZRingElem[ZZ(x) for x in v]
+      all(x -> fits(Int, x), z) || return false
+      w = Int[Int(x) for x in z]
+    end
+    q = find_point(target, w)
     q == 0 && return false
     target.colours[index(target, q)] == source.colours[j] || return false
     target.colours[index(target, -q)] == source.colours[nv + j] ||

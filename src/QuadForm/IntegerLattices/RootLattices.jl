@@ -756,6 +756,9 @@ function _append_long_roots!(fundamental_roots::Vector{ZZMatrix}, G::ZZMatrix, G
     end
     fits_Int || break
     isempty(roots) && break
+    # `_fundamental_roots` compares scalar products of a root with twice the
+    # Weyl vector, which are at most 2 * m * length(roots) in absolute value.
+    2 * ZZ(m) * length(roots) < typemax(Int) || break
     append!(fundamental_roots, (matrix(ZZ, 1, n, r) for r in _fundamental_roots(roots, GInt)))
   end
   return fundamental_roots
