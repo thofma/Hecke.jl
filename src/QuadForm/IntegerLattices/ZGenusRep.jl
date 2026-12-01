@@ -958,11 +958,7 @@ function spinor_genera_in_genus(L::ZZLat)
   primes = improper_spinor_generators(genus(L))
   for p in primes
     N = only(_neighbours(L, p; mode=:spinor_generators))
-    for i in 1:length(res)
-      M = res[i]
-      LL = lll(intersect(p*M+N, 1//p*M))
-      push!(res, LL)
-    end
+    push!(res, N)
   end
   set_attribute!(L, :number_of_spinor_genera_in_genus, length(res))
   return res
