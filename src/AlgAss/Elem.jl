@@ -1428,6 +1428,19 @@ function coeff(a::GroupAlgebraElem, i::Int)
   end
 end
 
+@doc raw"""
+    length(a::AbstractAssociativeAlgebraElem) -> Int
+
+Return the number of nonzero coefficients of $a$ in the basis of `parent(a)`.
+"""
+function Base.length(a::AbstractAssociativeAlgebraElem)
+  if _is_sparse(a)
+    return length(_coeffs_sparse(a))
+  else
+    return count(!iszero, coefficients(a, copy = false))
+  end
+end
+
 ################################################################################
 #
 #  Denominator
