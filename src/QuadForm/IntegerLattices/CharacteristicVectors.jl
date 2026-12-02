@@ -449,7 +449,7 @@ unimodular matrix `T` with `T*G*transpose(T) == C`, such that `C` only depends
 on the isometry class of `L`: two definite lattices are isometric if and only
 if their matrices `C` are equal. Generators of the group of all `g` with
 `g*G*transpose(g) == G` and its order are returned as well; with
-`automorphisms = false` they are not computed and `nothing` is returned for
+`compute_group = false` they are not computed and `nothing` is returned for
 them, which is faster.
 
 Write `G = s*G1` with `G1` integral, primitive and positive definite. Then
@@ -463,7 +463,7 @@ determined by the lattice up to its Weyl group; see
 !!! note
     The matrix `C` may change between different versions of Hecke.
 """
-function _canonical_gram_matrix(L::ZZLat; automorphisms::Bool = true)
+function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
   @req is_definite(L) "Lattice must be definite"
   G = gram_matrix(L)
   n = rank(L)
@@ -487,12 +487,12 @@ function _canonical_gram_matrix(L::ZZLat; automorphisms::Bool = true)
     # canonical, and O(M) is the product of O(S) and O(K).
     S, K, gensS, orderS = _norm_one_sublattice_automorphism_group(M, sv)
     k = rank(S)
-    CK, TK, gensK, orderK = _canonical_gram_matrix(K; automorphisms)
+    CK, TK, gensK, orderK = _canonical_gram_matrix(K; compute_group)
     BS = change_base_ring(ZZ, basis_matrix(S))
     BK = change_base_ring(ZZ, basis_matrix(K))
     C1 = diagonal_matrix(identity_matrix(QQ, k), CK)
     T = vcat(BS, TK * BK)
-    automorphisms || return s * C1, T * T1, none...
+    compute_group || return s * C1, T * T1, none...
     B = vcat(BS, BK)
     Binv = inv(B)
     gens = ZZMatrix[Binv * diagonal_matrix(g, identity_matrix(ZZ, n - k)) * B
@@ -504,9 +504,9 @@ function _canonical_gram_matrix(L::ZZLat; automorphisms::Bool = true)
     vectors, labels, types = _labelled_reduced_characteristic_vectors(M)
     canonical, T, gens, order = LatticePartitionBacktrack.canonical_form(
                                   ZZMatrix[G1], vectors, labels;
-                                  group = automorphisms)
+                                  compute_group)
     C1 = change_base_ring(QQ, canonical[1])
-    automorphisms || return s * C1, T * T1, none...
+    compute_group || return s * C1, T * T1, none...
     # The set consists of the fundamental roots of a Weyl chamber of the
     # roots of norm 2 and of vectors of norm greater than 2 determined by
     # them. The Weyl group W is normal in O(M) and acts simply transitively

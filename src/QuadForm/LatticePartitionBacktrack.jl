@@ -2125,9 +2125,11 @@ end
 #   `levels`, `orbit_lengths`
 #                    the stabilizer chain along `base`, see
 #                    `stabilizer_chain`; empty if it has not been computed
-#   `group`          whether the automorphism group is asked for; if not,
-#                    the stabilizer chain is only computed once the search
-#                    has turned out not to be short, see `on_first_path`
+#   `compute_group`  whether generators and the order of the automorphism
+#                    group are computed along with the canonical form; if
+#                    not, the stabilizer chain is only computed once the
+#                    search has turned out not to be short, see
+#                    `on_first_path`
 mutable struct Minimization
   walk::Walk
   small::Bool
@@ -2143,7 +2145,7 @@ mutable struct Minimization
   base::Vector{Int}
   levels::Vector{Vector{Generator}}
   orbit_lengths::Vector{Int}
-  group::Bool
+  compute_group::Bool
 end
 
 # The coordinate matrix of some points, one in each row.
@@ -2299,7 +2301,7 @@ function compare_leaf!(state::Minimization, depth::Int)
   H = zero_matrix(ZZ, 0, 0)
   if !smaller && key != state.key
     return typemax(Int)
-  elseif !smaller && !state.group && (state.ties += 1) <= CHEAP_TIES
+  elseif !smaller && !state.compute_group && (state.ties += 1) <= CHEAP_TIES
     # If the group is not asked for, then for the first such leaves it is
     # only decided whether g is an automorphism; it is not computed. This is
     # cheaper if the group is small, and if it is not, more such leaves
@@ -2455,7 +2457,7 @@ function on_first_path(state::Minimization, depth::Int)
   S = walk.target
   if isempty(state.levels)
     # A short search is over before the chain would have been computed.
-    state.group || walk.visited >= CHAIN_AFTER || return false
+    state.compute_group || walk.visited >= CHAIN_AFTER || return false
     chain = stabilizer_chain(S, generating_base(S, state.base, state.fixed))
     state.levels = chain.levels
     state.orbit_lengths = chain.orbit_lengths
@@ -2475,7 +2477,7 @@ matrices `canonical` and a unimodular matrix `T` with
 on the isometry class: two lists of forms have the same canonical forms if
 and only if `isometry` finds an isometry between them. Generators and the
 order of the automorphism group are returned as well, as by
-`automorphism_group`. With `group = false` they are not computed and
+`automorphism_group`. With `compute_group = false` they are not computed and
 `nothing` is returned for them; this is faster if the group is small.
 
 If a set of vectors with labels is given as in `automorphism_group`, it has to
@@ -2495,7 +2497,7 @@ leaf have a coordinate matrix in column Hermite normal form.
 """
 function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
                         labels = Int[], unsigned_labels = UInt[];
-                        group::Bool = true, kwargs...)
+                        compute_group::Bool = true, kwargs...)
   n = nrows(forms[1])
   n == 0 && return forms, identity_matrix(ZZ, 0), ZZMatrix[], one(ZZRingElem)
   # The vectors are sorted by their norms as machine integers.
@@ -2516,12 +2518,13 @@ function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
   state = Minimization(walk, small, small ? Int[] : ZZRingElem[], Int[], Int[],
                        (zero_matrix(ZZ, 0, 0), ZZ(1)), zero_matrix(ZZ, 0, 0),
                        0, Int[], Generator[],
-                       Int[], Int[], Vector{Generator}[], Int[], group)
+                       Int[], Int[], Vector{Generator}[], Int[],
+                       compute_group)
   minimize!(state, 0)
   isempty(state.hermite) && (state.hermite = hermite(S, state.points))
   T = canonical_basis(S, state.points, state.hermite)[1]
   canonical = ZZMatrix[T * F * transpose(T) for F in forms]
-  group || return canonical, T, nothing, nothing
+  compute_group || return canonical, T, nothing, nothing
   # There is no chain if the root is a leaf; then the group is trivial.
   generators = ZZMatrix[matrix(ZZ, g.matrix) for level in state.levels
                         for g in level]
