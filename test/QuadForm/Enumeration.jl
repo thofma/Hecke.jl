@@ -110,6 +110,22 @@ end
   L = integer_lattice(; gram = G_lambda)
   @test sort!([v[2] for v in short_vectors(L, 3 * a)]) == [a, a, 2a - 2, 2a + 2]
   @test sort!([v[2] for v in short_vectors_iterator(L, 3 * a)]) == [a, a, 2a - 2, 2a + 2]
+
+  # The decomposition G[per, per] = U^T * D * U with U unit upper triangular
+  E8 = change_base_ring(ZZ, gram_matrix(root_lattice(:E, 8)))
+  B = matrix(ZZ, 6, 6, [(7 * i * j + i^2) % 23 - 11 for i in 1:6 for j in 1:6])
+  for G in [E8, ZZ[5;;], B * transpose(B) + 1, ZZ(2)^40 * (B * transpose(B) + 1) + 1,
+            ZZ(2)^70 * E8 + 1]
+    C = Hecke.CholeskyIntegralDenom(G)
+    n = nrows(G)
+    U = identity_matrix(QQ, n)
+    for k in 1:n, j in (k + 1):n
+      U[k, j] = C.R[k][2][j - k]
+    end
+    D = diagonal_matrix(QQ, [r[1] for r in C.R])
+    @test transpose(U) * D * U == G[C.per, C.per]
+    @test C.c[n + 1] == 1
+  end
 end
 
 @testset "Integer Fincke-Pohst iterator" begin

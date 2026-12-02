@@ -38,87 +38,70 @@ struct FinckePohstInt end
 #   per: permutation (1-indexed)
 #   R: Vector of (diagonal_entry, off_diagonal_coefficients)
 #   c: Vector of lcm denominators, length n+1, with c[n+1] = 1
-
-function __cholesky_integral_denom(gram::Matrix{QQFieldElem})
-  if nrows(gram) == 0
-    return CholeskyIntegralDenom(gram, Int[], Tuple{QQFieldElem, Vector{QQFieldElem}}[], QQFieldElem[])
-  end
-  per, R, c = _cholesky_integral_denom(gram)
-  return CholeskyIntegralDenom(gram, per, R, c)
-end
-
-function _cholesky_integral_denom(gram::Matrix{QQFieldElem})
-  n = size(gram, 1)
-  if n == 1
-    return Int[1], Tuple{QQFieldElem, Vector{QQFieldElem}}[(gram[1, 1], QQFieldElem[])], QQFieldElem[QQ(denominator(gram[1, 1])), QQ(1)]
-  end
-  # Find index with smallest diagonal
-  mi = 1
-  m = gram[1, 1]
-  for i in 2:n
-    if gram[i, i] < m
-      m = gram[i, i]
-      mi = i
+#
+# The elimination is fraction free (Bareiss): after the pivots i_1, ..., i_k
+# the matrix which is left is B / p, where B is integral and p is the last
+# pivot B[i_k, i_k], and 1 at the start. Eliminating the pivot i gives
+#
+#   B'[a, b] = (B[a, b] * B[i, i] - B[a, i] * B[i, b]) / p,
+#
+# which is integral. So the diagonal entry of the level is B[i, i] / p, the
+# coefficients are B[i, a] / B[i, i], and the lcm of the denominators of
+# the entries of B / p is p / gcd(p, all entries of B). Only the lower
+# triangle of B is used.
+function _cholesky_integral_denom(gram::ZZMatrix)
+  n = nrows(gram)
+  B = Matrix{ZZRingElem}(gram)
+  active = collect(1:n)
+  per = Int[]
+  R = Tuple{QQFieldElem, Vector{QQFieldElem}}[]
+  rows = Vector{ZZRingElem}[]
+  c = QQFieldElem[]
+  p = one(ZZ)
+  for k in 1:n
+    # Find index with smallest diagonal
+    mi = active[1]
+    for i in active
+      B[i, i] < B[mi, mi] && (mi = i)
     end
-  end
-  # lcm of all denominators in the matrix
-  d = one(ZZ)
-  temp = ZZ()
-  for i in 1:n
-    for j in 1:i
-      d = lcm!(d, d, denominator!(temp, gram[i, j]))
+    g = p
+    for (s, a) in enumerate(active)
+      isone(g) && break
+      for t in 1:s
+        g = gcd(g, B[a, active[t]])
+      end
     end
-  end
-  # Extract submatrix and linear form
-  # indices other than mi
-  idx = deleteat!(collect(1:n), mi)
-  subgram = Matrix{QQFieldElem}(undef, n - 1, n - 1)
-  lin = Vector{QQFieldElem}(undef, n - 1)
-  for (a, i) in enumerate(idx)
-    lin[a] = set!(QQ(), gram[mi, i]) # we modify it later
-    for (b, j) in enumerate(idx)
-      subgram[a, b] = set!(QQ(), gram[i, j]) # we modify it later
+    push!(c, QQ(divexact(p, g)))
+    piv = B[mi, mi]
+    row = ZZRingElem[deepcopy(mi >= i ? B[mi, i] : B[i, mi]) for i in 1:n]
+    filter!(!=(mi), active)
+    for (s, a) in enumerate(active), t in 1:s
+      z = B[a, active[t]]
+      mul!(z, z, piv)
+      submul!(z, row[a], row[active[t]])
+      divexact!(z, z, p)
     end
+    push!(per, mi)
+    push!(R, (piv // p, QQFieldElem[]))
+    push!(rows, row)
+    p = piv
   end
-  # Schur complement: subgram -= lin * lin^T / m
-  tmpqq  = QQ()
-  for a in 1:n-1
-    for b in 1:n-1
-      tmpqq = mul!(tmpqq, lin[a], lin[b])
-      tmpqq = divexact!(tmpqq, m)
-      sub!(subgram[a, b], tmpqq)
-      #subgram[a, b] -= lin[a] * lin[b] // m
-    end
+  for k in 1:n, j in (k + 1):n
+    push!(R[k][2], rows[k][per[j]] // rows[k][per[k]])
   end
-  # lin /= m
-  for a in 1:n-1
-    divexact!(lin[a], m)
-    #lin[a] = lin[a] // m
-  end
-  # recursion
-  subper, subres, subc = _cholesky_integral_denom(subgram)
-  # assemble the permutaion
-  per = Vector{Int}(undef, n)
-  per[1] = mi
-  for i in 1:length(subper)
-    s = subper[i]
-    per[i + 1] = s < mi ? s : s + 1
-  end
-  # Reorder lin according to subper
-  lin_reordered = QQFieldElem[lin[subper[i]] for i in 1:length(subper)]
-  R = append!(Tuple{QQFieldElem, Vector{QQFieldElem}}[(m, lin_reordered)], subres)
-  c = append!(QQFieldElem[QQ(d)], subc)
+  push!(c, QQ(1))
   return per, R, c
 end
 
 mutable struct CholeskyIntegralDenom
-  gramQQ::Matrix{QQFieldElem}
+  gram::ZZMatrix
   per::Vector{Int}
   R::Vector{Tuple{QQFieldElem, Vector{QQFieldElem}}}
   c::Vector{QQFieldElem}
 end
 
-CholeskyIntegralDenom(G::ZZMatrix) = __cholesky_integral_denom(Matrix{QQFieldElem}(G))
+CholeskyIntegralDenom(G::ZZMatrix) =
+  CholeskyIntegralDenom(G, _cholesky_integral_denom(G)...)
 
 # Context for integer-only enumeration
 mutable struct FinckePohstIntCtx{T, CVP}
@@ -157,7 +140,6 @@ function _try_prepare_finckepohstint_small(gram::ZZMatrix, M::Int,
   @assert M >= 0
   @assert target === nothing || length(target) == n
 
-  gramQQ = chol.gramQQ
   per = chol.per
   R = chol.R
   c = chol.c
@@ -280,31 +262,11 @@ function _try_prepare_finckepohstint_small(gram::ZZMatrix, M::Int,
   _ub = max(_ub, ZZ(maximum(tlob)))
   _ub = max(_ub, ZZ(maximum(mu)))
 
-  _gram_inv = Matrix{QQFieldElem}(inv(matrix(QQ, gramQQ)))
-  if is_cvp
-    _ubx = ZZRingElem[
-      ceil(ZZRingElem, abs(target[per[i]])) +
-      isqrt(floor(ZZRingElem, M * _gram_inv[per[i], per[i]] // D2_large)) + 1
-      for i in 1:n
-    ]
-  else
-    _ubx = ZZRingElem[isqrt(floor(ZZRingElem, M * _gram_inv[i, i])) for i in 1:n]
-  end
-  _ub = max(_ub, 1 + maximum(_ubx))
   if n > 1
-    _emax = ZZ(0)
     for i in 1:n - 1
       if !isempty(e_arr[i])
-        _emax = max(_emax, ZZ(maximum(abs, e_arr[i])))
+        _ub = max(_ub, ZZ(maximum(abs, e_arr[i])))
       end
-    end
-    _ub = max(_ub, _emax)
-    for i in 1:n - 1
-      _s = ZZ(abs(shift[i]))
-      for j in (i + 1):n
-        _s += ZZ(abs(e_arr[i][j - i])) * _ubx[j]
-      end
-      _ub = max(_ub, _s)
     end
   end
   for i in 1:n
@@ -313,8 +275,53 @@ function _try_prepare_finckepohstint_small(gram::ZZMatrix, M::Int,
   for i in 1:n
     _ub = max(_ub, isqrt(4 * ZZ(lambda[i]) * ZZ(c_int[i]) * ZZ(M)) + ZZ(lambda[i]))
   end
-  if _ub > typemax(Int)
-    return false, nothing, nothing
+
+  # The part of the bound which depends on upper bounds `_ubx` for the
+  # absolute values of the coordinates x[i] of the vectors which are
+  # enumerated, where x[i] is the coordinate with index per[i].
+  _ub_other = _ub
+  function _ub_with(_ubx::Vector{ZZRingElem})
+    res = max(_ub_other, 1 + maximum(_ubx))
+    for i in 1:n - 1
+      _s = ZZ(abs(shift[i]))
+      for j in (i + 1):n
+        _s += ZZ(abs(e_arr[i][j - i])) * _ubx[j]
+      end
+      res = max(res, _s)
+    end
+    return res
+  end
+  _center(i) = is_cvp ? ceil(ZZRingElem, abs(target[per[i]])) + 1 : ZZ(0)
+
+  # Let y be x minus the target, so that the norm of y is at most M / D^2.
+  # With q_i = R[i][1] and the coefficients r_ij = R[i][2][j - i] this norm
+  # is the sum of the q_i * (y_i + sum_{j > i} r_ij * y_j)^2, hence
+  #
+  #   abs(y_i) <= sqrt(M / (D^2 * q_i)) + sum_{j > i} abs(r_ij) * abs(y_j),
+  #
+  # which bounds the coordinates from the last one on. This is cheap, and
+  # usually enough. Only if the bound fails with it, the best bounds are
+  # used: the maximum of y_i^2 is M / D^2 times the diagonal entry of the
+  # inverse Gram matrix.
+  _ubx = Vector{ZZRingElem}(undef, n)
+  for i in n:-1:1
+    _s = ZZ(0)
+    for j in (i + 1):n
+      _s += ZZ(abs(e_arr[i][j - i])) * _ubx[j]
+    end
+    _ubx[i] = _center(i) + isqrt(floor(ZZRingElem, M // (D2_large * R[i][1]))) +
+              1 + cld(_s, ZZ(b[i]))
+  end
+  if _ub_with(_ubx) > typemax(Int)
+    _gram_inv = inv(change_base_ring(QQ, chol.gram))
+    _ubx = ZZRingElem[
+      _center(i) +
+      isqrt(floor(ZZRingElem, M * _gram_inv[per[i], per[i]] // D2_large))
+      for i in 1:n
+    ]
+    if _ub_with(_ubx) > typemax(Int)
+      return false, nothing, nothing
+    end
   end
 
   x = zeros(Int, n)
@@ -336,7 +343,6 @@ function _prepare_finckepohstint_large(gram::ZZMatrix, M::ZZRingElem,
   @assert M >= 0
   @assert target === nothing || length(target) == n
 
-  gramQQ = chol.gramQQ
   per = chol.per
   R = chol.R
   c = chol.c
