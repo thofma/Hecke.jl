@@ -11,6 +11,8 @@ Returns the order of which $a$ is an element.
 """
 parent(a::NumFieldOrderElem) = a.parent::parent_type(a)
 
+is_domain_type(::Type{<:NumFieldOrderElem}) = true
+
 ################################################################################
 #
 #  Element in number field
