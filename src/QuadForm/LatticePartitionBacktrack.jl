@@ -2208,6 +2208,8 @@ function canonical_basis(S::ShortVectors, points::Vector{Int},
   # of transpose(T), so that Q == transpose(H) * U. If the i-th pivot of H is
   # in column c, the row c of this equation only involves the first i rows
   # of U; so U is found row by row, without T.
+  Q = coordinate_matrix(S, points)
+  fits_int(H) || return inv(transpose(hnf_with_transform(transpose(Q))[2])), H
   Hi = Matrix{Int}(H)
   Qi = Int[sign(p) * S.vectors[j, abs(p)] for p in points, j in 1:n]
   U = zeros(Int, n, n)
@@ -2218,12 +2220,12 @@ function canonical_basis(S::ShortVectors, points::Vector{Int},
       for k in 1:(i - 1)
         r -= Hi[k, c] * U[k, j]
       end
-      U[i, j] = divexact(r, Hi[i, c])
+      U[i, j] = div(r, Hi[i, c])
     end
   end
-  # The rows of U were computed with machine integers. If that was not
-  # exact, which the defining equation shows, U is taken from T.
-  Q = coordinate_matrix(S, points)
+  # The rows of U were computed with machine integers, which may have
+  # overflown. Whether they are exact is shown by the defining equation,
+  # which has only one solution; if they are not, U is taken from T.
   Uz = matrix(ZZ, U)
   if transpose(H) * Uz != Q
     Uz = inv(transpose(hnf_with_transform(transpose(Q))[2]))
