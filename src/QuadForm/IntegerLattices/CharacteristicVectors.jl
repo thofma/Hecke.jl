@@ -476,7 +476,12 @@ function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
                    ZZ(n + 1)
   none = (nothing, nothing)
   s = sign(G[1, 1]) * scale(L)
-  G1, T1 = lll_gram_with_transform(change_base_ring(ZZ, G * inv(s)))
+  G1, T1 = change_base_ring(ZZ, G * inv(s)), identity_matrix(ZZ, n)
+  # Reduction makes the enumerations cheap. It costs as much for a reduced
+  # matrix as for any other, so it is skipped if `L` is known to be reduced.
+  if !get_attribute(L, :is_lll_reduced, false)
+    G1, T1 = lll_gram_with_transform(G1)
+  end
   M = integer_lattice(; gram = G1, cached = false, check = false)
   set_attribute!(M, :is_definite, true)
   set_attribute!(M, :is_lll_reduced, true)
