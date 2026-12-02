@@ -784,7 +784,10 @@ function _root_lattice_recognition_fundamental(L::ZZLat, fundamental_roots::Vect
   return types[sp], basis_matrices[sp]
 end
 
-function _root_lattice_recognition_fundamental(L::ZZLat; do_lll::Bool=true, via_sum::Bool=false)
+# If the vectors of norm at most 2 with respect to the Gram matrix of `L` are
+# known, up to sign and as returned by `__short_vectors`, they can be given
+# as `sv2`.
+function _root_lattice_recognition_fundamental(L::ZZLat; do_lll::Bool=true, via_sum::Bool=false, sv2=nothing)
   G, d = _integral_split_gram(L)
   if nrows(G)==0
     return Tuple{Symbol,Int}[],ZZMatrix[]
@@ -794,11 +797,11 @@ function _root_lattice_recognition_fundamental(L::ZZLat; do_lll::Bool=true, via_
     G = -G
   end
   ma = maximum(diagonal(G))
-  lll_flag = !get_attribute(L, :is_lll_reduced, false) && do_lll && ma>6
+  lll_flag = sv2 === nothing && !get_attribute(L, :is_lll_reduced, false) && do_lll && ma>6
   if lll_flag
     G, T = lll_gram_with_transform(G)
   end
-  _short_vec = __short_vectors(G, nothing, 2)
+  _short_vec = sv2 === nothing ? __short_vectors(G, nothing, 2) : sv2
   GInt = _int_matrix_with_overflow(G, ZZ())
   _short_vec1 = [i[1] for i in _short_vec if isone(i[2])]
   _short_vec1_dual = [GInt*i for i in _short_vec1]

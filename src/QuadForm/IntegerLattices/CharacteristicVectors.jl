@@ -298,8 +298,10 @@ _reduced_characteristic_vectors_without_1(L::ZZLat) =
   _reduced_characteristic_vectors_and_root_types(L)[1]
 
 # The same, together with the types of the irreducible components of the
-# root sublattice spanned by the roots of norm 2.
-function _reduced_characteristic_vectors_and_root_types(L::ZZLat)
+# root sublattice spanned by the roots of norm 2. For `sv2` see
+# `_root_lattice_recognition_fundamental`.
+function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
+                                                        sv2 = nothing)
   n = rank(L)
   gram, d = _integral_split_gram(L)
   @assert isone(d)
@@ -307,7 +309,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat)
   @assert gram[1,1]>1 "not positive definite"
   # the fundamental roots of `L`, in the coordinates of `L` and grouped into
   # the irreducible components of the root sublattice
-  types, components = _root_lattice_recognition_fundamental(L)
+  types, components = _root_lattice_recognition_fundamental(L; sv2)
   if is_empty(components)
     # `L` has no vector of norm 1 or 2, so there is nothing to reduce: the
     # closed fundamental chamber is all of the ambient space.
@@ -366,16 +368,18 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat)
   # `_characteristic_vectors` returns the characteristic vectors only up to
   # sign; we need all of them for the result to be canonical
   cv2 = append!(cv2, ZZMatrix[-a for a in cv2])
-  ctx = solve_init(PZ)
+  # vectors of `L` projecting to the elements of `cv2`, by a single solve
+  lifts = solve(PZ, reduce(vcat, cv2; init=zero_matrix(ZZ, 0, ncols(PZ)));
+                side=:left)
   gs = Vector{ZZMatrix}(undef, length(cosets))
   gds = Vector{Vector{Int}}(undef, length(cosets))
   ns = Vector{Rational{Int}}(undef, length(cosets))  #squared norms
-  for a in cv2
-    # the lifts of `a` are the vectors of `vL + P`; their norm is the norm of
-    # `a` plus the norm of the part in `P`, so it is minimal exactly for the
-    # cosets of `P/R` with the shortest minuscule vectors
+  for k in 1:length(cv2)
+    # the lifts of `cv2[k]` are the vectors of `vL + P`; their norm is the
+    # norm of `cv2[k]` plus the norm of the part in `P`, so it is minimal
+    # exactly for the cosets of `P/R` with the shortest minuscule vectors
     # brute force this here
-    vL = solve(ctx, a; side=:left)
+    vL = lifts[k:k, :]
     for (i, c) in enumerate(cosets)
       gs[i] = (vL + c)*gram_roots
       gds[i], ns[i] = _minuscule_vector(D, gs[i])
@@ -427,9 +431,9 @@ end
 # They are not closed under negation: a vector is listed up to sign, with the
 # label 1 if only it belongs to the set, -1 if only its negative does, and 0
 # if both do.
-function _labelled_reduced_characteristic_vectors(L::ZZLat)
+function _labelled_reduced_characteristic_vectors(L::ZZLat; sv2 = nothing)
   labels = Dict{Vector{Int}, Int}()
-  set, types = _reduced_characteristic_vectors_and_root_types(L)
+  set, types = _reduced_characteristic_vectors_and_root_types(L; sv2)
   for m in set
     v = vec(m)
     s = v[findfirst(!is_zero, v)] < 0 ? -1 : 1
@@ -475,10 +479,14 @@ function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
   G1, T1 = lll_gram_with_transform(change_base_ring(ZZ, G * inv(s)))
   M = integer_lattice(; gram = G1, cached = false, check = false)
   set_attribute!(M, :is_definite, true)
+  set_attribute!(M, :is_lll_reduced, true)
+  # The vectors of norm at most 2 are enumerated once: those of norm 1 are
+  # needed here, and all of them for the roots.
+  sv2 = all(x -> fits(Int, x), G1) ? __short_vectors(G1, nothing, 2) : nothing
   # the vectors of norm 1; there are none if M is even, that is, if the
   # diagonal entries of its Gram matrix are even
   sv = !any(isodd, diagonal(G1)) ? Tuple{Vector{Int}, Int}[] :
-       all(x -> fits(Int, x), G1) ? __short_vectors(G1, nothing, 1) :
+       sv2 !== nothing ? filter(x -> isone(x[2]), sv2) :
        short_vectors(M, 0, 1)
   if !isempty(sv)
     # The vectors of norm 1 span a sublattice S = ZZ^k, and M is the
@@ -501,7 +509,8 @@ function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
                    for g in gensK))
     order = orderS * orderK
   else
-    vectors, labels, types = _labelled_reduced_characteristic_vectors(M)
+    vectors, labels, types = _labelled_reduced_characteristic_vectors(M;
+                                                                      sv2)
     canonical, T, gens, order = LatticePartitionBacktrack.canonical_form(
                                   ZZMatrix[G1], vectors, labels;
                                   compute_group)
