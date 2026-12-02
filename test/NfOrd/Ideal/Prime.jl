@@ -436,6 +436,19 @@ lp = prime_decomposition(E, 23)
 @test length(lp) == 2
 
 let
+  # valuation at a prime ideal given by a basis, without two generators
+  Qx, x = QQ[:x]
+  K, a = number_field(x^8 + 6*x^4 + 1; cached = false)
+  OK = maximal_order(K)
+  P = ideal(OK, OK.([113, a + 70]))
+  @test is_prime(P)
+  @test valuation(a, P) == 0
+  @test valuation(a + 70, P) == 1
+  @test valuation(K(113), P) == 1
+  @test valuation((a + 70)^3//113, P) == 2
+end
+
+let
   # valuation for large degree, inert prime
   K, a = cyclotomic_real_subfield(101, :a)
   P, = prime_ideals_over(maximal_order(K), 10007)
