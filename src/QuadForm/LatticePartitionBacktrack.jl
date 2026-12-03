@@ -2526,9 +2526,8 @@ function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
   walk = Walk(S, best, :minimize, false)
   walk.improved = -1
   advance!(walk, 0)
-  entry = maxabs(S.vectors)
   small = !isempty(S.small_forms) &&
-          ZZ(n)^2 * S.form_size * ZZ(entry)^2 < typemax(Int)
+          fits_product(n, n, S.form_size, S.vector_size, S.vector_size)
   state = Minimization(walk, small, small ? Int[] : ZZRingElem[], Int[], Int[],
                        (zero_matrix(ZZ, 0, 0), ZZ(1)), zero_matrix(ZZ, 0, 0),
                        0, Int[], Generator[],
