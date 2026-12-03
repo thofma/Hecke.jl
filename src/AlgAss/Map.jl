@@ -199,6 +199,7 @@ end
 
 function compose_and_squash(f::AbsAlgAssMor{R, U, T}, g::AbsAlgAssMor{S, R, T}) where {R, T, S, U}
   @assert codomain(g) === domain(f)
+  @req isdefined(f, :mat) && isdefined(g, :mat) "Both maps must have matrices"
   if isdefined(f, :imat) && isdefined(g, :imat)
     return hom(domain(g), codomain(f), g.mat * f.mat, f.imat * g.imat)
   else
@@ -273,6 +274,7 @@ end
 # inverse
 
 function inv(m::AbsAlgAssMor)
+  @req isdefined(m, :mat) "Map must have a matrix"
   if isdefined(m, :imat)
     return hom(codomain(m), domain(m), m.imat, m.mat)
   end

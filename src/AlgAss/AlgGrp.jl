@@ -1164,6 +1164,28 @@ end
 function hom(KG::GroupAlgebra, KH::GroupAlgebra, m::Map)
   @assert base_ring(KG) === base_ring(KH)
   K = base_ring(KG)
+  if _is_sparse(KG) || _is_sparse(KH)
+    @req domain(m) == group(KG) "Group map has the wrong domain"
+    @req codomain(m) == group(KH) "Group map has the wrong codomain"
+    # Extend the group homomorphism linearly using only the terms present.
+    function image(a)
+      @req parent(a) === KG "Element not in the domain"
+      terms = _is_sparse(KG) ? _coeffs_sparse(a) :
+                              enumerate(coefficients(a, copy = false))
+      coeffs = Dict{elem_type(group(KH)), elem_type(K)}()
+      z = zero(K)
+      for (i, c) in terms
+        iszero(c) && continue
+        h = m(KG.base_to_group[i])
+        coeffs[h] = get(coeffs, h, z) + c
+      end
+      return KH(coeffs)
+    end
+    f = AbsAlgAssMor{typeof(KG), typeof(KH), dense_matrix_type(K)}(KG, KH)
+    f.header.image = image
+    return f
+  end
+
   M = zero_matrix(K, dim(KG), dim(KH))
   for i in 1:dim(KG)
     j = KH.group_to_base[m(KG.base_to_group[i])]
