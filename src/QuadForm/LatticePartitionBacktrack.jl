@@ -2085,7 +2085,7 @@ end
 ################################################################################
 
 # State of the search for the smallest leaf, see `canonical_form`.
-#
+# The following fields are about the node of the smallest leaf:
 #   `walk`           the walk; its reference is the smallest path found so
 #                    far, with the points individualized at its leaf as
 #                    `sequence`
@@ -2101,17 +2101,21 @@ end
 #                    empty matrix if it has not been computed
 #   `hermite`        `hermite` of `points`, or an empty matrix if it has not
 #                    been computed
-#   `ties`           the number of leaves with the key of the best one seen
-#                    so far
+#   `ties`           the number of leaves seen so far whose key equalled
+#                    that of the best leaf at the time
+#
+# The following fields reference the first leaf reached:
 #   `fixed`          further points to complete `base` with, see
 #                    `generating_base`
-#   `automorphisms`  the automorphisms found so far
 #   `first`          the points individualized at the first leaf
 #   `base`           the base of the stabilizer chain along the path to the
 #                    first leaf, see `generating_base`
 #   `levels`, `orbit_lengths`
 #                    the stabilizer chain along `base`, see
 #                    `stabilizer_chain`; empty if it has not been computed
+#
+#
+#   `automorphisms`  the automorphisms found so far
 #   `compute_group`  whether generators and the order of the automorphism
 #                    group are computed along with the canonical form; if
 #                    not, the stabilizer chain is only computed once the
