@@ -408,6 +408,27 @@ function support(a::GroupAlgebraElem)
   end
 end
 
+@doc raw"""
+    coefficients_and_support(a::GroupAlgebraElem; copy::Bool = true)
+
+Return an iterator over the pairs $(c, g)$ of a nonzero coefficient $c$ of $a$
+and its group element $g$.
+
+If `copy = false`, the pairs may share memory with $a$ and its parent and must
+not be mutated.
+"""
+function coefficients_and_support(a::GroupAlgebraElem; copy::Bool = true)
+  A = parent(a)
+  cp = x -> copy ? deepcopy(x) : x
+  if _is_sparse(a)
+    return (cp((c, A.base_to_group[i])) for (i, c) in _coeffs_sparse(a))
+  else
+    ca = coefficients(a; copy = false)
+    return (cp((ca[i], A.base_to_group[i]))
+            for i in 1:dim(A) if !iszero(ca[i]))
+  end
+end
+
 ################################################################################
 #
 #  Unsafe operations

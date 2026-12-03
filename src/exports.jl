@@ -220,6 +220,7 @@ export codifferent
 export codomain
 export coefficient_ideals
 export coefficients
+export coefficients_and_support
 export coinvariant_lattice
 export cokernel
 export collapse_top_layer

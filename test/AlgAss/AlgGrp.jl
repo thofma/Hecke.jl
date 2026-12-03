@@ -63,6 +63,8 @@
         @test coeff(z, g) == 3
         @test coeff(z, gens(G)[2]) == 0
         @test Set(support(z)) == Set([g, one(G)])
+        @test Set(coefficients_and_support(z)) ==
+              Set([(R(3), g), (R(1), one(G))])
       end
       @test isempty(support(zero(D))) && isempty(support(zero(B)))
       a = 2 * B(gens(G)[1]) + B(gens(G)[2])
@@ -389,6 +391,18 @@
       add!(g, g3)
     end
     @test Set(support(x)) == Set([g1, g2])
+
+    # Coefficients and support; mutating the returned pairs is harmless.
+    @test sum(c * A(g) for (c, g) in coefficients_and_support(x)) == x
+    for (c, g) in coefficients_and_support(x)
+      add!(c, c)
+      add!(g, g3)
+    end
+    @test x == A(g1) + 2 * A(g2)
+    @test Set(support(x)) == Set([g1, g2])
+    @test collect(coefficients_and_support(x; copy = false)) ==
+          collect(coefficients_and_support(x))
+    @test isempty(coefficients_and_support(zero(A)))
 
     # Characteristic
     @test characteristic(A) == 0
