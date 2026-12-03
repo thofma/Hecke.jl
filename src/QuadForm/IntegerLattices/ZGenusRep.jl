@@ -768,10 +768,8 @@ function _enumerate_definite_genus!(
 
   if !isone(sc)
     res = empty(known)
-    original_seed = IdDict{QuadSpace{QQField, QQMatrix}, ZZLat}()
     for _L in known
       L = rescale(_L, sc; cached=false)
-      original_seed[ambient_space(L)] = _L
       if isdefined(_L, :automorphism_group_order)
         L.automorphism_group_order = _L.automorphism_group_order
       end
@@ -781,11 +779,10 @@ function _enumerate_definite_genus!(
     res = known
   end
 
-  function restore_ambient_space(L::ZZLat)
-    # Neighbours keep the working ambient space of their seed.
-    seed = original_seed[ambient_space(L)]
-    M = lattice_in_same_ambient_space(seed, basis_matrix(L);
-                                     check=false, is_basis=true)
+  s = 1//sc
+
+  function __rescale(L::ZZLat)
+    M = rescale(L, s; cached=false)
     if isdefined(L, :automorphism_group_order)
       M.automorphism_group_order = L.automorphism_group_order
     end
@@ -914,7 +911,7 @@ function _enumerate_definite_genus!(
         count_new += 1
         push!(res, M)
         if count_new >= max
-          !isone(sc) && map!(restore_ambient_space, res, res)
+          !isone(sc) && map!(__rescale, res, res)
           return res, missing_mass[]
         end
       end
@@ -929,7 +926,7 @@ function _enumerate_definite_genus!(
       break
     end
   end
-  !isone(sc) && map!(restore_ambient_space, res, res)
+  !isone(sc) && map!(__rescale, res, res)
   return res, missing_mass[], inv_dict
 end
 
