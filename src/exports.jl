@@ -164,6 +164,7 @@ export artin_map
 export associative_algebra
 export atan2
 export atkin_modular_polynomial
+export augmentation
 export automorphism_group
 export automorphism_group_generators
 export automorphism_group_order

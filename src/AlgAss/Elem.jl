@@ -429,6 +429,21 @@ function coefficients_and_support(a::GroupAlgebraElem; copy::Bool = true)
   end
 end
 
+@doc raw"""
+    augmentation(a::GroupAlgebraElem) -> RingElem
+
+Return the image of $a$ under the augmentation map $R[G] \to R$, that is, the
+sum of the coefficients of $a$.
+"""
+function augmentation(a::GroupAlgebraElem)
+  R = base_ring(parent(a))
+  if _is_sparse(a)
+    return sum(c for (_, c) in _coeffs_sparse(a); init = zero(R))
+  else
+    return sum(coefficients(a; copy = false); init = zero(R))
+  end
+end
+
 ################################################################################
 #
 #  Unsafe operations
@@ -733,7 +748,7 @@ function is_invertible(a::AbstractAssociativeAlgebraElem)
   end
 end
 
-# Units map to units under the augmentation R[G] -> R, sum c_g g -> sum c_g.
+# Units map to units under the augmentation.
 # Beyond that, only monomials are decided.
 function _is_invertible_sparse(a::GroupAlgebraElem)
   A = parent(a)
@@ -741,8 +756,7 @@ function _is_invertible_sparse(a::GroupAlgebraElem)
   if fl && is_unit(c)
     return true, A(_inv_group_elem(A.base_to_group[j])) * inv(c)
   end
-  e = sum(ci for (_, ci) in _coeffs_sparse(a); init = zero(base_ring(A)))
-  if is_unit(e)
+  if is_unit(augmentation(a))
     throw(NotImplementedError(:is_invertible, a))
   end
   return false, zero(A)

@@ -65,6 +65,7 @@
         @test Set(support(z)) == Set([g, one(G)])
         @test Set(coefficients_and_support(z)) ==
               Set([(R(3), g), (R(1), one(G))])
+        @test augmentation(z) == 4
       end
       @test isempty(support(zero(D))) && isempty(support(zero(B)))
       a = 2 * B(gens(G)[1]) + B(gens(G)[2])
@@ -403,6 +404,12 @@
     @test collect(coefficients_and_support(x; copy = false)) ==
           collect(coefficients_and_support(x))
     @test isempty(coefficients_and_support(zero(A)))
+
+    # Augmentation is a ring homomorphism.
+    y = A(g3) - 3 * A(g1 + g2)
+    @test @inferred(augmentation(x)) == 3
+    @test augmentation(x * y) == augmentation(x) * augmentation(y)
+    @test iszero(augmentation(zero(A)))
 
     # Characteristic
     @test characteristic(A) == 0
