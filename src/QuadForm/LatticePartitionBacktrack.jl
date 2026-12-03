@@ -2505,7 +2505,11 @@ function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
                         labels = Int[], unsigned_labels = UInt[];
                         compute_group::Bool = true, kwargs...)
   n = nrows(forms[1])
-  n == 0 && return forms, identity_matrix(ZZ, 0), ZZMatrix[], one(ZZRingElem)
+  if n == 0
+    T = identity_matrix(ZZ, 0)
+    compute_group || return forms, T, nothing, nothing
+    return forms, T, ZZMatrix[], one(ZZRingElem)
+  end
   # The vectors are sorted by their norms as machine integers.
   @req !isempty(vector_set) || all(x -> fits(Int, x), diagonal(forms[1])) (
     "The diagonal entries of the first form must fit into an Int")

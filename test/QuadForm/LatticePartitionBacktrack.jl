@@ -283,6 +283,8 @@
   @test PB.canonical_form([ZZ[2 -1; -1 2]], triangle, [0, 0, 0])[4] == 12
   @test PB.canonical_form([ZZ[2 -1; -1 2]], triangle, [1, 1, 1])[4] == 2
   @test PB.canonical_form([zero_matrix(ZZ, 0, 0)])[3:4] == (ZZMatrix[], 1)
+  @test PB.canonical_form([zero_matrix(ZZ, 0, 0)]; compute_group = false)[3:4] ==
+        (nothing, nothing)
 
   # canonical forms of labelled sets of vectors which are not closed under
   # negation: counting scalar products leaves points alone in their cell, and
