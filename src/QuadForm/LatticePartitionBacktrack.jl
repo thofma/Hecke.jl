@@ -473,10 +473,7 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
   plus = Vector{Tuple{Int, Int, UInt}}(undef, length(list))
   minus = similar(plus)
   for j in 1:length(list)
-    s = 0
-    @inbounds @simd for i in 1:n
-      s += all_vectors[i, j] * all_form_vectors[i, j]
-    end
+    s = LinearAlgebra.dot(view(all_vectors, :, j), view(all_form_vectors, :, j))
     plus[j] = (s, labels[j], unsigned_labels[j])
     minus[j] = (s, -labels[j], unsigned_labels[j])
   end
@@ -608,12 +605,9 @@ end
 
 # The scalar product <i, x> of the points with indices i and x.
 function scalar_product(S::ShortVectors, i::Int, x::Int)
-  n, nv = size(S.vectors)
+  nv = number_of_vectors(S)
   j, k = i <= nv ? i : i - nv, x <= nv ? x : x - nv
-  s = 0
-  @inbounds @simd for l in 1:n
-    s += S.vectors[l, j] * S.form_vectors[l, k]
-  end
+  s = LinearAlgebra.dot(view(S.vectors, :, j), view(S.form_vectors, :, k))
   return (i <= nv) == (x <= nv) ? s : -s
 end
 
@@ -1327,28 +1321,17 @@ function sums_match!(walk::Walk, depth::Int, Q::Partition)
     end
   end
   # w = form * transpose(t)
-  fill!(weights, 0)
-  @inbounds for r in 1:n
-    @simd for l in 1:n
-      weights[l] += form[l, r] * total[r]
-    end
-  end
+  LinearAlgebra.mul!(weights, form, total)
   # <s_c, t> = s_c * w for every cell
   k = 0
   for c in 1:cells
-    s = 0
     if cell_size(Q, c) == 1
       i = Q.elements[Q.starts[c]]
       j = i <= nv ? i : i - nv
-      @inbounds @simd for l in 1:n
-        s += vectors[l, j] * weights[l]
-      end
+      s = LinearAlgebra.dot(view(vectors, :, j), weights)
       i <= nv || (s = -s)
     else
-      k += 1
-      @inbounds @simd for l in 1:n
-        s += sums[l, k] * weights[l]
-      end
+      s = LinearAlgebra.dot(view(sums, :, k += 1), weights)
     end
     observe!(walk, depth, s) || return false
   end
@@ -1675,14 +1658,8 @@ end
 
 # The image of the point `p` under the automorphism with matrix `M`.
 function apply(S::ShortVectors, M::Matrix{Int}, p::Int)
-  w = S.buffer                                            # v * M
-  @inbounds for i in 1:dim(S)
-    s = 0
-    @simd for k in 1:dim(S)
-      s += S.vectors[k, abs(p)] * M[k, i]
-    end
-    w[i] = s
-  end
+  # v * M; the buffer is not part of `M` or of the vectors
+  w = LinearAlgebra.mul!(S.buffer, transpose(M), view(S.vectors, :, abs(p)))
   q = find_point(S, w)
   q == 0 && error("the set of vectors is not invariant under an " *
                   "automorphism which was found")
