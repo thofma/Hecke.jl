@@ -2158,9 +2158,16 @@ end
 coordinate_matrix(S::ShortVectors, points::Vector{Int}) =
   coordinate_matrix!(zero_matrix(ZZ, length(points), dim(S)), S, points)
 
-function coordinate_matrix!(Q::ZZMatrix, S::ShortVectors, points::Vector{Int})
+# The same written to `Q`, or its transpose if `transposed` is set.
+function coordinate_matrix!(Q::ZZMatrix, S::ShortVectors, points::Vector{Int};
+                            transposed::Bool = false)
   for (k, p) in enumerate(points), j in 1:dim(S)
-    Q[k, j] = sign(p) * S.vectors[j, abs(p)]
+    x = sign(p) * S.vectors[j, abs(p)]
+    if transposed
+      Q[j, k] = x
+    else
+      Q[k, j] = x
+    end
   end
   return Q
 end
@@ -2219,13 +2226,9 @@ end
 
 # The row Hermite normal form of the transpose of the coordinate matrix of
 # some points.
-function hermite(S::ShortVectors, points::Vector{Int})
-  Q = zero_matrix(ZZ, dim(S), length(points))
-  for (k, p) in enumerate(points), j in 1:dim(S)
-    Q[j, k] = sign(p) * S.vectors[j, abs(p)]
-  end
-  return hnf!(Q)
-end
+hermite(S::ShortVectors, points::Vector{Int}) =
+  hnf!(coordinate_matrix!(zero_matrix(ZZ, dim(S), length(points)), S, points;
+                          transposed = true))
 
 # For points which span the space: the basis of the lattice, as the rows of a
 # matrix U, for which the coordinate matrix of the points is in column
