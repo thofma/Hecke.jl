@@ -181,10 +181,10 @@ import ..Hecke: @req, @vprintln, GrowingSubspace, RowSpan, ZZ, ZZLat,
                 ZZMatrix, ZZRingElem,
                 add_generator!, is_full,
                 change_base_ring, content, denominator, det, diagonal,
-                can_solve_with_solution, divexact, gram_matrix,
-                identity_matrix, is_definite,
-                fits, hnf, hnf_with_transform, inv, is_symmetric,
-                libflint, lll_gram_with_transform, matrix, nbits, nrows,
+                can_solve_with_solution, divexact, divexact!, gram_matrix,
+                identity_matrix, is_definite, is_divisible_by,
+                fits, hnf!, hnf_with_transform, inv, is_symmetric,
+                libflint, lll_gram_with_transform, matrix, mul!, nbits, nrows,
                 pseudo_inv, rank, sub, zero_matrix,
                 __short_vectors, _int_matrix_with_overflow,
                 _short_vectors_gram_integral
@@ -2130,6 +2130,8 @@ end
 #                    not, the stabilizer chain is only computed once the
 #                    search has turned out not to be short, see
 #                    `on_first_path`
+#   `coordinates`, `product`
+#                    work space of `compare_leaf!`
 mutable struct Minimization
   walk::Walk
   small::Bool
@@ -2146,11 +2148,15 @@ mutable struct Minimization
   levels::Vector{Vector{Generator}}
   orbit_lengths::Vector{Int}
   compute_group::Bool
+  coordinates::ZZMatrix
+  product::ZZMatrix
 end
 
 # The coordinate matrix of some points, one in each row.
-function coordinate_matrix(S::ShortVectors, points::Vector{Int})
-  Q = zero_matrix(ZZ, length(points), dim(S))
+coordinate_matrix(S::ShortVectors, points::Vector{Int}) =
+  coordinate_matrix!(zero_matrix(ZZ, length(points), dim(S)), S, points)
+
+function coordinate_matrix!(Q::ZZMatrix, S::ShortVectors, points::Vector{Int})
   for (k, p) in enumerate(points), j in 1:dim(S)
     Q[k, j] = sign(p) * S.vectors[j, abs(p)]
   end
@@ -2194,8 +2200,13 @@ end
 
 # The row Hermite normal form of the transpose of the coordinate matrix of
 # some points.
-hermite(S::ShortVectors, points::Vector{Int}) =
-  hnf(transpose(coordinate_matrix(S, points)))
+function hermite(S::ShortVectors, points::Vector{Int})
+  Q = zero_matrix(ZZ, dim(S), length(points))
+  for (k, p) in enumerate(points), j in 1:dim(S)
+    Q[j, k] = sign(p) * S.vectors[j, abs(p)]
+  end
+  return hnf!(Q)
+end
 
 # For points which span the space: the basis of the lattice, as the rows of a
 # matrix U, for which the coordinate matrix of the points is in column
@@ -2311,14 +2322,18 @@ function compare_leaf!(state::Minimization, depth::Int)
     H == state.hermite && return typemax(Int)
     smaller = vec(collect(H)) < vec(collect(state.hermite))
   elseif !smaller
-    # The matrix of g maps the basis of the one node to that of the other.
+    # The matrix of g maps the basis of the one node to that of the other:
+    # it is N * B / d, where B is the coordinate matrix of the basis of this
+    # node. It is integral if and only if d divides all entries of N * B,
+    # that is, their greatest common divisor.
     if isempty(state.inverse[1])
       state.inverse = pseudo_inv(coordinate_matrix(S, state.spanning))
     end
     N, d = state.inverse
-    B = coordinate_matrix(S, node.basis)
-    M = divexact(N * B, d; check = false)
-    if coordinate_matrix(S, state.spanning) * M == B
+    B = coordinate_matrix!(state.coordinates, S, node.basis)
+    M = state.product = mul!(state.product, N, B)
+    if is_divisible_by(content(M), d)
+      M = state.product = divexact!(M, M, d)
       A = Matrix{Int}(M)
       (S.complete || respects_colours(S, S, A)) || return typemax(Int)
       push!(state.automorphisms, Generator(A))
@@ -2519,7 +2534,8 @@ function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
                        (zero_matrix(ZZ, 0, 0), ZZ(1)), zero_matrix(ZZ, 0, 0),
                        0, Int[], Generator[],
                        Int[], Int[], Vector{Generator}[], Int[],
-                       compute_group)
+                       compute_group, zero_matrix(ZZ, n, n),
+                       zero_matrix(ZZ, n, n))
   minimize!(state, 0)
   isempty(state.hermite) && (state.hermite = hermite(S, state.points))
   T = canonical_basis(S, state.points, state.hermite)[1]
