@@ -294,6 +294,7 @@ function _short_vectors_with_condition(::Type{CoeffType},
   KeyType = Tuple{Vector{CoeffType}, Vector{CoeffType}, CoeffType, Vector{CoeffType}, Vector{CoeffType}}
   # Piece together the invariants of the targets
   normalized_targets = Vector{CoeffType}[]  # needed for _vector_sums
+  _tmp = ZZ()
   target_invariants = Vector{KeyType}()
   n1 = rkLL[1]
   signs = Int[]
@@ -316,7 +317,10 @@ function _short_vectors_with_condition(::Type{CoeffType},
     _key = (norms, CoeffType[], v1_weyl, v1, CoeffType[])
     push!(target_invariants, _key)
     if mode==:auto
-      push!(normalized_targets, _sign*Binv[i,:])
+      # entry by entry, since a row of `Binv` allocates all its entries; the
+      # product is a new element also if `CoeffType` is `ZZRingElem`
+      push!(normalized_targets,
+            CoeffType[_sign * CoeffType(getindex!(_tmp, Binv, i, j)) for j in 1:ncols(Binv)])
     end
   end
 
@@ -1010,7 +1014,8 @@ _residue(a::Integer, p::Int) = Int64(mod(a, p))
 _residue(a::ZZRingElem, p::Int) = Int64(mod(a, ZZ(p)))
 
 # The number of bits of the squared norm of the entries of `x` which are used.
-function _norm_bits(x::AbstractVector{Int64}, offset::Int, n::Int)
+# The vectors of the targeted enumeration are adjoints, hence matrices.
+function _norm_bits(x::AbstractArray{Int64}, offset::Int, n::Int)
   s = Int128(0)
   bound = Int64(2)^31
   for j in 1:n
