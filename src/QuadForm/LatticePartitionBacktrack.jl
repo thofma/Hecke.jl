@@ -277,8 +277,10 @@ end
 # The scalar products of all points with one vector v: `sets[r]` is the set
 # of points p with <p, v> = values[r]. The values are sorted and symmetric,
 # values[r] == -values[end + 1 - r], which gives the scalar products with -v
-# as well.
-struct Table
+# as well. The type is mutable so that a table is passed around as a
+# reference: returned from `tabulate!` next to `nothing`, an immutable one
+# would be copied to the heap at every call.
+mutable struct Table
   values::Vector{Int}
   sets::Vector{PointSet}
 end
@@ -367,6 +369,13 @@ end
 fits_int(A::ZZMatrix) =
   abs(@ccall libflint.fmpz_mat_max_bits(A::Ref{ZZMatrix})::Int) <
   Sys.WORD_SIZE - 1
+
+# The matrix `A` as a matrix of machine integers, for the places which are
+# passed often: the conversion `Matrix{Int}(A)` allocates for every entry.
+function int_matrix(A::ZZMatrix)
+  fits_int(A) || error("the entries do not fit into a machine integer")
+  return _int_matrix_with_overflow(A, ZZ())
+end
 
 # The largest absolute value of the entries of `A`, or `typemax(Int)` if
 # that is the smallest machine integer.
@@ -2226,7 +2235,7 @@ function canonical_basis(S::ShortVectors, points::Vector{Int},
   # of U; so U is found row by row, without T.
   Q = coordinate_matrix(S, points)
   fits_int(H) || return inv(transpose(hnf_with_transform(transpose(Q))[2])), H
-  Hi = Matrix{Int}(H)
+  Hi = int_matrix(H)
   Qi = Int[sign(p) * S.vectors[j, abs(p)] for p in points, j in 1:n]
   U = zeros(Int, n, n)
   for i in 1:n
@@ -2260,17 +2269,24 @@ function respects_colours(source::ShortVectors, target::ShortVectors,
   # An image which does not fit into a machine integer is not a point of
   # `target`, but reduced modulo 2^64 it could be taken for one. So the
   # images are computed with machine integers only if no entry can overflow.
-  small = fits_product(dim(source), maxabs(M), source.vector_size)
-  Mt = permutedims(M)
-  Z = small ? zero_matrix(ZZ, 0, 0) : matrix(ZZ, Mt)
+  n = dim(source)
+  small = fits_product(n, maxabs(M), source.vector_size)
+  Z = small ? zero_matrix(ZZ, 0, 0) : transpose(matrix(ZZ, M))
+  w = zeros(Int, n)                                       # v * M
   for j in 1:nv
     v = view(source.vectors, :, j)
     if small
-      w = Mt * v
+      @inbounds for i in 1:n
+        s = 0
+        @simd for k in 1:n
+          s += v[k] * M[k, i]
+        end
+        w[i] = s
+      end
     else
       z = Z * ZZRingElem[ZZ(x) for x in v]
       all(x -> fits(Int, x), z) || return false
-      w = Int[Int(x) for x in z]
+      w .= Int.(z)
     end
     q = find_point(target, w)
     q == 0 && return false
@@ -2337,7 +2353,7 @@ function compare_leaf!(state::Minimization, depth::Int)
     M = state.product = mul!(state.product, N, B)
     if is_divisible_by(content(M), d)
       M = state.product = divexact!(M, M, d)
-      A = Matrix{Int}(M)
+      A = int_matrix(M)
       (S.complete || respects_colours(S, S, A)) || return typemax(Int)
       push!(state.automorphisms, Generator(A))
       return findfirst(d -> sequence[d] != best.sequence[d], 1:depth)::Int - 1
