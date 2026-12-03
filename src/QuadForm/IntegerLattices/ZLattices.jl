@@ -813,7 +813,11 @@ end
 @doc raw"""
     neighbours(L::ZZLat, p::IntegerUnion) -> Vector{ZZLat}
 
-Return all $p$-neighbours of the definite lattice $L$, up to isometry.
+Return the $p$-neighbours of $L$ in its genus, up to isometry.
+
+The lattice $L$ must be definite and integral, and $p$ must be prime.
+At odd $p$, $L_p$ must be maximal integral. At $p = 2$, $L$ must be
+even and $L_2$ must be maximal among even lattices.
 
 # Examples
 ```jldoctest
@@ -840,7 +844,12 @@ function neighbours(
   L::ZZLat,
   p::Hecke.IntegerUnion,
 )
-  return _neighbours(L, ZZ(p); mode=:isometry_classes)
+  p = ZZ(p)
+  @req p > 1 && is_prime(p) "p must be prime"
+  @req is_definite(L) && is_integral(L) "L must be definite and integral"
+  maximal, _ = is_maximal_even(L, p; check=false)
+  @req maximal "L must be maximal integral at p (maximal even if p = 2)"
+  return _neighbours(L, p; mode=:isometry_classes)
 end
 
 ################################################################################

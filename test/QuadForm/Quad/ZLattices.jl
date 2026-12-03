@@ -929,6 +929,11 @@ end
   @test !is_isometric(N[1], N[2])
   @test index(L, intersect(L, N[1])) == 3
   @test index(L, intersect(L, N[2])) == 3
+
+  # Reject inputs that can produce an overlattice or the input lattice itself.
+  L = integer_lattice(gram=diagonal_matrix(ZZ, [1, 1, 9]))
+  @test_throws ArgumentError neighbours(L, 3)
+  @test_throws ArgumentError neighbours(integer_lattice(gram=ZZ[1;;]), 2)
 end
 
 @testset "Shortest vectors sublattice" begin
