@@ -67,6 +67,41 @@
     end
   end
 
+  @testset "Homomorphisms induced by group maps" begin
+    # Check inference, coincident images, and maps without a finite basis.
+    local G = abelian_group([4])
+    H = abelian_group([2])
+    g, h = G[1], H[1]
+    m = hom(G, H, [h])
+    for R in (ZZ, QQ), source_sparse in (false, true)
+      for target_sparse in (false, true)
+        D = group_algebra(R, G; sparse = source_sparse, cached = false)
+        C = group_algebra(R, H; sparse = target_sparse, cached = false)
+        f = @inferred hom(D, C, m)
+        @test domain(f) === D
+        @test codomain(f) === C
+        @test f(zero(D)) == zero(C)
+        @test f(one(D)) == one(C)
+        @test f(D(g)) == C(h)
+        a = D(zero(G) => 1, g => 2, 2*g => 3, 3*g => -2)
+        @test f(a) == 4*one(C)
+        @test f(a*D(g)) == f(a)*f(D(g))
+        if source_sparse || target_sparse
+          @test_throws ArgumentError f(one(C))
+          @test_throws ArgumentError inv(f)
+        end
+      end
+    end
+
+    G = abelian_group([0])
+    g = G[1]
+    D = group_algebra(ZZ, G; sparse = true, cached = false)
+    f = @inferred hom(D, D, hom(G, G, [2*g]))
+    @test f(D(g => 2, -g => -3)) == D(2*g => 2, -2*g => -3)
+    @test compose(f, f)(D(g)) == D(4*g)
+    @test_throws ArgumentError Hecke.compose_and_squash(f, f)
+  end
+
   @testset "Multiplication by group elements" begin
     local G, A
     G = small_group(6, 1)
