@@ -177,6 +177,7 @@
 
 module LatticePartitionBacktrack
 
+import LinearAlgebra
 import ..Hecke: @req, @vprintln, GrowingSubspace, RowSpan, ZZ, ZZLat,
                 ZZMatrix, ZZRingElem,
                 add_generator!, is_full,
@@ -2276,13 +2277,7 @@ function respects_colours(source::ShortVectors, target::ShortVectors,
   for j in 1:nv
     v = view(source.vectors, :, j)
     if small
-      @inbounds for i in 1:n
-        s = 0
-        @simd for k in 1:n
-          s += v[k] * M[k, i]
-        end
-        w[i] = s
-      end
+      LinearAlgebra.mul!(w, transpose(M), v)
     else
       z = Z * ZZRingElem[ZZ(x) for x in v]
       all(x -> fits(Int, x), z) || return false
