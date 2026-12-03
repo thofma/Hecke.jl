@@ -2130,8 +2130,8 @@ end
 #                    not, the stabilizer chain is only computed once the
 #                    search has turned out not to be short, see
 #                    `on_first_path`
-#   `coordinates`, `product`, `spare_key`, `column`
-#                    work space of `compare_leaf!` and `leaf_key!`
+#   `coordinates`, `product`
+#                    work space of `compare_leaf!`
 mutable struct Minimization
   walk::Walk
   small::Bool
@@ -2150,8 +2150,6 @@ mutable struct Minimization
   compute_group::Bool
   coordinates::ZZMatrix
   product::ZZMatrix
-  spare_key::Union{Vector{Int}, Vector{ZZRingElem}}
-  column::Vector{Int}
 end
 
 # The coordinate matrix of some points, one in each row.
@@ -2180,7 +2178,21 @@ end
 # respects their labels. It is an automorphism if and only if its matrix is
 # integral, see `compare_leaf!`. The key is cheap: no basis of the lattice is
 # computed for it.
-function leaf_key(S::ShortVectors, points::Vector{Int})
+function leaf_key(S::ShortVectors, points::Vector{Int}, small::Bool)
+  if small
+    # in machine integers, see `Minimization`
+    n = dim(S)
+    Q = Int[sign(p) * S.vectors[j, abs(p)] for p in points, j in 1:n]
+    Qt = permutedims(Q)
+    key = Int[]
+    for F in S.small_forms
+      append!(key, Q * F * Qt)
+    end
+    for p in points
+      push!(key, label(S, p)[1], label(S, p)[2] % Int)
+    end
+    return key
+  end
   Q = coordinate_matrix(S, points)
   Qt = transpose(Q)
   key = ZZRingElem[]
@@ -2189,37 +2201,6 @@ function leaf_key(S::ShortVectors, points::Vector{Int})
   end
   for p in points
     push!(key, ZZ(label(S, p)[1]), ZZ(label(S, p)[2]))
-  end
-  return key
-end
-
-# The same in machine integers, see `Minimization`, written to `key`; `w` is
-# work space of length `dim(S)`. The entries of the Gram matrix of a form F
-# are listed column by column: for a point y the vector w = F * y, and then
-# the products <x, w> for all points x.
-function leaf_key!(key::Vector{Int}, S::ShortVectors, points::Vector{Int},
-                   w::Vector{Int})
-  n = dim(S)
-  V = S.vectors
-  empty!(key)
-  for F in S.small_forms, y in points
-    fill!(w, 0)
-    @inbounds for j in 1:n
-      c = sign(y) * V[j, abs(y)]
-      @simd for i in 1:n
-        w[i] += F[i, j] * c
-      end
-    end
-    for x in points
-      s = 0
-      @inbounds @simd for i in 1:n
-        s += V[i, abs(x)] * w[i]
-      end
-      push!(key, sign(x) * s)
-    end
-  end
-  for p in points
-    push!(key, label(S, p)[1], label(S, p)[2] % Int)
   end
   return key
 end
@@ -2321,8 +2302,7 @@ function compare_leaf!(state::Minimization, depth::Int)
     error("the points of a leaf do not span the space")
   sequence = walk.sequence[1:depth]
   points = vcat(sequence, node.basis)
-  key = state.small ? leaf_key!(state.spare_key, S, points, state.column) :
-                      leaf_key(S, points)
+  key = leaf_key(S, points, state.small)
   if isempty(state.base)
     state.first = copy(sequence)
     state.base = vcat(sequence, setdiff(node.basis, sequence))
@@ -2369,8 +2349,7 @@ function compare_leaf!(state::Minimization, depth::Int)
   end
   if smaller
     best.sequence = sequence
-    # the vector of the old key is used for the next one
-    state.spare_key, state.key = state.key, key
+    state.key = key
     state.points = points
     state.spanning = copy(node.basis)
     state.inverse = (zero_matrix(ZZ, 0, 0), ZZ(1))
@@ -2559,8 +2538,7 @@ function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
                        0, Int[], Generator[],
                        Int[], Int[], Vector{Generator}[], Int[],
                        compute_group, zero_matrix(ZZ, n, n),
-                       zero_matrix(ZZ, n, n),
-                       small ? Int[] : ZZRingElem[], zeros(Int, n))
+                       zero_matrix(ZZ, n, n))
   minimize!(state, 0)
   isempty(state.hermite) && (state.hermite = hermite(S, state.points))
   T = canonical_basis(S, state.points, state.hermite)[1]
