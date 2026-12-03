@@ -2,6 +2,7 @@
 
   @test elem_type(parent_type(AbsSimpleNumFieldOrderElem)) === AbsSimpleNumFieldOrderElem
   @test parent_type(elem_type(AbsSimpleNumFieldOrder)) === AbsSimpleNumFieldOrder
+  @test is_domain_type(AbsSimpleNumFieldOrderElem)
 
   @testset "Construction" begin
      Qx, x = polynomial_ring(QQ, "x")
