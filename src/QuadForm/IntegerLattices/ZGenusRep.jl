@@ -730,7 +730,7 @@ function enumerate_definite_genus(
     add_spinor_generators::Bool=true,
     scaling_factor=nothing
   )
-return _enumerate_definite_genus!(copy(known), algorithm;
+  return _enumerate_definite_genus!(copy(known), algorithm;
     rand_neigh,
     distinct,
     invariant_function,
@@ -791,6 +791,15 @@ function _enumerate_definite_genus!(
     res = known
   end
 
+  s = 1//sc
+
+  function __rescale(L::ZZLat)
+    M = rescale(L, s; cached=false)
+    if isdefined(L, :automorphism_group_order)
+      M.automorphism_group_order = L.automorphism_group_order
+    end
+    return M
+  end
 
   L, itk = Iterators.peel(res)
   inv_lat = invariant_function(L)
@@ -917,6 +926,7 @@ function _enumerate_definite_genus!(
         count_new += 1
         push!(res, M)
         if count_new >= max
+          !isone(sc) && map!(__rescale, res, res)
           return res, missing_mass[]
         end
       end
@@ -931,6 +941,7 @@ function _enumerate_definite_genus!(
       break
     end
   end
+  !isone(sc) && map!(__rescale, res, res)
   return res, missing_mass[], inv_dict
 end
 

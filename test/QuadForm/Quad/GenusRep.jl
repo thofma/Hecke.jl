@@ -1115,6 +1115,37 @@ end
   @test length(representatives(genus(L))) == 1
 end
 
+@testset "Definite genus enumeration at rational scale" begin
+  # Representatives retain the scale of their seeds.
+  L = integer_lattice(gram=identity_matrix(QQ, 3) * QQ(1, 2))
+  reps, missing = enumerate_definite_genus([L])
+  @test length(reps) == 1
+  @test det(only(reps)) == 1//8
+  @test missing == 0
+
+  L = integer_lattice(gram=QQ[2 1 0; 1 2 0; 0 0 18] * QQ(1, 2))
+  reps, missing = enumerate_definite_genus([L])
+  @test length(reps) > 1
+  @test all(M -> genus(M) == genus(L), reps)
+  @test missing == 0
+
+  mktempdir() do dir
+    for M in reps
+      Hecke.save_lattice(M, dir)
+    end
+    known = Hecke.load_genus(dir)
+    resumed, missing = enumerate_definite_genus(known; distinct=true)
+    @test missing == 0
+    @test length(known) == length(resumed) == 2
+    @test !is_isometric(resumed...)
+  end
+
+  L = integer_lattice(gram=QQ[1 0 0; 0 1 0; 0 0 23] * QQ(1, 2))
+  reps, missing = enumerate_definite_genus([L], :orbit; max=1)
+  @test length(reps) == 2
+  @test missing > 0
+end
+
 @testset "More ZZGenus representatives" begin
   # Tests for even and odd at the prime 2 (and cover some corner cases)
   gg = integer_genera((0,5), 3*23)
