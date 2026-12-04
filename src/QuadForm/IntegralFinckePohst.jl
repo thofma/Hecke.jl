@@ -62,7 +62,9 @@ function _cholesky_integral_denom(gram::ZZMatrix)
     # Find index with smallest diagonal
     mi = active[1]
     for i in active
-      B[i, i] < B[mi, mi] && (mi = i)
+      if B[i, i] < B[mi, mi]
+        mi = i
+      end
     end
     g = p
     for (s, a) in enumerate(active)
@@ -265,7 +267,7 @@ function _try_prepare_finckepohstint_small(gram::ZZMatrix, M::Int,
   if n > 1
     for i in 1:n - 1
       if !isempty(e_arr[i])
-        _ub = max(_ub, ZZ(maximum(abs, e_arr[i])))
+        _ub = max(_ub, maximum(x -> abs(ZZ(x)), e_arr[i]))
       end
     end
   end
@@ -276,6 +278,9 @@ function _try_prepare_finckepohstint_small(gram::ZZMatrix, M::Int,
     _ub = max(_ub, isqrt(4 * ZZ(lambda[i]) * ZZ(c_int[i]) * ZZ(M)) + ZZ(lambda[i]))
   end
 
+  # Absolute values are taken in ZZ: for the smallest machine integer the
+  # absolute value as a machine integer is negative.
+  #
   # The part of the bound which depends on upper bounds `_ubx` for the
   # absolute values of the coordinates x[i] of the vectors which are
   # enumerated, where x[i] is the coordinate with index per[i].
@@ -283,9 +288,9 @@ function _try_prepare_finckepohstint_small(gram::ZZMatrix, M::Int,
   function _ub_with(_ubx::Vector{ZZRingElem})
     res = max(_ub_other, 1 + maximum(_ubx))
     for i in 1:n - 1
-      _s = ZZ(abs(shift[i]))
+      _s = abs(ZZ(shift[i]))
       for j in (i + 1):n
-        _s += ZZ(abs(e_arr[i][j - i])) * _ubx[j]
+        _s += abs(ZZ(e_arr[i][j - i])) * _ubx[j]
       end
       res = max(res, _s)
     end
@@ -307,7 +312,7 @@ function _try_prepare_finckepohstint_small(gram::ZZMatrix, M::Int,
   for i in n:-1:1
     _s = ZZ(0)
     for j in (i + 1):n
-      _s += ZZ(abs(e_arr[i][j - i])) * _ubx[j]
+      _s += abs(ZZ(e_arr[i][j - i])) * _ubx[j]
     end
     _ubx[i] = _center(i) + isqrt(floor(ZZRingElem, M // (D2_large * R[i][1]))) +
               1 + cld(_s, ZZ(b[i]))

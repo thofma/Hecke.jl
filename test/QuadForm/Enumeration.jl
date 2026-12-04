@@ -111,6 +111,16 @@ end
   @test sort!([v[2] for v in short_vectors(L, 3 * a)]) == [a, a, 2a - 2, 2a + 2]
   @test sort!([v[2] for v in short_vectors_iterator(L, 3 * a)]) == [a, a, 2a - 2, 2a + 2]
 
+  # A coefficient of the decomposition which is the smallest machine integer:
+  # the vector (N, 1) of norm 1 does not fit, so the Int path is declined
+  N = ZZ(typemax(Int)) + 1
+  G = matrix(ZZ, 2, 2, [1, -N, -N, N^2 + 1])
+  @test !Hecke._try_prepare_finckepohstint_small(G, 1)[1]
+  r = Hecke.__enumerate_gram(Hecke.FinckePohstInt, G, nothing, 1, ZZRingElem,
+                             identity, identity, ZZRingElem)
+  @test Set(v for (v, _) in r) == Set([ZZRingElem[1, 0], ZZRingElem[N, 1]])
+  @test all(n == 1 for (_, n) in r)
+
   # The decomposition G[per, per] = U^T * D * U with U unit upper triangular
   E8 = change_base_ring(ZZ, gram_matrix(root_lattice(:E, 8)))
   B = matrix(ZZ, 6, 6, [(7 * i * j + i^2) % 23 - 11 for i in 1:6 for j in 1:6])
