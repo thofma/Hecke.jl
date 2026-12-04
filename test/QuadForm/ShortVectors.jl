@@ -99,6 +99,21 @@
   sv = @inferred shortest_vectors(L)
   @test length(sv) == 2
 
+  # the element type of the coordinates, also for a lattice in a basis which
+  # is not reduced and for a negative definite one
+  B = ZZ[1 3 0; 0 1 -2; 0 0 1]
+  for L in [integer_lattice(;gram = identity_matrix(ZZ, 2)), root_lattice(:E, 8),
+            integer_lattice(;gram = B*gram_matrix(root_lattice(:A, 3))*transpose(B)),
+            rescale(root_lattice(:D, 4), -1)]
+    sv = @inferred shortest_vectors(L)
+    svi = @inferred shortest_vectors(L, Int)
+    @test sv isa Vector{Vector{ZZRingElem}} && svi isa Vector{Vector{Int}}
+    @test sv == svi
+    @test all(v -> abs(inner_product(ambient_space(L), QQ.(v), QQ.(v))) == abs(minimum(L)), svi)
+  end
+  @test shortest_vectors(integer_lattice(;gram = identity_matrix(ZZ, 0)), Int) isa Vector{Vector{Int}}
+  @test_throws MethodError shortest_vectors(root_lattice(:E, 8), BigInt)
+
   L = rescale(root_lattice(:A, 4), -1)
   @test minimum(L) == 2
   sv = short_vectors_iterator(L, 2, 3)

@@ -205,13 +205,16 @@ end
 Return the list of shortest non-zero vectors in absolute value. Note that the
 vectors are computed up to sign (so only one of `v` and `-v` appears).
 
+The coordinates of the vectors have the type `elem_type`, which is `ZZRingElem`
+or `Int`.
+
 It is assumed and checked that `L` is definite.
 
 See also [`minimum`](@ref).
 """
 shortest_vectors(L::ZZLat, ::ZZRingElem)
 
-function shortest_vectors(L::ZZLat, elem_type::Type{S} = ZZRingElem; check::Bool = true) where {S}
+function shortest_vectors(L::ZZLat, elem_type::Type{S} = ZZRingElem; check::Bool = true) where {S <: Union{Int, ZZRingElem}}
   if check
     @req is_definite(L) "Lattice must be definite"
   end
@@ -222,13 +225,9 @@ function shortest_vectors(L::ZZLat, elem_type::Type{S} = ZZRingElem; check::Bool
   if _G[1, 1] < 0
     _G = -_G
   end
-  min, V = _shortest_vectors_gram(FinckePohstInt, _G)
+  min, V = _shortest_vectors_gram(FinckePohstInt, _G; elem_type = S)
   L.minimum = min
-  if S === Int
-    return V
-  else
-    return [S.(i) for i in V]
-  end
+  return V::Vector{Vector{S}}
 end
 
 ################################################################################
