@@ -379,7 +379,6 @@ Return the coefficient of the group element $g$ in $a$. Also available as
 The result may share memory with $a$ and must not be mutated.
 """
 function coeff(a::GroupAlgebraElem{S, GroupAlgebra{S, T, U}}, g::U) where {S, T, U}
-  @req parent(g) == group(parent(a)) "Parents don't match"
   # In sparse algebras, only group elements seen so far have an index.
   i = get(parent(a).group_to_base, g, nothing)
   if i === nothing

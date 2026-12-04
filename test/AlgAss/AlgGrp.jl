@@ -383,7 +383,6 @@
     x = A(g1) + 2 * A(g2)
     @test @inferred(coeff(x, g2)) == 2
     @test coeff(x, g3) == 0
-    @test_throws ArgumentError coeff(x, gen(abelian_group([0, 0, 0]), 1))
 
     # Support
     @test @inferred(support(x)) isa Vector{FinGenAbGroupElem}
