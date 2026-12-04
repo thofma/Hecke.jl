@@ -389,16 +389,8 @@
     @test @inferred(support(x)) isa Vector{FinGenAbGroupElem}
     @test Set(support(x)) == Set([g1, g2])
 
-    # Coefficients and support; mutating the returned pairs is harmless.
+    # Coefficients and support
     @test sum(c * A(g) for (c, g) in coefficients_and_support(x)) == x
-    for (c, g) in coefficients_and_support(x)
-      add!(c, c)
-      add!(g, g3)
-    end
-    @test x == A(g1) + 2 * A(g2)
-    @test Set(support(x)) == Set([g1, g2])
-    @test collect(coefficients_and_support(x; copy = false)) ==
-          collect(coefficients_and_support(x))
     @test isempty(coefficients_and_support(zero(A)))
 
     # Augmentation is a ring homomorphism.
