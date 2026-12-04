@@ -358,8 +358,9 @@ function _short_vectors_with_condition(::Type{CoeffType},
     Sf, _, Vf = __snf_with_transform(view(L_in_L1toLn,1:ni,1:ni), false, true, is_hnf=true)
     _eldivNi_mod_Mi = diagonal(Sf)
     n_ones = count(isone, _eldivNi_mod_Mi)
-    for i in n_ones+1:ncols(Vf)
-      Vf[:,i] = mod.(Vf[:,i] ,_eldivNi_mod_Mi[i])
+    for i in n_ones+1:ncols(Vf), j in 1:nrows(Vf)
+      # in place: a column of `Vf` allocates all its entries
+      Vf[j, i] = mod!(_tmp, getindex!(_tmp, Vf, j, i), _eldivNi_mod_Mi[i])
     end
     eldivNi_mod_Mi = __not_adj(CoeffType.(_eldivNi_mod_Mi[n_ones+1:end]))
     r1 = sum(nrows(projL[j]) for j in 1:i-1)

@@ -330,9 +330,7 @@ function _reflection(gram::MatElem, v::MatElem)
       ref[k:k,:] = divexact(-2*gram_v[k,1], c)*v
     end
   end
-  for k in 1:n
-    ref[k,k] += 1
-  end
+  ref = add!(ref, ref, one(ref))
   @hassert :Lattice 1 v*ref == -v
   @hassert :Lattice 1 ref*gram*transpose(ref) == gram
   return ref

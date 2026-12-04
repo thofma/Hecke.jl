@@ -107,7 +107,7 @@ function __assert_has_automorphisms(
     compress = true
   end
   # disable everything for big lattices
-  if !(all(fits(Int,i) for i in GL))
+  if !LatticePartitionBacktrack.fits_int(GL)
     # The partition backtrack computes modulo 2^64, which need not tell the
     # vectors of such a lattice apart.
     algorithm = :plesken_souvignier

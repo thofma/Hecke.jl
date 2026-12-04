@@ -495,7 +495,8 @@ function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
   set_attribute!(M, :is_lll_reduced, true)
   # The vectors of norm at most 2 are enumerated once: those of norm 1 are
   # needed here, and all of them for the roots.
-  sv2 = all(x -> fits(Int, x), G1) ? __short_vectors(G1, nothing, 2) : nothing
+  sv2 = LatticePartitionBacktrack.fits_int(G1) ?
+          __short_vectors(G1, nothing, 2) : nothing
   # the vectors of norm 1; there are none if M is even, that is, if the
   # diagonal entries of its Gram matrix are even
   sv = !any(isodd, diagonal(G1)) ? Tuple{Vector{Int}, Int}[] :
