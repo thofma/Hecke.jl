@@ -100,6 +100,17 @@ end
   @test iszero(preimage(m, one(K) + pi^3))
 end
 
+@testset "Exact sequence with trivial kernel" begin
+  # With a trivial kernel, the middle group is isomorphic to B.
+  A = abelian_group(Int[])
+  B = abelian_group([2])
+  mA = Hecke.map_from_func(A, B, _ -> zero(B), _ -> zero(A))
+  mB = Hecke.FinGenAbGroupHom(B)
+  m = Hecke.exact_sequence(mA, mB, (+, *))
+  @test order(domain(m)) == order(B)
+  @test m(preimage(m, B[1])) == B[1]
+end
+
 @testset "UnitGroup" begin
   Qx, x = QQ["x"]
   k, a = number_field(x^6+108)

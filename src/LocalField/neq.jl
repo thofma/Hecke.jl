@@ -1242,6 +1242,10 @@ function exact_sequence(mA::Map{FinGenAbGroup, T}, mB::Map{FinGenAbGroup, T}, op
   @assert codomain(mA) == codomain(mB)
   A = domain(mA)
   B = domain(mB)
+  if iszero(ngens(A))
+    return map_from_func(B, codomain(mB), mB, x -> preimage(mB, x))
+  end
+
   rA = relations(A)
   rB = relations(B)
   rels = zero_matrix(ZZ, nrows(rA) + nrows(rB), ncols(rA) + ncols(rB))
