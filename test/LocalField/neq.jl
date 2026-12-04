@@ -74,6 +74,22 @@ end
   @test !iszero(preimage(m, b))
 end
 
+@testset "Unit group at low precision" begin
+  # At precision one the principal-unit factor is trivial.
+  K1, _ = qadic_field(5, 2; precision = 1, cached = false)
+  K2, a = qadic_field(5, 2; precision = 2, cached = false)
+  U1, m1 = Hecke.one_unit_group(K1)
+  U2, m2 = Hecke.one_unit_group(K2)
+  @test order(U1) == 1
+  @test order(U2) == 25
+  @test typeof(m1) === typeof(m2)
+
+  for (K, x) in ((K1, one(K1)), (K2, one(K2) + 5*a))
+    _, m = unit_group(K)
+    @test m(preimage(m, x)) == x
+  end
+end
+
 @testset "UnitGroup" begin
   Qx, x = QQ["x"]
   k, a = number_field(x^6+108)

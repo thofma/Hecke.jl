@@ -1279,14 +1279,16 @@ function exact_sequence(mA::Map{FinGenAbGroup, T}, mB::Map{FinGenAbGroup, T}, op
 end
 
 function one_unit_group(K, k::Int = precision(K))
-  pi = uniformizer(K)
-  @assert k > 1
-  @assert k <= precision(K)
-  l = 2
-  a = one_units_a_b(pi, 1, 2)[2]
-  if k == 2
-    return a
+  @assert 1 <= k <= precision(K)
+  if k == 1
+    U = abelian_group(ZZRingElem[])
+    a = map_from_func(U, K, _ -> one(K), _ -> zero(U))
+    # Use the same map type as in the general case.
+    return U, FinGenAbGroupHom(U) * a
   end
+
+  pi = uniformizer(K)
+  a = one_units_a_b(pi, 1, 2)[2]
   l = 2
   e = absolute_ramification_index(K)
   first = l<e
