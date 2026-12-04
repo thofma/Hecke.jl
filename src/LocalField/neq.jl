@@ -1226,13 +1226,17 @@ return preimage(mA, (x-o)*pi_ia)
   return A, map_from_func(A, parent(pi), from_A, to_A)
 end
 
-"""
-    exact_sequence(mA::Map{FinGenAbGroup, T}, mB::Map{FinGenAbGroup, T}, op = (*, ^)) 
+@doc raw"""
+    exact_sequence(mA::Map{FinGenAbGroup, T}, mB::Map{FinGenAbGroup, T},
+                   op = (*, ^))
 
-Given mA: A -> X and mB: B -> X assuming that there is a short exact sequence
-  1 -> B -> C -> A -> 1
-and mC: C -> X, find mC. The additive operation in the abelian group is 
-evaluated in X using `op`, by default this is multiplicative.
+Construct a map from `C` to `X` for a short exact sequence
+`1 -> A -> C -> B -> 1`. Pass the kernel map `mA: A -> X` first and the
+quotient lift `mB: B -> X` second. Calling `preimage(mB, x)` gives the
+quotient class of `x`.
+
+The operations in `op` combine and scale representatives in `X`. By default,
+these are multiplication and exponentiation.
 """
 function exact_sequence(mA::Map{FinGenAbGroup, T}, mB::Map{FinGenAbGroup, T}, op = (*, ^)) where T
   @assert codomain(mA) == codomain(mB)
