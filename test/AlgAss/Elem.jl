@@ -219,6 +219,20 @@
     @test sum(c[i] * basis(B)[i] for i in 1:dim(B)) == b
   end
 
+  # length counts the nonzero coefficients of group algebra elements
+  @testset "length" begin
+    G = abelian_group([2, 2])
+    for sparse in (false, true)
+      A = group_algebra(QQ, G; sparse, cached = false)
+      a = 2 * A[1] - A[3]
+      @test length(a) == 2
+      @test length(a - a) == 0
+      @test length(zero(A)) == 0
+      b = rand(A, -1:1)
+      @test length(b) == length(support(b))
+    end
+  end
+
   # add! for matrix algebra elements
   # 1547
   let

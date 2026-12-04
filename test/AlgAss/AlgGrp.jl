@@ -58,6 +58,16 @@
         y = 3 * B(g) + B(one(G))
         @test tr(y) == tr(x)
       end
+      g = gens(G)[1]
+      for z in (3 * D(g) + D(one(G)), 3 * B(g) + B(one(G)))
+        @test coeff(z, g) == 3
+        @test coeff(z, gens(G)[2]) == 0
+        @test Set(support(z)) == Set([g, one(G)])
+        @test Set(coefficients_and_support(z)) ==
+              Set([(R(3), g), (R(1), one(G))])
+        @test augmentation(z) == 4
+      end
+      @test isempty(support(zero(D))) && isempty(support(zero(B)))
       a = 2 * B(gens(G)[1]) + B(gens(G)[2])
       for g in G
         h = 3 * B(g)
@@ -372,6 +382,25 @@
     @test mul!(v, v, v) == elem(d) * elem(d)
     @test (2*B(g1) + B(g2)) * (3*B(g1) + B(g3)) ==
           2*B(g1 + g3) + 3*B(g1 + g2) + B(g2 + g3)
+
+    # Coefficients, also of group elements not seen so far
+    x = A(g1) + 2 * A(g2)
+    @test @inferred(coeff(x, g2)) == 2
+    @test coeff(x, g3) == 0
+
+    # Support
+    @test @inferred(support(x)) isa Vector{FinGenAbGroupElem}
+    @test Set(support(x)) == Set([g1, g2])
+
+    # Coefficients and support
+    @test sum(c * A(g) for (c, g) in coefficients_and_support(x)) == x
+    @test isempty(coefficients_and_support(zero(A)))
+
+    # Augmentation is a ring homomorphism.
+    y = A(g3) - 3 * A(g1 + g2)
+    @test @inferred(augmentation(x)) == 3
+    @test augmentation(x * y) == augmentation(x) * augmentation(y)
+    @test iszero(augmentation(zero(A)))
 
     # Characteristic
     @test characteristic(A) == 0

@@ -164,6 +164,7 @@ export artin_map
 export associative_algebra
 export atan2
 export atkin_modular_polynomial
+export augmentation
 export automorphism_group
 export automorphism_group_generators
 export automorphism_group_order
@@ -220,6 +221,7 @@ export codifferent
 export codomain
 export coefficient_ideals
 export coefficients
+export coefficients_and_support
 export coinvariant_lattice
 export cokernel
 export collapse_top_layer
