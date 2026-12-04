@@ -439,4 +439,26 @@
   @test_throws ArgumentError PB.short_vectors(
     [identity_matrix(ZZ, 2)], [(Int[typemin(Int), 1], 0)], Int[], UInt[])
 
+  # entries with as many bits as a machine integer holds: the forms, the
+  # automorphisms and the canonical basis of ZZ^2 in the basis (1, a), (0, 1)
+  @test PB.fits_int(ZZ[typemax(Int) -typemax(Int)])
+  @test !PB.fits_int(ZZ[typemin(Int);;]) && !PB.fits_int(ZZ[ZZ(2)^63;;])
+  a = 2^31 + 1
+  W = ZZ[1 a; 0 1]
+  G = W * transpose(W)
+  V = [([1, -a], 0), ([0, 1], 0)]
+  @test nbits(G[1, 1]) == 63
+  for vectors in (V, ())
+    gens, order = PB.automorphism_group([G], vectors)
+    @test order == 8 && all(g -> g * G * transpose(g) == G, gens)
+    fl, U = PB.isometry([G], [identity_matrix(ZZ, 2)], vectors,
+                        isempty(vectors) ? () : [([1, 0], 0), ([0, 1], 0)])
+    @test fl && U * transpose(U) == G
+  end
+  for compute_group in (true, false)
+    C, T = PB.canonical_form([G], V; compute_group)
+    @test C[1] == 1 && T * G * transpose(T) == C[1]
+  end
+  @test PB.canonical_form([G], V)[4] == 8
+
 end

@@ -365,10 +365,12 @@ function compress_forms(exact_forms::Vector{ZZMatrix})
   return form, small ? wrapped : Matrix{Int}[]
 end
 
-# Whether all entries of `A` fit into a machine integer: they have fewer bits
-# than an `Int`, one of which is the sign.
+# Whether the absolute values of all entries of `A` are at most
+# `typemax(Int)`: they have at most as many bits as an `Int` without its
+# sign. So the entries and their negatives fit into a machine integer; the
+# smallest machine integer, whose negative does not, is excluded.
 fits_int(A::ZZMatrix) =
-  abs(@ccall libflint.fmpz_mat_max_bits(A::Ref{ZZMatrix})::Int) <
+  abs(@ccall libflint.fmpz_mat_max_bits(A::Ref{ZZMatrix})::Int) <=
   Sys.WORD_SIZE - 1
 
 # The matrix `A` as a matrix of machine integers, for the places which are
