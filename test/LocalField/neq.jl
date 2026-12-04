@@ -90,6 +90,16 @@ end
   end
 end
 
+@testset "Principal-unit cutoff" begin
+  # The ramification step must stop at level 3 even though e is 4.
+  Q5 = padic_field(5; precision = 24, cached = false)
+  _, t = Q5[:t]
+  K, pi = eisenstein_extension(t^4 - 5)
+  U, m = Hecke.one_unit_group(K, 3)
+  @test order(U) == 25
+  @test iszero(preimage(m, one(K) + pi^3))
+end
+
 @testset "UnitGroup" begin
   Qx, x = QQ["x"]
   k, a = number_field(x^6+108)

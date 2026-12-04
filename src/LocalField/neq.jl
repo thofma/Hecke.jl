@@ -1295,7 +1295,7 @@ function one_unit_group(K, k::Int = precision(K))
   while l<k
     if first && 2*l>= e
       first = false
-      l2 = e
+      l2 = min(k, e)
     else
       @assert l < e || l % e == 0
       l2 = min(k, 2*l)
