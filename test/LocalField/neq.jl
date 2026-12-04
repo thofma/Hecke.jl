@@ -111,6 +111,17 @@ end
   @test m(preimage(m, B[1])) == B[1]
 end
 
+@testset "Exact sequence with trivial quotient" begin
+  # The quotient has no generators and one vacuous relation.
+  A = abelian_group([2])
+  B = abelian_group(zero_matrix(ZZ, 1, 0))
+  mA = Hecke.FinGenAbGroupHom(A)
+  mB = Hecke.map_from_func(B, A, _ -> zero(A), _ -> zero(B))
+  m = Hecke.exact_sequence(mA, mB, (+, *))
+  @test order(domain(m)) == order(A)
+  @test m(preimage(m, A[1])) == A[1]
+end
+
 @testset "UnitGroup" begin
   Qx, x = QQ["x"]
   k, a = number_field(x^6+108)

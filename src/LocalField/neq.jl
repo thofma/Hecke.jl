@@ -1244,6 +1244,8 @@ function exact_sequence(mA::Map{FinGenAbGroup, T}, mB::Map{FinGenAbGroup, T}, op
   B = domain(mB)
   if iszero(ngens(A))
     return map_from_func(B, codomain(mB), mB, x -> preimage(mB, x))
+  elseif iszero(ngens(B))
+    return map_from_func(A, codomain(mA), mA, x -> preimage(mA, x))
   end
 
   rA = relations(A)
