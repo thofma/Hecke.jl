@@ -308,9 +308,17 @@ end
 
 Random.gentype(::Type{T}) where {T<:AbstractAssociativeAlgebra} = elem_type(T)
 
+# Sparse group algebras have no fixed basis order, so they get
+# rand_coeff() * g for each group element g.
 function _rand_elem(rand_coeff, A::AbstractAssociativeAlgebra)
   K = base_ring(A)
-  return A(elem_type(K)[rand_coeff() for i in 1:dim(A)])
+  if _is_sparse(A)
+    isfinite(group(A)) || throw(NotImplementedError(:rand, A))
+    c = [(__elem_index(A, g), rand_coeff()) for g in group(A)]
+    return A(sparse_row(K, c))
+  else
+    return A(elem_type(K)[rand_coeff() for i in 1:dim(A)])
+  end
 end
 
 function rand(rng::AbstractRNG, Asp::SamplerTrivial{S}) where {T, S <: AbstractAssociativeAlgebra{T}}

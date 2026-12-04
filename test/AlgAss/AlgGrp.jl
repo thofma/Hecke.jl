@@ -64,7 +64,11 @@
         @test divexact(a * h, h, :right) == a
         @test divexact(h * a, h, :left) == a
       end
+      @test rand(B, 1:1) == sum(B(g) for g in G)
+      @test parent(@inferred rand(rng, B, -2:2)) === B
     end
+    B = group_algebra(residue_ring(ZZ, 4)[1], G; sparse = true, cached = false)
+    @test parent(@inferred rand(rng, B)) === B
   end
 
   @testset "Homomorphisms induced by group maps" begin
