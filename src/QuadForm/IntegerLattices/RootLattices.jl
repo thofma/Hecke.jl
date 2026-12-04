@@ -743,7 +743,8 @@ function _append_long_roots!(fundamental_roots::Vector{ZZMatrix}, G::ZZMatrix, G
     A = Matrix{Int}(map_entries(x -> mod(x, mZ), 2*G*transpose(TK)))
     vectors = __short_vectors(GK, m, m)
     isempty(vectors) && break
-    entry = maximum(v -> maximum(abs, v[1]), vectors)
+    # `maxabs`, since `abs` of the smallest machine integer is negative
+    entry = maximum(v -> LatticePartitionBacktrack.maxabs(v[1]), vectors)
     ZZ(nrows(K)) * m * entry < typemax(Int) || break
     roots = Tuple{Vector{Int}, Int}[]
     fits_Int = true

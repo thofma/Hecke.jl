@@ -532,7 +532,9 @@ function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
     # stabilizer of the set.
     # The norms are computed with machine integers if no vector can make
     # them overflow, which is decided once for all vectors.
-    entry = maximum(v -> maximum(abs, v[1]), vectors; init = 0)
+    # `maxabs`, since `abs` of the smallest machine integer is negative
+    entry = maximum(v -> LatticePartitionBacktrack.maxabs(v[1]), vectors;
+                    init = 0)
     if ZZ(n)^2 * maximum(abs, G1) * ZZ(entry)^2 < typemax(Int)
       GInt = Matrix{Int}(G1)
       is_root = v -> dot(v, GInt * v) == 2
