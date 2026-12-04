@@ -114,13 +114,19 @@ end
 function _convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
   tmp = ZZ(0)
   n = ZZ(0)
-  tmp1 = zero_matrix(ZZ, 1, number_of_columns(gram))
-  tmp2 = zero_matrix(ZZ, number_of_rows(gram), 1)
-  tmp3 = zero_matrix(ZZ, 1, 1)
-  for v in cv_set
-    tmp1 = mul!(tmp1, v, gram)
-    tmp3 = mul!(tmp3, tmp1, transpose!(tmp2, v))
-    n = max(n, tmp3[1])
+  d = number_of_columns(gram)
+  # The norms are at most d^2 * max|gram| * max|entry|^2. They are only
+  # computed if this bound does not show that they are small enough.
+  entry = maximum(v -> maximum(abs, v), cv_set; init = ZZ(0))
+  if ZZ(d)^2 * maximum(abs, gram) * entry^2 >= typemax(Int)
+    tmp1 = zero_matrix(ZZ, 1, d)
+    tmp2 = zero_matrix(ZZ, number_of_rows(gram), 1)
+    tmp3 = zero_matrix(ZZ, 1, 1)
+    for v in cv_set
+      tmp1 = mul!(tmp1, v, gram)
+      tmp3 = mul!(tmp3, tmp1, transpose!(tmp2, v))
+      n = max(n, tmp3[1])
+    end
   end
   # we use Cauchy-Schwarz to check if char vector inner products are small enough to be converted to Int.
   # As we need at least w_max+1 and w_max+2 weights further, we need to lower bound by -2.

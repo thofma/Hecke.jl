@@ -488,7 +488,8 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
   function norms()
     gram_vectors = length(exact_forms) == 1 ? all_form_vectors :
                      compress_forms(exact_forms[1:1])[1] * all_vectors
-    return Int[sum(all_vectors[i, j] * gram_vectors[i, j] for i in 1:n)
+    return Int[LinearAlgebra.dot(view(all_vectors, :, j),
+                                 view(gram_vectors, :, j))
                for j in 1:length(list)]
   end
   cutoff = nothing
