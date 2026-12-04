@@ -393,6 +393,19 @@ getindex(a::GroupAlgebraElem{S, GroupAlgebra{S, T, U}}, g::U) where {S, T, U} =
   coeff(a, g)
 
 @doc raw"""
+    length(a::GroupAlgebraElem) -> Int
+
+Return the number of nonzero coefficients of $a$.
+"""
+function Base.length(a::GroupAlgebraElem)
+  if _is_sparse(a)
+    return length(_coeffs_sparse(a))
+  else
+    return count(!iszero, coefficients(a; copy = false))
+  end
+end
+
+@doc raw"""
     support(a::GroupAlgebraElem) -> Vector
 
 Return the group elements with nonzero coefficient in $a$.
@@ -1458,19 +1471,6 @@ function coeff(a::GroupAlgebraElem, i::Int)
     return _coeffs_sparse(a)[i]
   else
     return a.coeffs[i]
-  end
-end
-
-@doc raw"""
-    length(a::AbstractAssociativeAlgebraElem) -> Int
-
-Return the number of nonzero coefficients of $a$ in the basis of `parent(a)`.
-"""
-function Base.length(a::AbstractAssociativeAlgebraElem)
-  if _is_sparse(a)
-    return length(_coeffs_sparse(a))
-  else
-    return count(!iszero, coefficients(a, copy = false))
   end
 end
 

@@ -219,19 +219,17 @@
     @test sum(c[i] * basis(B)[i] for i in 1:dim(B)) == b
   end
 
-  # length counts the nonzero coefficients in the basis of the algebra
+  # length counts the nonzero coefficients of group algebra elements
   @testset "length" begin
-    Qx, x = QQ[:x]
     G = abelian_group([2, 2])
-    algs = [StructureConstantAlgebra(x^3 - 2), quaternion_algebra(QQ, -1, -1),
-            matrix_algebra(QQ, 2),
-            group_algebra(QQ, G; sparse = false, cached = false),
-            group_algebra(QQ, G; sparse = true, cached = false)]
-    for A in algs
+    for sparse in (false, true)
+      A = group_algebra(QQ, G; sparse, cached = false)
       a = 2 * A[1] - A[3]
       @test length(a) == 2
       @test length(a - a) == 0
       @test length(zero(A)) == 0
+      b = sum(rand(-1:1) * A(g) for g in G)
+      @test length(b) == length(support(b))
     end
   end
 
