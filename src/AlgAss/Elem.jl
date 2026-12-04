@@ -273,7 +273,8 @@ function _mul_sparse(a::GroupAlgebraElem{T}, b::GroupAlgebraElem{T}) where {T}
     return zero(A)
   end
   bterms = collect(_coeffs_sparse(b)) # iterating can allocate coefficients, do that just once
-  slot = Dict{Int, Int}()
+  # slot[k] is the position in pos and vals of basis index k, or 0
+  slot = zeros(Int, length(A.base_to_group))
   pos = Int[]
   vals = T[]
   h = _identity_elem(group(A)) # scratch; __elem_index copies it on insertion
@@ -284,7 +285,12 @@ function _mul_sparse(a::GroupAlgebraElem{T}, b::GroupAlgebraElem{T}) where {T}
       gj = A.base_to_group[j]
       h = _op!(h, gi, gj)
       k = __elem_index(A, h)
-      s = get(slot, k, 0)
+      if k > length(slot)
+        m = length(slot)
+        resize!(slot, k)
+        fill!(view(slot, m + 1:k), 0)
+      end
+      s = slot[k]
       if s == 0
         push!(pos, k)
         push!(vals, ci * cj)
