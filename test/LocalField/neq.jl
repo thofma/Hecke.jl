@@ -60,6 +60,20 @@ end
    end
 end
 
+@testset "Additive quotient of a local field tower" begin
+  # Modulo the uniformizer, only the unramified generator survives.
+  Q5 = padic_field(5; precision = 24)
+  _, t = Q5[:t]
+  K, a = eisenstein_extension(t^2 - 5, :a)
+  _, s = K[:s]
+  L, b = Hecke.unramified_extension(s^2 + 2, :b)
+  pi = L(a)
+  A, m = Hecke.additive_quotient(pi, 1)
+  @test order(A) == 25
+  @test iszero(preimage(m, pi))
+  @test !iszero(preimage(m, b))
+end
+
 @testset "UnitGroup" begin
   Qx, x = QQ["x"]
   k, a = number_field(x^6+108)

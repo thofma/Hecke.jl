@@ -1154,6 +1154,19 @@ end
 
 =#
 
+_absolute_basis_valuations(K::Union{PadicField, QadicField}) =
+  zeros(Int, absolute_degree(K))
+
+function _absolute_basis_valuations(K::LocalField)
+  base_valuations = _absolute_basis_valuations(base_field(K))
+  e = ramification_index(K)
+
+  # Same order as absolute_basis. In the Eisenstein case gen(K) is a
+  # uniformizer. In the unramified case its powers in the basis are units.
+  return [e*v + (e == 1 ? 0 : i)
+          for i in 0:(degree(K)-1) for v in base_valuations]
+end
+
 """
     additive_quotient(pi::T, k::Int)
 
@@ -1163,42 +1176,18 @@ function additive_quotient(pi::T, k::Int) where T<:Union{LocalFieldElem, PadicFi
 
   K = parent(pi)
   p = prime(K)
-  e = absolute_ramification_index(K)
-  n = absolute_degree(K)
-  ab_inv = ZZRingElem[]
-  q, r = divrem(k, e)
-  Fk, mFk = residue_field(K)
-  b = [preimage(mFk, x) for x = basis(Fk)]
-  f = length(b)
-  @assert n == e*f
-  for i=1:e
-    for j=1:f
-      if i<=r
-        push!(ab_inv, p^(q+1))
-      else
-        push!(ab_inv, p^q)
-      end
-    end
-  end
-
-  A = abelian_group(ab_inv)
+  q, r = divrem(k, absolute_ramification_index(K))
+  pq = p^q
+  ppq = p * pq
+  A = abelian_group([v < r ? ppq : pq
+                    for v in _absolute_basis_valuations(K)])
   B = absolute_basis(K)
   function from_A(a::FinGenAbGroupElem)
     @assert parent(a) == A
     return sum(B[i] * a[i] for i=1:ngens(A))
   end
   function to_A(x::T)
-    cf = ZZRingElem[]
     d = absolute_coordinates(x)
-    #=
-    fl = all(i->precision(d[i]) >= valuation(ab_inv[i], p), 1:length(d))
-    if !fl
-      @show [(precision(d[i]), valuation(ab_inv[i], p)) for i=1:length(d)]
-      @show ab_inv, x, d
-      @show pi, k
-    end
-    @assert fl
-    =#
     return A([lift(ZZ, x) for x = d])
   end
   return A, map_from_func(A, K, from_A, to_A)
