@@ -282,28 +282,31 @@ function _mul_sparse(a::GroupAlgebraElem{T}, b::GroupAlgebraElem{T}) where {T}
   vals = T[]
   h = _identity_elem(group(A)) # scratch; __elem_index copies it on insertion
   t = zero(base_ring(A)) # scratch for addmul!
-  for (i, ci) in _coeffs_sparse(a)
-    gi = A.base_to_group[i]
-    for (j, cj) in bterms
-      gj = A.base_to_group[j]
-      h = _op!(h, gi, gj)
-      k = __elem_index(A, h)
-      if k > length(slot)
-        m = length(slot)
-        resize!(slot, k)
-        fill!(view(slot, m + 1:k), 0)
-      end
-      s = slot[k]
-      if s == 0
-        push!(pos, k)
-        push!(vals, ci * cj)
-        slot[k] = length(pos)
-      else
-        vals[s] = addmul!(vals[s], ci, cj, t)
+  try
+    for (i, ci) in _coeffs_sparse(a)
+      gi = A.base_to_group[i]
+      for (j, cj) in bterms
+        gj = A.base_to_group[j]
+        h = _op!(h, gi, gj)
+        k = __elem_index(A, h)
+        if k > length(slot)
+          m = length(slot)
+          resize!(slot, k)
+          fill!(view(slot, m + 1:k), 0)
+        end
+        s = slot[k]
+        if s == 0
+          push!(pos, k)
+          push!(vals, ci * cj)
+          slot[k] = length(pos)
+        else
+          vals[s] = addmul!(vals[s], ci, cj, t)
+        end
       end
     end
+  finally
+    fill!(view(slot, pos), 0) # clean for the next product, also after a throw
   end
-  fill!(view(slot, pos), 0) # clean for the next product
   nz = findall(!is_zero, vals)
   return A(sparse_row(base_ring(A), pos[nz], vals[nz]))
 end
