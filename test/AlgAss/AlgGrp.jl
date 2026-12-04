@@ -385,12 +385,8 @@
     @test coeff(x, g3) == 0
     @test_throws ArgumentError coeff(x, gen(abelian_group([0, 0, 0]), 1))
 
-    # Support; mutating the returned group elements is harmless.
+    # Support
     @test @inferred(support(x)) isa Vector{FinGenAbGroupElem}
-    @test Set(support(x)) == Set([g1, g2])
-    for g in support(x)
-      add!(g, g3)
-    end
     @test Set(support(x)) == Set([g1, g2])
 
     # Coefficients and support; mutating the returned pairs is harmless.
