@@ -278,8 +278,9 @@ function _try_prepare_finckepohstint_small(gram::ZZMatrix, M::Int,
     _ub = max(_ub, isqrt(4 * ZZ(lambda[i]) * ZZ(c_int[i]) * ZZ(M)) + ZZ(lambda[i]))
   end
 
-  # Absolute values are taken in ZZ: for the smallest machine integer the
-  # absolute value as a machine integer is negative.
+  # Absolute values are taken in ZZ or as unsigned integers: for the smallest
+  # machine integer the absolute value as a machine integer is negative, and
+  # read as an unsigned integer it is the right value.
   #
   # The part of the bound which depends on upper bounds `_ubx` for the
   # absolute values of the coordinates x[i] of the vectors which are
@@ -290,7 +291,7 @@ function _try_prepare_finckepohstint_small(gram::ZZMatrix, M::Int,
     for i in 1:n - 1
       _s = abs(ZZ(shift[i]))
       for j in (i + 1):n
-        _s += abs(ZZ(e_arr[i][j - i])) * _ubx[j]
+        _s = addmul!(_s, _ubx[j], unsigned(abs(e_arr[i][j - i])))
       end
       res = max(res, _s)
     end
@@ -312,7 +313,7 @@ function _try_prepare_finckepohstint_small(gram::ZZMatrix, M::Int,
   for i in n:-1:1
     _s = ZZ(0)
     for j in (i + 1):n
-      _s += abs(ZZ(e_arr[i][j - i])) * _ubx[j]
+      _s = addmul!(_s, _ubx[j], unsigned(abs(e_arr[i][j - i])))
     end
     _ubx[i] = _center(i) + isqrt(floor(ZZRingElem, M // (D2_large * R[i][1]))) +
               1 + cld(_s, ZZ(b[i]))
