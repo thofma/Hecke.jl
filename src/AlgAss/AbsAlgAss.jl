@@ -308,12 +308,22 @@ end
 
 Random.gentype(::Type{T}) where {T<:AbstractAssociativeAlgebra} = elem_type(T)
 
+# Sparse group algebras have no fixed basis order, so they get
+# rand_coeff() * g for each group element g.
+function _rand_elem(rand_coeff, A::AbstractAssociativeAlgebra)
+  K = base_ring(A)
+  if _is_sparse(A)
+    isfinite(group(A)) || throw(NotImplementedError(:rand, A))
+    c = [(__elem_index(A, g), rand_coeff()) for g in group(A)]
+    return A(sparse_row(K, c))
+  else
+    return A(elem_type(K)[rand_coeff() for i in 1:dim(A)])
+  end
+end
+
 function rand(rng::AbstractRNG, Asp::SamplerTrivial{S}) where {T, S <: AbstractAssociativeAlgebra{T}}
   A = Asp[]
-  c = [rand(rng, base_ring(A)) for i in 1:dim(A)]
-#  c = rand(rng, base_ring(A), dim(A))
-#  Using the above makes @inferred Random.rand(Random.default_rng(), -1:1, 10) fail
-  return A(c)
+  return _rand_elem(() -> rand(rng, base_ring(A)), A)
 end
 
 rand(rng::AbstractRNG, Asp::SamplerTrivial{<:AbstractAssociativeAlgebra{AbsSimpleNumFieldElem}}) =
@@ -328,8 +338,7 @@ RandomExtensions.maketype(A::AbstractAssociativeAlgebra, ::AbstractUnitRange{Int
 function rand(rng::AbstractRNG,
               sp::SamplerTrivial{<:Make2{<:NCRingElem, <:AbstractAssociativeAlgebra{T}, <:AbstractUnitRange{Int}}}) where T
   A, r = sp[][1:end]
-  c = T[rand(rng, base_ring(A), r) for i = 1:dim(A)]
-  return A(c)
+  return _rand_elem(() -> rand(rng, base_ring(A), r), A)
 end
 
 function rand(rng::AbstractRNG,
