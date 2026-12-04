@@ -294,7 +294,14 @@ end
 # bigger than 2: they are non-zero and none of them is a root, since a root
 # lies in `R` and has trivial class in `R^vee/R`.
 # `L` must be positive definite and not represent 1
-function _reduced_characteristic_vectors_without_1(L::ZZLat)
+_reduced_characteristic_vectors_without_1(L::ZZLat) =
+  _reduced_characteristic_vectors_and_root_types(L)[1]
+
+# The same, together with the types of the irreducible components of the
+# root sublattice spanned by the roots of norm 2. For `sv2` see
+# `_root_lattice_recognition_fundamental`.
+function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
+                                                        sv2 = nothing)
   n = rank(L)
   gram, d = _integral_split_gram(L)
   @assert isone(d)
@@ -302,14 +309,14 @@ function _reduced_characteristic_vectors_without_1(L::ZZLat)
   @assert gram[1,1]>1 "not positive definite"
   # the fundamental roots of `L`, in the coordinates of `L` and grouped into
   # the irreducible components of the root sublattice
-  types, components = _root_lattice_recognition_fundamental(L)
+  types, components = _root_lattice_recognition_fundamental(L; sv2)
   if is_empty(components)
     # `L` has no vector of norm 1 or 2, so there is nothing to reduce: the
     # closed fundamental chamber is all of the ambient space.
     # `_characteristic_vectors` returns the characteristic vectors only up to
     # sign; we need all of them for the result to be canonical
     cv = _characteristic_vectors(L)
-    return _convert_cv_set_to_int(append!(cv, ZZMatrix[-v for v in cv]), gram)
+    return _convert_cv_set_to_int(append!(cv, ZZMatrix[-v for v in cv]), gram), types
   end
   roots = reduce(vcat, components; init=zero_matrix(ZZ, 0, n))
   nr = nrows(roots)
@@ -341,7 +348,7 @@ function _reduced_characteristic_vectors_without_1(L::ZZLat)
     g = v*gram_roots
     push!(res, _minuscule_translate(v, g, _minuscule_vector(D, g)[1], dweights, dd))
   end
-  nr == n && return _convert_cv_set_to_int(res, gram)
+  nr == n && return _convert_cv_set_to_int(res, gram), types
 
   # the remaining characteristic vectors are the lifts of minimal norm of the
   # characteristic vectors of the projection `L2` of `L` to the orthogonal
@@ -361,16 +368,18 @@ function _reduced_characteristic_vectors_without_1(L::ZZLat)
   # `_characteristic_vectors` returns the characteristic vectors only up to
   # sign; we need all of them for the result to be canonical
   cv2 = append!(cv2, ZZMatrix[-a for a in cv2])
-  ctx = solve_init(PZ)
+  # vectors of `L` projecting to the elements of `cv2`, by a single solve
+  lifts = solve(PZ, reduce(vcat, cv2; init=zero_matrix(ZZ, 0, ncols(PZ)));
+                side=:left)
   gs = Vector{ZZMatrix}(undef, length(cosets))
   gds = Vector{Vector{Int}}(undef, length(cosets))
   ns = Vector{Rational{Int}}(undef, length(cosets))  #squared norms
-  for a in cv2
-    # the lifts of `a` are the vectors of `vL + P`; their norm is the norm of
-    # `a` plus the norm of the part in `P`, so it is minimal exactly for the
-    # cosets of `P/R` with the shortest minuscule vectors
+  for k in 1:length(cv2)
+    # the lifts of `cv2[k]` are the vectors of `vL + P`; their norm is the
+    # norm of `cv2[k]` plus the norm of the part in `P`, so it is minimal
+    # exactly for the cosets of `P/R` with the shortest minuscule vectors
     # brute force this here
-    vL = solve(ctx, a; side=:left)
+    vL = lifts[k:k, :]
     for (i, c) in enumerate(cosets)
       gs[i] = (vL + c)*gram_roots
       gds[i], ns[i] = _minuscule_vector(D, gs[i])
@@ -381,7 +390,7 @@ function _reduced_characteristic_vectors_without_1(L::ZZLat)
       push!(res, _minuscule_translate(vL + c, gs[i], gds[i], dweights, dd))
     end
   end
-  return _convert_cv_set_to_int(res, gram)
+  return _convert_cv_set_to_int(res, gram), types
 end
 
 # Return the fundamental roots of `L` together with the characteristic vectors
@@ -422,16 +431,17 @@ end
 # They are not closed under negation: a vector is listed up to sign, with the
 # label 1 if only it belongs to the set, -1 if only its negative does, and 0
 # if both do.
-function _labelled_reduced_characteristic_vectors(L::ZZLat)
+function _labelled_reduced_characteristic_vectors(L::ZZLat; sv2 = nothing)
   labels = Dict{Vector{Int}, Int}()
-  for m in _reduced_characteristic_vectors_without_1(L)
+  set, types = _reduced_characteristic_vectors_and_root_types(L; sv2)
+  for m in set
     v = vec(m)
     s = v[findfirst(!is_zero, v)] < 0 ? -1 : 1
     v = s * v
     labels[v] = get(labels, v, s) == s ? s : 0
   end
   vectors = collect(keys(labels))
-  return [(v, 0) for v in vectors], Int[labels[v] for v in vectors]
+  return [(v, 0) for v in vectors], Int[labels[v] for v in vectors], types
 end
 
 @doc raw"""
@@ -442,7 +452,9 @@ Given a definite lattice `L` with Gram matrix `G`, return a matrix `C` and a
 unimodular matrix `T` with `T*G*transpose(T) == C`, such that `C` only depends
 on the isometry class of `L`: two definite lattices are isometric if and only
 if their matrices `C` are equal. Generators of the group of all `g` with
-`g*G*transpose(g) == G` and its order are returned as well.
+`g*G*transpose(g) == G` and its order are returned as well; with
+`compute_group = false` they are not computed and `nothing` is returned for
+them, which is faster.
 
 Write `G = s*G1` with `G1` integral, primitive and positive definite. Then
 `C = s*C1`. If `G1` has vectors of norm 1, they span an orthogonal summand
@@ -455,29 +467,49 @@ determined by the lattice up to its Weyl group; see
 !!! note
     The matrix `C` may change between different versions of Hecke.
 """
-function _canonical_gram_matrix(L::ZZLat)
+function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
   @req is_definite(L) "Lattice must be definite"
   G = gram_matrix(L)
   n = rank(L)
-  # in rank one, G1 = (1) and the group is generated by -1
-  n <= 1 && return G, identity_matrix(ZZ, n), ZZMatrix[-identity_matrix(ZZ, n)],
-                   ZZ(n + 1)
+  none = (nothing, nothing)
+  if n <= 1
+    T = identity_matrix(ZZ, n)
+    compute_group || return G, T, none...
+    # in rank one, G1 = (1) and the group is generated by -1
+    return G, T, ZZMatrix[-T], ZZ(n + 1)
+  end
   s = sign(G[1, 1]) * scale(L)
-  G1, T1 = lll_gram_with_transform(change_base_ring(ZZ, G * inv(s)))
-  M = integer_lattice(; gram = G1, cached = false)
+  G1, T1 = change_base_ring(ZZ, G * inv(s)), identity_matrix(ZZ, n)
+  # Reduction makes the enumerations cheap. It costs as much for a reduced
+  # matrix as for any other, so it is skipped if `L` is known to be reduced.
+  if !get_attribute(L, :is_lll_reduced, false)
+    G1, T1 = lll_gram_with_transform(G1)
+  end
+  M = integer_lattice(; gram = G1, cached = false, check = false)
   set_attribute!(M, :is_definite, true)
-  if !iseven(M) && (sv = short_vectors(M, 0, 1); !isempty(sv))
+  set_attribute!(M, :is_lll_reduced, true)
+  # The vectors of norm at most 2 are enumerated once: those of norm 1 are
+  # needed here, and all of them for the roots.
+  sv2 = all(x -> fits(Int, x), G1) ? __short_vectors(G1, nothing, 2) : nothing
+  # the vectors of norm 1; there are none if M is even, that is, if the
+  # diagonal entries of its Gram matrix are even
+  sv = !any(isodd, diagonal(G1)) ? Tuple{Vector{Int}, Int}[] :
+       sv2 !== nothing ? filter(x -> isone(x[2]), sv2) :
+       short_vectors(M, 0, 1)
+  if !isempty(sv)
     # The vectors of norm 1 span a sublattice S = ZZ^k, and M is the
     # orthogonal sum of S and its complement K. Both are determined by M, so
     # the identity matrix next to the canonical Gram matrix of K is
     # canonical, and O(M) is the product of O(S) and O(K).
-    S, K, gensS, orderS = _norm_one_sublattice_automorphism_group(M, sv)
+    S, K, gensS, orderS = _norm_one_sublattice_automorphism_group(
+                            M, sv; doauto = compute_group)
     k = rank(S)
-    CK, TK, gensK, orderK = _canonical_gram_matrix(K)
+    CK, TK, gensK, orderK = _canonical_gram_matrix(K; compute_group)
     BS = change_base_ring(ZZ, basis_matrix(S))
     BK = change_base_ring(ZZ, basis_matrix(K))
     C1 = diagonal_matrix(identity_matrix(QQ, k), CK)
     T = vcat(BS, TK * BK)
+    compute_group || return s * C1, T * T1, none...
     B = vcat(BS, BK)
     Binv = inv(B)
     gens = ZZMatrix[Binv * diagonal_matrix(g, identity_matrix(ZZ, n - k)) * B
@@ -486,10 +518,13 @@ function _canonical_gram_matrix(L::ZZLat)
                    for g in gensK))
     order = orderS * orderK
   else
-    vectors, labels = _labelled_reduced_characteristic_vectors(M)
+    vectors, labels, types = _labelled_reduced_characteristic_vectors(M;
+                                                                      sv2)
     canonical, T, gens, order = LatticePartitionBacktrack.canonical_form(
-                                  ZZMatrix[G1], vectors, labels)
+                                  ZZMatrix[G1], vectors, labels;
+                                  compute_group)
     C1 = change_base_ring(QQ, canonical[1])
+    compute_group || return s * C1, T * T1, none...
     # The set consists of the fundamental roots of a Weyl chamber of the
     # roots of norm 2 and of vectors of norm greater than 2 determined by
     # them. The Weyl group W is normal in O(M) and acts simply transitively
@@ -497,7 +532,9 @@ function _canonical_gram_matrix(L::ZZLat)
     # stabilizer of the set.
     # The norms are computed with machine integers if no vector can make
     # them overflow, which is decided once for all vectors.
-    entry = maximum(v -> maximum(abs, v[1]), vectors; init = 0)
+    # `maxabs`, since `abs` of the smallest machine integer is negative
+    entry = maximum(v -> LatticePartitionBacktrack.maxabs(v[1]), vectors;
+                    init = 0)
     if ZZ(n)^2 * maximum(abs, G1) * ZZ(entry)^2 < typemax(Int)
       GInt = Matrix{Int}(G1)
       is_root = v -> dot(v, GInt * v) == 2
@@ -507,7 +544,6 @@ function _canonical_gram_matrix(L::ZZLat)
     end
     roots = ZZMatrix[matrix(ZZ, 1, n, v) for (v, _) in vectors if is_root(v)]
     append!(gens, (_reflection(G1, v) for v in roots))
-    types, _ = _root_lattice_recognition_fundamental(M, roots)
     order *= _weyl_group_order(types)
   end
   T1inv = inv(T1)

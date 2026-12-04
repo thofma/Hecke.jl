@@ -142,4 +142,14 @@ end
   @test Hecke._canonical_gram_matrix(Dplus)[1] != C
   @test Hecke._canonical_gram_matrix(integer_lattice(; gram = QQ[1 0; 0 6]))[1] !=
         Hecke._canonical_gram_matrix(integer_lattice(; gram = QQ[2 0; 0 3]))[1]
+
+  # without the automorphism group, also in rank at most one and with a
+  # summand spanned by vectors of norm one
+  for G in [zero_matrix(QQ, 0, 0), QQ[3;;], QQ[1 0; 0 6], QQ[1 0 0; 0 1 0; 0 0 3],
+            QQ[2 1; 1 3], gram_matrix(E8)]
+    L = integer_lattice(; gram = G)
+    C, T, gens, order = Hecke._canonical_gram_matrix(L; compute_group = false)
+    @test (C, T) == Hecke._canonical_gram_matrix(L)[1:2]
+    @test gens === nothing && order === nothing
+  end
 end

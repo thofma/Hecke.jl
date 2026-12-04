@@ -177,13 +177,15 @@
 
 module LatticePartitionBacktrack
 
+import LinearAlgebra
 import ..Hecke: @req, @vprintln, GrowingSubspace, RowSpan, ZZ, ZZLat,
                 ZZMatrix, ZZRingElem,
                 add_generator!, is_full,
                 change_base_ring, content, denominator, det, diagonal,
-                divexact, gram_matrix, identity_matrix, is_definite,
-                fits, hnf_with_transform, inv, is_symmetric,
-                libflint, lll_gram_with_transform, matrix, nbits, nrows,
+                can_solve_with_solution, divexact, divexact!, gram_matrix,
+                identity_matrix, is_definite, is_divisible_by,
+                fits, hnf!, hnf_with_transform, inv, is_symmetric,
+                libflint, lll_gram_with_transform, matrix, mul!, nbits, nrows,
                 pseudo_inv, rank, sub, zero_matrix,
                 __short_vectors, _int_matrix_with_overflow,
                 _short_vectors_gram_integral
@@ -276,8 +278,10 @@ end
 # The scalar products of all points with one vector v: `sets[r]` is the set
 # of points p with <p, v> = values[r]. The values are sorted and symmetric,
 # values[r] == -values[end + 1 - r], which gives the scalar products with -v
-# as well.
-struct Table
+# as well. The type is mutable so that a table is passed around as a
+# reference: returned from `tabulate!` next to `nothing`, an immutable one
+# would be copied to the heap at every call.
+mutable struct Table
   values::Vector{Int}
   sets::Vector{PointSet}
 end
@@ -361,11 +365,20 @@ function compress_forms(exact_forms::Vector{ZZMatrix})
   return form, small ? wrapped : Matrix{Int}[]
 end
 
-# Whether all entries of `A` fit into a machine integer: they have fewer bits
-# than an `Int`, one of which is the sign.
+# Whether the absolute values of all entries of `A` are at most
+# `typemax(Int)`: they have at most as many bits as an `Int` without its
+# sign. So the entries and their negatives fit into a machine integer; the
+# smallest machine integer, whose negative does not, is excluded.
 fits_int(A::ZZMatrix) =
-  abs(@ccall libflint.fmpz_mat_max_bits(A::Ref{ZZMatrix})::Int) <
+  abs(@ccall libflint.fmpz_mat_max_bits(A::Ref{ZZMatrix})::Int) <=
   Sys.WORD_SIZE - 1
+
+# The matrix `A` as a matrix of machine integers, for the places which are
+# passed often: the conversion `Matrix{Int}(A)` allocates for every entry.
+function int_matrix(A::ZZMatrix)
+  fits_int(A) || error("the entries do not fit into a machine integer")
+  return _int_matrix_with_overflow(A, ZZ())
+end
 
 # The largest absolute value of the entries of `A`, or `typemax(Int)` if
 # that is the smallest machine integer.
@@ -462,10 +475,7 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
   plus = Vector{Tuple{Int, Int, UInt}}(undef, length(list))
   minus = similar(plus)
   for j in 1:length(list)
-    s = 0
-    @inbounds @simd for i in 1:n
-      s += all_vectors[i, j] * all_form_vectors[i, j]
-    end
+    s = LinearAlgebra.dot(view(all_vectors, :, j), view(all_form_vectors, :, j))
     plus[j] = (s, labels[j], unsigned_labels[j])
     minus[j] = (s, -labels[j], unsigned_labels[j])
   end
@@ -597,12 +607,9 @@ end
 
 # The scalar product <i, x> of the points with indices i and x.
 function scalar_product(S::ShortVectors, i::Int, x::Int)
-  n, nv = size(S.vectors)
+  nv = number_of_vectors(S)
   j, k = i <= nv ? i : i - nv, x <= nv ? x : x - nv
-  s = 0
-  @inbounds @simd for l in 1:n
-    s += S.vectors[l, j] * S.form_vectors[l, k]
-  end
+  s = LinearAlgebra.dot(view(S.vectors, :, j), view(S.form_vectors, :, k))
   return (i <= nv) == (x <= nv) ? s : -s
 end
 
@@ -1316,28 +1323,17 @@ function sums_match!(walk::Walk, depth::Int, Q::Partition)
     end
   end
   # w = form * transpose(t)
-  fill!(weights, 0)
-  @inbounds for r in 1:n
-    @simd for l in 1:n
-      weights[l] += form[l, r] * total[r]
-    end
-  end
+  LinearAlgebra.mul!(weights, form, total)
   # <s_c, t> = s_c * w for every cell
   k = 0
   for c in 1:cells
-    s = 0
     if cell_size(Q, c) == 1
       i = Q.elements[Q.starts[c]]
       j = i <= nv ? i : i - nv
-      @inbounds @simd for l in 1:n
-        s += vectors[l, j] * weights[l]
-      end
+      s = LinearAlgebra.dot(view(vectors, :, j), weights)
       i <= nv || (s = -s)
     else
-      k += 1
-      @inbounds @simd for l in 1:n
-        s += sums[l, k] * weights[l]
-      end
+      s = LinearAlgebra.dot(view(sums, :, k += 1), weights)
     end
     observe!(walk, depth, s) || return false
   end
@@ -1378,6 +1374,11 @@ const KEEP_LIMIT = 2^12
 # the trace, however: more children of a node look alike.
 function keep_spanning!(node::Node, S::ShortVectors, Q::Partition)
   n, nv = size(S.vectors)
+  # If there are few points, all cells with more than one point are kept.
+  several = Int[c for c in 1:number_of_cells(Q) if cell_size(Q, c) > 1]
+  if sum(c -> cell_size(Q, c), several; init = 0) <= KEEP_LIMIT
+    return keep!(Q, several)
+  end
   span = copy!(GrowingSubspace(1:n; exact = false), node.span)
   kept = Int[]
   points = 0
@@ -1659,14 +1660,8 @@ end
 
 # The image of the point `p` under the automorphism with matrix `M`.
 function apply(S::ShortVectors, M::Matrix{Int}, p::Int)
-  w = S.buffer                                            # v * M
-  @inbounds for i in 1:dim(S)
-    s = 0
-    @simd for k in 1:dim(S)
-      s += S.vectors[k, abs(p)] * M[k, i]
-    end
-    w[i] = s
-  end
+  # v * M; the buffer is not part of `M` or of the vectors
+  w = LinearAlgebra.mul!(S.buffer, transpose(M), view(S.vectors, :, abs(p)))
   q = find_point(S, w)
   q == 0 && error("the set of vectors is not invariant under an " *
                   "automorphism which was found")
@@ -2092,56 +2087,159 @@ end
 ################################################################################
 
 # State of the search for the smallest leaf, see `canonical_form`.
-#
+# The following fields are about the node of the smallest leaf:
 #   `walk`           the walk; its reference is the smallest path found so
 #                    far, with the points individualized at its leaf as
 #                    `sequence`
-#   `key`, `basis`   the key and the basis of that leaf, see
-#                    `canonical_basis`
-#   `automorphisms`  the automorphisms found so far
+#   `small`          whether the Gram matrices of points with respect to
+#                    all forms can be computed with machine integers
+#                    without overflow
+#   `key`            the key of that leaf, see `leaf_key`
+#   `points`         its points: the individualized ones followed by the
+#                    basis of the node
+#   `spanning`       the basis of the node, which spans the space
+#   `inverse`        a matrix N and an integer d such that N / d is the
+#                    inverse of the coordinate matrix of `spanning`, or an
+#                    empty matrix if it has not been computed
+#   `hermite`        `hermite` of `points`, or an empty matrix if it has not
+#                    been computed
+#   `ties`           the number of leaves seen so far whose key equalled
+#                    that of the best leaf at the time
+#
+# The following fields reference the first leaf reached:
+#   `fixed`          further points to complete `base` with, see
+#                    `generating_base`
 #   `first`          the points individualized at the first leaf
 #   `base`           the base of the stabilizer chain along the path to the
 #                    first leaf, see `generating_base`
 #   `levels`, `orbit_lengths`
 #                    the stabilizer chain along `base`, see
 #                    `stabilizer_chain`; empty if it has not been computed
+#
+#
+#   `automorphisms`  the automorphisms found so far
+#   `compute_group`  whether generators and the order of the automorphism
+#                    group are computed along with the canonical form; if
+#                    not, the stabilizer chain is only computed once the
+#                    search has turned out not to be short, see
+#                    `on_first_path`
+#   `coordinates`, `product`
+#                    work space of `compare_leaf!`
 mutable struct Minimization
   walk::Walk
-  key::Vector{ZZRingElem}
-  basis::ZZMatrix
+  small::Bool
+  key::Union{Vector{Int}, Vector{ZZRingElem}}
+  points::Vector{Int}
+  spanning::Vector{Int}
+  inverse::Tuple{ZZMatrix, ZZRingElem}
+  hermite::ZZMatrix
+  ties::Int
+  fixed::Vector{Int}
   automorphisms::Vector{Generator}
   first::Vector{Int}
   base::Vector{Int}
   levels::Vector{Vector{Generator}}
   orbit_lengths::Vector{Int}
+  compute_group::Bool
+  coordinates::ZZMatrix
+  product::ZZMatrix
 end
 
-# For points which span the space: the basis of the lattice, as the rows of a
-# matrix U, for which the coordinate matrix H of the points is in column
-# Hermite normal form; and a key, consisting of H, the matrices of the forms
-# with respect to this basis, and the labels of the points.
-#
-# Two sequences of points have the same key if and only if an automorphism
-# of the forms maps one to the other, entry by entry, and respects their
-# labels: it maps the basis of the one to that of the other. If the points do
-# not span the space, the basis is not determined by them.
-function canonical_basis(S::ShortVectors, points::Vector{Int})
-  Q = zero_matrix(ZZ, length(points), dim(S))
-  for (k, p) in enumerate(points)
-    Q[k, :] = coordinates(S, p)
+# The coordinate matrix of some points, one in each row.
+coordinate_matrix(S::ShortVectors, points::Vector{Int}) =
+  coordinate_matrix!(zero_matrix(ZZ, length(points), dim(S)), S, points)
+
+# The same written to `Q`, or its transpose if `transposed` is set.
+function coordinate_matrix!(Q::ZZMatrix, S::ShortVectors, points::Vector{Int};
+                            transposed::Bool = false)
+  for (k, p) in enumerate(points), j in 1:dim(S)
+    x = sign(p) * S.vectors[j, abs(p)]
+    if transposed
+      Q[j, k] = x
+    else
+      Q[k, j] = x
+    end
   end
-  # T * transpose(Q) is in row Hermite normal form.
-  T = hnf_with_transform(transpose(Q))[2]
-  U = inv(transpose(T))
+  return Q
+end
+
+# The key of a sequence of points: their Gram matrices with respect to all
+# forms, followed by their labels.
+#
+# If the points span the space and two sequences have the same key, the map
+# of the one to the other, entry by entry, is an isometry of the space and
+# respects their labels. It is an automorphism if and only if its matrix is
+# integral, see `compare_leaf!`. The key is cheap: no basis of the lattice is
+# computed for it.
+function leaf_key(S::ShortVectors, points::Vector{Int}, small::Bool)
+  if small
+    # in machine integers, see `Minimization`
+    n = dim(S)
+    Q = Int[sign(p) * S.vectors[j, abs(p)] for p in points, j in 1:n]
+    Qt = permutedims(Q)
+    key = Int[]
+    for F in S.small_forms
+      append!(key, Q * F * Qt)
+    end
+    for p in points
+      push!(key, label(S, p)[1], label(S, p)[2] % Int)
+    end
+    return key
+  end
+  Q = coordinate_matrix(S, points)
+  Qt = transpose(Q)
   key = ZZRingElem[]
-  append!(key, Q * transpose(T))
   for F in S.exact_forms
-    append!(key, U * F * transpose(U))
+    append!(key, Q * F * Qt)
   end
   for p in points
     push!(key, ZZ(label(S, p)[1]), ZZ(label(S, p)[2]))
   end
-  return U, key
+  return key
+end
+
+# The row Hermite normal form of the transpose of the coordinate matrix of
+# some points.
+hermite(S::ShortVectors, points::Vector{Int}) =
+  hnf!(coordinate_matrix!(zero_matrix(ZZ, dim(S), length(points)), S, points;
+                          transposed = true))
+
+# For points which span the space: the basis of the lattice, as the rows of a
+# matrix U, for which the coordinate matrix of the points is in column
+# Hermite normal form; and the transpose H of that matrix. This basis only
+# depends on the points up to automorphisms of the lattice, and H tells
+# where the lattice lies relative to the points. If the points do not span
+# the space, the basis is not determined by them.
+function canonical_basis(S::ShortVectors, points::Vector{Int},
+                         H::ZZMatrix = hermite(S, points))
+  n = dim(S)
+  # With T * transpose(Q) == H in row Hermite normal form, U is the inverse
+  # of transpose(T), so that Q == transpose(H) * U. If the i-th pivot of H is
+  # in column c, the row c of this equation only involves the first i rows
+  # of U; so U is found row by row, without T.
+  Q = coordinate_matrix(S, points)
+  fits_int(H) || return inv(transpose(hnf_with_transform(transpose(Q))[2])), H
+  Hi = int_matrix(H)
+  Qi = Int[sign(p) * S.vectors[j, abs(p)] for p in points, j in 1:n]
+  U = zeros(Int, n, n)
+  for i in 1:n
+    c = findfirst(!iszero, view(Hi, i, :))
+    for j in 1:n
+      r = Qi[c, j]
+      for k in 1:(i - 1)
+        r -= Hi[k, c] * U[k, j]
+      end
+      U[i, j] = div(r, Hi[i, c])
+    end
+  end
+  # The rows of U were computed with machine integers, which may have
+  # overflown. Whether they are exact is shown by the defining equation,
+  # which has only one solution; if they are not, U is taken from T.
+  Uz = matrix(ZZ, U)
+  if transpose(H) * Uz != Q
+    Uz = inv(transpose(hnf_with_transform(transpose(Q))[2]))
+  end
+  return Uz, H
 end
 
 # Whether the isometry with matrix `M` maps every point of `source` to a
@@ -2155,17 +2253,18 @@ function respects_colours(source::ShortVectors, target::ShortVectors,
   # An image which does not fit into a machine integer is not a point of
   # `target`, but reduced modulo 2^64 it could be taken for one. So the
   # images are computed with machine integers only if no entry can overflow.
-  small = fits_product(dim(source), maxabs(M), source.vector_size)
-  Mt = permutedims(M)
-  Z = small ? zero_matrix(ZZ, 0, 0) : matrix(ZZ, Mt)
+  n = dim(source)
+  small = fits_product(n, maxabs(M), source.vector_size)
+  Z = small ? zero_matrix(ZZ, 0, 0) : transpose(matrix(ZZ, M))
+  w = zeros(Int, n)                                       # v * M
   for j in 1:nv
     v = view(source.vectors, :, j)
     if small
-      w = Mt * v
+      LinearAlgebra.mul!(w, transpose(M), v)
     else
       z = Z * ZZRingElem[ZZ(x) for x in v]
       all(x -> fits(Int, x), z) || return false
-      w = Int[Int(x) for x in z]
+      w .= Int.(z)
     end
     q = find_point(target, w)
     q == 0 && return false
@@ -2179,13 +2278,16 @@ end
 # The walk is at a leaf (x_1, ..., x_depth) whose traces are those of the
 # reference. Compare it with the leaf of the reference.
 #
-# The key of a leaf is that of x_1, ..., x_depth followed by its basis. If
-# the two leaves have the same key, an automorphism g of the forms maps the
-# one sequence of points to the other; the leaves have the same depth, see
-# (O) at `minimize!`, so g maps the path of the reference to that of the
-# walk. If g respects the colours as well, the walk can go back to the last
-# node which the two leaves have in common, see (P) at `minimize!`. Returns
-# the depth of that node, and otherwise `typemax(Int)`.
+# The leaves are ordered by the key of x_1, ..., x_depth followed by the
+# basis of the node, see `leaf_key`, and for equal keys by the matrix H of
+# `canonical_basis`. If two leaves have the same key, the map g of the points
+# of the one to those of the other is an isometry of the space. If its matrix
+# is integral, g is an automorphism of the forms and the two leaves have the
+# same H, which therefore is not computed; they have the same depth, see (O)
+# at `minimize!`, so g maps the path of the reference to that of the walk. If
+# g respects the colours as well, the walk can go back to the last node which
+# the two leaves have in common, see (P) at `minimize!`. Returns the depth of
+# that node, and otherwise `typemax(Int)`.
 function compare_leaf!(state::Minimization, depth::Int)
   walk = state.walk
   S, best = walk.target, walk.reference
@@ -2193,41 +2295,74 @@ function compare_leaf!(state::Minimization, depth::Int)
   rank(node.span) == dim(S) ||
     error("the points of a leaf do not span the space")
   sequence = walk.sequence[1:depth]
-  U, key = canonical_basis(S, vcat(sequence, node.basis))
+  points = vcat(sequence, node.basis)
+  key = leaf_key(S, points, state.small)
   if isempty(state.base)
     state.first = copy(sequence)
-    state.base = generating_base(walk, depth)
+    state.base = vcat(sequence, setdiff(node.basis, sequence))
+    P = node.partition
+    state.fixed = Int[point(S, first(cell(P, c)))
+                      for c in 1:number_of_cells(P) if cell_size(P, c) == 1]
   end
   # While the walk is on an improved path, the reference has no leaf.
-  if walk.improved != typemax(Int) || key < state.key
+  smaller = walk.improved != typemax(Int) || key < state.key
+  H = zero_matrix(ZZ, 0, 0)
+  if !smaller && key != state.key
+    return typemax(Int)
+  elseif !smaller && !state.compute_group && (state.ties += 1) <= CHEAP_TIES
+    # If the group is not asked for, then for the first such leaves it is
+    # only decided whether g is an automorphism; it is not computed. This is
+    # cheaper if the group is small, and if it is not, more such leaves
+    # follow soon.
+    isempty(state.hermite) && (state.hermite = hermite(S, state.points))
+    H = hermite(S, points)
+    H == state.hermite && return typemax(Int)
+    smaller = vec(collect(H)) < vec(collect(state.hermite))
+  elseif !smaller
+    # The matrix of g maps the basis of the one node to that of the other:
+    # it is N * B / d, where B is the coordinate matrix of the basis of this
+    # node. It is integral if and only if d divides all entries of N * B,
+    # that is, their greatest common divisor.
+    if isempty(state.inverse[1])
+      state.inverse = pseudo_inv(coordinate_matrix(S, state.spanning))
+    end
+    N, d = state.inverse
+    B = coordinate_matrix!(state.coordinates, S, node.basis)
+    M = state.product = mul!(state.product, N, B)
+    if is_divisible_by(content(M), d)
+      M = state.product = divexact!(M, M, d)
+      A = int_matrix(M)
+      (S.complete || respects_colours(S, S, A)) || return typemax(Int)
+      push!(state.automorphisms, Generator(A))
+      return findfirst(d -> sequence[d] != best.sequence[d], 1:depth)::Int - 1
+    end
+    # The lattice lies differently relative to the points.
+    isempty(state.hermite) && (state.hermite = hermite(S, state.points))
+    H = hermite(S, points)
+    smaller = vec(collect(H)) < vec(collect(state.hermite))
+  end
+  if smaller
     best.sequence = sequence
     state.key = key
-    state.basis = U
+    state.points = points
+    state.spanning = copy(node.basis)
+    state.inverse = (zero_matrix(ZZ, 0, 0), ZZ(1))
+    state.hermite = H
     walk.improved = typemax(Int)
-    return typemax(Int)
   end
-  key == state.key || return typemax(Int)
-  M = Matrix{Int}(inv(state.basis) * U)
-  (S.complete || respects_colours(S, S, M)) || return typemax(Int)
-  push!(state.automorphisms, Generator(M))
-  return findfirst(d -> sequence[d] != best.sequence[d], 1:depth)::Int - 1
+  return typemax(Int)
 end
 
-# A base for the stabilizer chain along the path to the leaf (x_1, ...,
-# x_depth), where the walk is: these points, then the other points of the
-# basis of the leaf, then points which make the sequence generate the
-# lattice. For the latter, points which are alone in their cell are
-# preferred: they are fixed, so their levels of the chain are trivial.
-function generating_base(walk::Walk, depth::Int)
-  S = walk.target
-  node = walk.path[depth + 1]
-  base = walk.sequence[1:depth]
-  append!(base, setdiff(node.basis, base))
+# A base for the stabilizer chain along the path to the first leaf: `base`,
+# which are the points of the path and the other points of the basis of the
+# leaf, then points which make the sequence generate the lattice. For the
+# latter the points `fixed`, which are alone in their cell at the leaf, are
+# preferred: their levels of the chain are trivial.
+function generating_base(S::ShortVectors, base::Vector{Int},
+                         fixed::Vector{Int})
+  base = copy(base)
   span = RowSpan(dim(S))
   foreach(p -> add_generator!(span, view(S.vectors, :, abs(p))), base)
-  P = node.partition
-  fixed = Int[point(S, first(cell(P, c))) for c in 1:number_of_cells(P)
-              if cell_size(P, c) == 1]
   for p in vcat(fixed, generators(S))
     is_full(span) && break
     add_generator!(span, view(S.vectors, :, abs(p))) && push!(base, p)
@@ -2320,11 +2455,22 @@ end
 # The group of `stabilizer_chain` is the group of all automorphisms of the
 # set of points: every isometry is one if the set is complete, and otherwise
 # the set is `everything` and `is_isometry` checks it.
+# If the automorphism group is not asked for, the stabilizer chain is only
+# computed after this many nodes.
+const CHAIN_AFTER = 64
+
+# If the automorphism group is not asked for, no automorphism is computed
+# from the first leaves, up to this number, which have the key of the best
+# one.
+const CHEAP_TIES = 1
+
 function on_first_path(state::Minimization, depth::Int)
   walk = state.walk
   S = walk.target
   if isempty(state.levels)
-    chain = stabilizer_chain(S, state.base)
+    # A short search is over before the chain would have been computed.
+    state.compute_group || walk.visited >= CHAIN_AFTER || return false
+    chain = stabilizer_chain(S, generating_base(S, state.base, state.fixed))
     state.levels = chain.levels
     state.orbit_lengths = chain.orbit_lengths
   end
@@ -2343,7 +2489,8 @@ matrices `canonical` and a unimodular matrix `T` with
 on the isometry class: two lists of forms have the same canonical forms if
 and only if `isometry` finds an isometry between them. Generators and the
 order of the automorphism group are returned as well, as by
-`automorphism_group`; the search computes them in any case.
+`automorphism_group`. With `compute_group = false` they are not computed and
+`nothing` is returned for them; this is faster if the group is small.
 
 If a set of vectors with labels is given as in `automorphism_group`, it has to
 generate the lattice, and the canonical forms depend on the lattice together
@@ -2361,9 +2508,14 @@ an automorphism. The rows of `T` are the basis for which the points of that
 leaf have a coordinate matrix in column Hermite normal form.
 """
 function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
-                        labels = Int[], unsigned_labels = UInt[]; kwargs...)
+                        labels = Int[], unsigned_labels = UInt[];
+                        compute_group::Bool = true, kwargs...)
   n = nrows(forms[1])
-  n == 0 && return forms, identity_matrix(ZZ, 0), ZZMatrix[], one(ZZRingElem)
+  if n == 0
+    T = identity_matrix(ZZ, 0)
+    compute_group || return forms, T, nothing, nothing
+    return forms, T, ZZMatrix[], one(ZZRingElem)
+  end
   # The vectors are sorted by their norms as machine integers.
   @req !isempty(vector_set) || all(x -> fits(Int, x), diagonal(forms[1])) (
     "The diagonal entries of the first form must fit into an Int")
@@ -2376,15 +2528,24 @@ function canonical_form(forms::Vector{ZZMatrix}, vector_set = (),
   walk = Walk(S, best, :minimize, false)
   walk.improved = -1
   advance!(walk, 0)
-  state = Minimization(walk, ZZRingElem[], zero_matrix(ZZ, n, n), Generator[],
-                       Int[], Int[], Vector{Generator}[], Int[])
+  small = !isempty(S.small_forms) &&
+          fits_product(n, n, S.form_size, S.vector_size, S.vector_size)
+  state = Minimization(walk, small, small ? Int[] : ZZRingElem[], Int[], Int[],
+                       (zero_matrix(ZZ, 0, 0), ZZ(1)), zero_matrix(ZZ, 0, 0),
+                       0, Int[], Generator[],
+                       Int[], Int[], Vector{Generator}[], Int[],
+                       compute_group, zero_matrix(ZZ, n, n),
+                       zero_matrix(ZZ, n, n))
   minimize!(state, 0)
-  T = state.basis
+  isempty(state.hermite) && (state.hermite = hermite(S, state.points))
+  T = canonical_basis(S, state.points, state.hermite)[1]
+  canonical = ZZMatrix[T * F * transpose(T) for F in forms]
+  compute_group || return canonical, T, nothing, nothing
   # There is no chain if the root is a leaf; then the group is trivial.
   generators = ZZMatrix[matrix(ZZ, g.matrix) for level in state.levels
                         for g in level]
   order = prod(ZZRingElem.(state.orbit_lengths); init = one(ZZRingElem))
-  return ZZMatrix[T * F * transpose(T) for F in forms], T, generators, order
+  return canonical, T, generators, order
 end
 
 @doc raw"""
