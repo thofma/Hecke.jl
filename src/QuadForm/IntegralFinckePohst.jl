@@ -75,7 +75,12 @@ function _cholesky_integral_denom(gram::ZZMatrix)
     end
     push!(c, QQ(divexact(p, g)))
     piv = B[mi, mi]
-    row = ZZRingElem[deepcopy(mi >= i ? B[mi, i] : B[i, mi]) for i in 1:n]
+    # the row of the pivot; only the entries of the indices which are left
+    # are needed
+    row = Vector{ZZRingElem}(undef, n)
+    for i in active
+      row[i] = deepcopy(mi >= i ? B[mi, i] : B[i, mi])
+    end
     filter!(!=(mi), active)
     for (s, a) in enumerate(active), t in 1:s
       z = B[a, active[t]]
