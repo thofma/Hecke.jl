@@ -228,7 +228,7 @@
       @test length(a) == 2
       @test length(a - a) == 0
       @test length(zero(A)) == 0
-      b = sum(rand(-1:1) * A(g) for g in G)
+      b = rand(A, -1:1)
       @test length(b) == length(support(b))
     end
   end
