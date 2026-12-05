@@ -1597,10 +1597,10 @@ end
 mutable struct Generator
   matrix::Matrix{Int}
   inverse::Matrix{Int}
-  images::Vector{Int32}
+  images::Vector{Int}
 end
 
-Generator(M::Matrix{Int}) = Generator(M, zeros(Int, 0, 0), Int32[])
+Generator(M::Matrix{Int}) = Generator(M, zeros(Int, 0, 0), Int[])
 
 function inverse(S::ShortVectors, g::Generator)
   if isempty(g.inverse) && !isempty(g.matrix)
@@ -1638,15 +1638,12 @@ function inverse(S::ShortVectors, M::Matrix{Int})
 end
 
 # The image of the point `p` under the generator. The images are kept:
-# orbits and Schreier generators ask for the same ones again and again. They
-# are kept with 32 bits, which suffices for any set of vectors that fits
-# into memory and halves the space.
+# orbits and Schreier generators ask for the same ones again and again.
 function apply(S::ShortVectors, g::Generator, p::Int)
-  isempty(g.images) && (g.images = zeros(Int32, number_of_vectors(S)))
-  q = Int(g.images[abs(p)])
+  isempty(g.images) && (g.images = zeros(Int, number_of_vectors(S)))
+  q = g.images[abs(p)]
   if q == 0
-    q = apply(S, g.matrix, abs(p))
-    g.images[abs(p)] = q
+    q = g.images[abs(p)] = apply(S, g.matrix, abs(p))
   end
   return p < 0 ? -q : q
 end
