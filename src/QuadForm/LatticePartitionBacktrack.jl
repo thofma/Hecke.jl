@@ -486,10 +486,17 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
                          if plus[j] in needed || minus[j] in needed]
   # the norms with respect to the first form
   function norms()
-    gram_vectors = length(exact_forms) == 1 ? all_form_vectors :
-                     compress_forms(exact_forms[1:1])[1] * all_vectors
+    if length(exact_forms) == 1
+      return Int[LinearAlgebra.dot(view(all_vectors, :, j),
+                                   view(all_form_vectors, :, j))
+                 for j in 1:length(list)]
+    end
+    # one vector at a time, without the products of the form with all of them
+    gram = compress_forms(exact_forms[1:1])[1]
+    w = zeros(Int, n)
     return Int[LinearAlgebra.dot(view(all_vectors, :, j),
-                                 view(gram_vectors, :, j))
+                                 LinearAlgebra.mul!(w, gram,
+                                                    view(all_vectors, :, j)))
                for j in 1:length(list)]
   end
   cutoff = nothing
@@ -519,8 +526,11 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
     cutoff = maximum(view(N, keep))
   end
   nv = length(keep)
+  # the distinct colours, collected without a copy of all of them
   palette = source === nothing ?
-              sort!(unique!(vcat(plus[keep], minus[keep]))) : source.palette
+              sort!(collect(Set(Iterators.flatten((view(plus, keep),
+                                                   view(minus, keep)))))) :
+              source.palette
   # The colour 0 is given to points whose colour does not occur in `source`.
   function position(c)
     r = searchsortedfirst(palette, c)
@@ -1587,10 +1597,10 @@ end
 mutable struct Generator
   matrix::Matrix{Int}
   inverse::Matrix{Int}
-  images::Vector{Int}
+  images::Vector{Int32}
 end
 
-Generator(M::Matrix{Int}) = Generator(M, zeros(Int, 0, 0), Int[])
+Generator(M::Matrix{Int}) = Generator(M, zeros(Int, 0, 0), Int32[])
 
 function inverse(S::ShortVectors, g::Generator)
   if isempty(g.inverse) && !isempty(g.matrix)
@@ -1628,12 +1638,15 @@ function inverse(S::ShortVectors, M::Matrix{Int})
 end
 
 # The image of the point `p` under the generator. The images are kept:
-# orbits and Schreier generators ask for the same ones again and again.
+# orbits and Schreier generators ask for the same ones again and again. They
+# are kept with 32 bits, which suffices for any set of vectors that fits
+# into memory and halves the space.
 function apply(S::ShortVectors, g::Generator, p::Int)
-  isempty(g.images) && (g.images = zeros(Int, number_of_vectors(S)))
-  q = g.images[abs(p)]
+  isempty(g.images) && (g.images = zeros(Int32, number_of_vectors(S)))
+  q = Int(g.images[abs(p)])
   if q == 0
-    q = g.images[abs(p)] = apply(S, g.matrix, abs(p))
+    q = apply(S, g.matrix, abs(p))
+    g.images[abs(p)] = q
   end
   return p < 0 ? -q : q
 end
