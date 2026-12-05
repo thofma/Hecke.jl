@@ -2096,7 +2096,14 @@ said vectors, given in terms of the coordinates of ``L``.
 function _shortest_vectors_sublattice(L::ZZLat; check::Bool=true)
   @req !check || is_definite(L) "L must be definite"
   V = ambient_space(L)
-  sv = ZZMatrix[matrix(ZZ, 1, rank(L), a) for a in shortest_vectors(L, Int; check=false)]
+  # with machine integers, which is faster, unless a shortest vector does not fit
+  vectors = try
+    shortest_vectors(L, Int; check=false)
+  catch e
+    e isa InexactError || rethrow()
+    shortest_vectors(L; check=false)
+  end
+  sv = ZZMatrix[matrix(ZZ, 1, rank(L), a) for a in vectors]
   B = _row_span!(sv)*basis_matrix(L)
   M = lattice(V, B; is_basis=true, check=false)
   P = primitive_closure(L, M)
