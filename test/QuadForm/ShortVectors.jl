@@ -114,6 +114,19 @@
   @test shortest_vectors(integer_lattice(;gram = identity_matrix(ZZ, 0)), Int) isa Vector{Vector{Int}}
   @test_throws MethodError shortest_vectors(root_lattice(:E, 8), BigInt)
 
+  # a longer vector below the enumeration bound which does not fit into
+  # machine integers, while the shortest one does
+  N = ZZ(typemax(Int)) + 2
+  B = ZZ[1 0 0; N 1 0; -N 0 1]
+  L = integer_lattice(;gram = B*ZZ[10 -5 -5; -5 10 -1; -5 -1 10]*transpose(B))
+  @test shortest_vectors(L) == [ZZRingElem[1, 1, 1]]
+  @test shortest_vectors(L, Int) == [[1, 1, 1]]
+  # a shortest vector which does not fit
+  L = integer_lattice(;gram = ZZ[2*N^2+1 2*N; 2*N 2])
+  @test shortest_vectors(L) == [ZZRingElem[1, -N]]
+  @test_throws InexactError shortest_vectors(L, Int)
+  @test Hecke._shortest_vectors_sublattice(L)[3] == [ZZ[1 -N]]
+
   L = rescale(root_lattice(:A, 4), -1)
   @test minimum(L) == 2
   sv = short_vectors_iterator(L, 2, 3)

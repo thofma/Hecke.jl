@@ -225,7 +225,20 @@ function shortest_vectors(L::ZZLat, elem_type::Type{S} = ZZRingElem; check::Bool
   if _G[1, 1] < 0
     _G = -_G
   end
-  min, V = _shortest_vectors_gram(FinckePohstInt, _G; elem_type = S)
+  if S === Int
+    # All vectors up to a bound are enumerated, and one of them may not fit
+    # into machine integers although the shortest ones do. Then they are
+    # enumerated with big integers and the shortest ones are converted.
+    min, V = try
+      _shortest_vectors_gram(FinckePohstInt, _G; elem_type = Int)
+    catch e
+      e isa InexactError || rethrow()
+      m, W = _shortest_vectors_gram(FinckePohstInt, _G; elem_type = ZZRingElem)
+      m, Vector{Int}[Int.(w) for w in W]
+    end
+  else
+    min, V = _shortest_vectors_gram(FinckePohstInt, _G; elem_type = S)
+  end
   L.minimum = min
   return V::Vector{Vector{S}}
 end
