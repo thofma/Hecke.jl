@@ -1915,7 +1915,10 @@ end
 # Whether the span is all of ZZ^d.
 function is_full(S::RowSpan)
   H = S.basis
-  return all(i -> isone(H[i, i]), 1:ncols(H))
+  # through pointers: `H[i, i]` would allocate the entry
+  GC.@preserve H begin
+    return all(i -> isone(mat_entry_ptr(H, i, i)), 1:ncols(H))
+  end
 end
 
 function _row_span!(L::Vector)
@@ -1932,6 +1935,8 @@ function _row_span!(L::Vector)
   end
   hnf!(B)
   for i in (m+1):l
+    # nothing can be added to the full lattice
+    is_full(S) && break
     add_generator!(S, L[i])
   end
   return B[1:rank(B), :]
@@ -2096,7 +2101,14 @@ said vectors, given in terms of the coordinates of ``L``.
 function _shortest_vectors_sublattice(L::ZZLat; check::Bool=true)
   @req !check || is_definite(L) "L must be definite"
   V = ambient_space(L)
-  sv = ZZMatrix[matrix(ZZ, 1, rank(L), a) for a in shortest_vectors(L, Int; check=false)]
+  # with machine integers, which is faster, unless a shortest vector does not fit
+  vectors = try
+    shortest_vectors(L, Int; check=false)
+  catch e
+    e isa InexactError || rethrow()
+    shortest_vectors(L; check=false)
+  end
+  sv = ZZMatrix[matrix(ZZ, 1, rank(L), a) for a in vectors]
   B = _row_span!(sv)*basis_matrix(L)
   M = lattice(V, B; is_basis=true, check=false)
   P = primitive_closure(L, M)

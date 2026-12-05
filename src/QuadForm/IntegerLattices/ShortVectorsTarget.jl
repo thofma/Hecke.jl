@@ -294,6 +294,7 @@ function _short_vectors_with_condition(::Type{CoeffType},
   KeyType = Tuple{Vector{CoeffType}, Vector{CoeffType}, CoeffType, Vector{CoeffType}, Vector{CoeffType}}
   # Piece together the invariants of the targets
   normalized_targets = Vector{CoeffType}[]  # needed for _vector_sums
+  _tmp = ZZ()
   target_invariants = Vector{KeyType}()
   n1 = rkLL[1]
   signs = Int[]
@@ -316,7 +317,10 @@ function _short_vectors_with_condition(::Type{CoeffType},
     _key = (norms, CoeffType[], v1_weyl, v1, CoeffType[])
     push!(target_invariants, _key)
     if mode==:auto
-      push!(normalized_targets, _sign*Binv[i,:])
+      # entry by entry, since a row of `Binv` allocates all its entries; the
+      # product is a new element also if `CoeffType` is `ZZRingElem`
+      push!(normalized_targets,
+            CoeffType[_sign * CoeffType(getindex!(_tmp, Binv, i, j)) for j in 1:ncols(Binv)])
     end
   end
 
@@ -354,8 +358,9 @@ function _short_vectors_with_condition(::Type{CoeffType},
     Sf, _, Vf = __snf_with_transform(view(L_in_L1toLn,1:ni,1:ni), false, true, is_hnf=true)
     _eldivNi_mod_Mi = diagonal(Sf)
     n_ones = count(isone, _eldivNi_mod_Mi)
-    for i in n_ones+1:ncols(Vf)
-      Vf[:,i] = mod.(Vf[:,i] ,_eldivNi_mod_Mi[i])
+    for i in n_ones+1:ncols(Vf), j in 1:nrows(Vf)
+      # in place: a column of `Vf` allocates all its entries
+      Vf[j, i] = mod!(_tmp, getindex!(_tmp, Vf, j, i), _eldivNi_mod_Mi[i])
     end
     eldivNi_mod_Mi = __not_adj(CoeffType.(_eldivNi_mod_Mi[n_ones+1:end]))
     r1 = sum(nrows(projL[j]) for j in 1:i-1)
@@ -425,63 +430,13 @@ function _short_vectors_with_condition(::Type{CoeffType},
     Gi = projL_gram[i] # already lll reduced
     tmp_s = __zeros_array(CoeffType, ncols(Gi))
     @vprintln :ShortVec 5 "gram=$Gi"
-    number = 0
     # Only the iterator can be given up, the list is faster. The iterator
     # reuses s; it is copied whenever it is stored.
     vectors = max_enum == typemax(Int) ? __short_vectors(Gi, mi, ma) :
                                          __short_vectors_it(Gi, mi, ma)
-    for (s, q) in vectors
-      # This is the innermost loop - do as little as possible here
-      number > max_enum && return nothing
-      target_norm_q = get(target_norm, q, nothing)
-      isnothing(target_norm_q) && continue
-      if CoeffType===ZZRingElem
-        tmp_s = set!.(tmp_s, s)
-      else
-        tmp_s = s'
-      end
-      s_mod_Mi = __mul_mod!(tmp_u1, tmp_s, VfLi, eldivNi_mod_Mi)
-      k1plus = s_mod_Mi
-      D = get(short_vectors1_by_glue, k1plus, nothing)
-      if !isnothing(D)
-        for t in target_norm_q
-          Dt = get(D, t, nothing)
-          isnothing(Dt) && continue
-          push!(t[1], q)
-          sv2t = short_vectors2[t]
-          for b in Dt
-            #@assert !(__vcat(b, -tmp_s) in reduce(vcat,values(short_vectors2)))
-            #push!(sv2t, __vcat(b, -tmp_s))
-            push!(sv2t, __vcat_neg(b, tmp_s))
-          end
-          number += length(Dt)
-          pop!(t[1])
-        end
-      end
-      k1minus = __neg_mod!(tmp_u2, s_mod_Mi, eldivNi_mod_Mi)
-      #if k1minus in keys(short_vectors1_by_glue)
-      #if k1plus in keys(DNeg)
-      #  k1minus = DNeg[k1plus]  # the dict variant is 0.2 ms faster ... not worth it
-      #elsenormalized_targets
-      #  continue
-      #end
-      D = get(short_vectors1_by_glue, k1minus, nothing)
-      if !isnothing(D)
-        for t in target_norm_q
-          Dt = get(D, t, nothing)
-          isnothing(Dt) && continue
-          iszero(t[1]) && iszero(t[5]) && continue # avoid overcounting
-          push!(t[1], q)
-          sv2t = short_vectors2[t]
-          for b in Dt
-            #@assert !(__vcat(b, tmp_s) in reduce(vcat,values(short_vectors2)))
-            push!(sv2t, __vcat(b, __copy_before_vcat(tmp_s)))
-          end
-          number += length(Dt)
-          pop!(t[1])
-        end
-      end
-    end
+    number = _glue_enumerated_vectors!(short_vectors2, vectors, max_enum, target_norm,
+                                       short_vectors1_by_glue, VfLi, eldivNi_mod_Mi,
+                                       tmp_u1, tmp_u2, tmp_s, CoeffType)
     number > max_enum && return nothing
 
     if search_fixed_vectors
@@ -504,7 +459,10 @@ function _short_vectors_with_condition(::Type{CoeffType},
                                                    projL_gram, Binv, targets)
   end
 
-  output, invariants, target_invariants_output = _postprocess_short_vectors_with_condition(CoeffType, B, denoms, gramZZ, grams, signs, target_invariants, short_vectors1)
+  # After the first stage the vectors are those of the targets themselves;
+  # after a later stage each one was assembled for its place in the list.
+  fresh = length(projL) > 1
+  output, invariants, target_invariants_output = _postprocess_short_vectors_with_condition(CoeffType, B, denoms, gramZZ, grams, signs, target_invariants, short_vectors1, fresh)
 
 
   if get_assertion_level(:ShortVec) > 1
@@ -615,6 +573,94 @@ function _fill_negated_mset_counts!(ms_neg::MSet{T}, ms::MSet{T}) where {T <: Si
   return ms_neg
 end
 
+# The innermost loop of `_short_vectors_with_condition`, as a function of its
+# own: `vectors` is a list or an iterator, and with the loop inside that
+# function every element and every step of the iteration was boxed. Returns
+# the number of vectors found, or more than `max_enum` if it was given up.
+function _glue_enumerated_vectors!(short_vectors2, vectors, max_enum::Int, target_norm,
+                                   short_vectors1_by_glue, VfLi, eldivNi_mod_Mi,
+                                   tmp_u1, tmp_u2, tmp_s,
+                                   ::Type{CoeffType}) where {CoeffType}
+  number = 0
+  # A list hands its vectors over, while an iterator uses the same one again.
+  # If the vectors of the earlier stages are empty, a vector s of the list is
+  # stored itself the first time it is needed, negated in place if -s is
+  # asked for; every further time a copy is made as usual.
+  owned = vectors isa Vector && CoeffType === Int
+  for (s, q) in vectors
+    # This is the innermost loop - do as little as possible here
+    number > max_enum && return number
+    free = owned
+    negated = false
+    target_norm_q = get(target_norm, q, nothing)
+    isnothing(target_norm_q) && continue
+    if CoeffType===ZZRingElem
+      tmp_s = set!.(tmp_s, s)
+    else
+      tmp_s = s'
+    end
+    s_mod_Mi = __mul_mod!(tmp_u1, tmp_s, VfLi, eldivNi_mod_Mi)
+    k1plus = s_mod_Mi
+    D = get(short_vectors1_by_glue, k1plus, nothing)
+    if !isnothing(D)
+      for t in target_norm_q
+        Dt = get(D, t, nothing)
+        isnothing(Dt) && continue
+        push!(t[1], q)
+        sv2t = short_vectors2[t]
+        for b in Dt
+          #@assert !(__vcat(b, -tmp_s) in reduce(vcat,values(short_vectors2)))
+          #push!(sv2t, __vcat(b, -tmp_s))
+          if free && isempty(b)
+            s .= .-s
+            negated = true
+            free = false
+            push!(sv2t, tmp_s)
+          elseif negated
+            # tmp_s is -s by now
+            push!(sv2t, __vcat(b, __copy_before_vcat(tmp_s)))
+          else
+            push!(sv2t, __vcat_neg(b, tmp_s))
+          end
+        end
+        number += length(Dt)
+        pop!(t[1])
+      end
+    end
+    k1minus = __neg_mod!(tmp_u2, s_mod_Mi, eldivNi_mod_Mi)
+    #if k1minus in keys(short_vectors1_by_glue)
+    #if k1plus in keys(DNeg)
+    #  k1minus = DNeg[k1plus]  # the dict variant is 0.2 ms faster ... not worth it
+    #elsenormalized_targets
+    #  continue
+    #end
+    D = get(short_vectors1_by_glue, k1minus, nothing)
+    if !isnothing(D)
+      for t in target_norm_q
+        Dt = get(D, t, nothing)
+        isnothing(Dt) && continue
+        iszero(t[1]) && iszero(t[5]) && continue # avoid overcounting
+        push!(t[1], q)
+        sv2t = short_vectors2[t]
+        for b in Dt
+          #@assert !(__vcat(b, tmp_s) in reduce(vcat,values(short_vectors2)))
+          if negated
+            push!(sv2t, __vcat_neg(b, tmp_s))
+          elseif free && isempty(b)
+            free = false
+            push!(sv2t, tmp_s)
+          else
+            push!(sv2t, __vcat(b, __copy_before_vcat(tmp_s)))
+          end
+        end
+        number += length(Dt)
+        pop!(t[1])
+      end
+    end
+  end
+  return number
+end
+
 function _postprocess_short_vectors_with_condition(::Type{CoeffType},
                                                    B::QQMatrix,
                                                    denoms::Vector{ZZRingElem},
@@ -622,7 +668,8 @@ function _postprocess_short_vectors_with_condition(::Type{CoeffType},
                                                    grams::Vector{ZZMatrix},
                                                    signs::Vector{Int},
                                                    target_invariants,
-                                                   short_vectors) where {CoeffType}
+                                                   short_vectors,
+                                                   fresh::Bool = false) where {CoeffType}
   A, d = integral_split(B, ZZ)
   if CoeffType === Int && fits(Int, d)
     # Bound the partial sums of z*A and leave room for sign normalization.
@@ -637,15 +684,19 @@ function _postprocess_short_vectors_with_condition(::Type{CoeffType},
   end
   return _postprocess_short_vectors_with_condition(
     CoeffType, A, d, denoms, gramZZ, grams, signs, target_invariants,
-    short_vectors)
+    short_vectors, fresh)
 end
 
 function _postprocess_short_vectors_with_condition(
     ::Type{CoeffType}, A::Union{Matrix{Int}, ZZMatrix},
     d::Union{Int, ZZRingElem}, denoms::Vector{ZZRingElem}, gramZZ::ZZMatrix,
     grams::Vector{ZZMatrix}, signs::Vector{Int}, target_invariants,
-    short_vectors) where {CoeffType}
+    short_vectors, fresh::Bool = false) where {CoeffType}
   divide = !isone(d)
+  # The vectors of `short_vectors` may be overwritten if `fresh` says that
+  # they are not shared with anything else, see `_short_vectors_with_condition`.
+  reuse = fresh && A isa Matrix{Int} && size(A, 1) == size(A, 2)
+  buffer = zeros(Int, reuse ? size(A, 2) : 0)
   use_buffers = A isa ZZMatrix && CoeffType === Int
   z_buf = use_buffers ? zeros_array(ZZ, nrows(A)) : nothing
   v_buf = use_buffers ? zeros_array(ZZ, ncols(A)) : nothing
@@ -692,7 +743,13 @@ function _postprocess_short_vectors_with_condition(
       i = i+1
       # Transform back to the basis of L.
       if A isa Matrix{Int}
-        vv = parent(z * A)
+        if reuse
+          # z is not needed again: the product is written back to it
+          LinearAlgebra.mul!(buffer, transpose(A), parent(z))
+          vv = copyto!(parent(z), buffer)
+        else
+          vv = parent(z * A)
+        end
         if divide
           vv .= divexact.(vv, d)
         end
@@ -719,7 +776,8 @@ function _postprocess_short_vectors_with_condition(
       else
         invariants[i] = minus_invariant
       end
-      output[i] = (convert(Vector{CoeffType}, vv), copy(nrm))
+      # all vectors of a bucket share one vector of norms
+      output[i] = (convert(Vector{CoeffType}, vv), nrm)
     end
   end
 
@@ -1010,7 +1068,8 @@ _residue(a::Integer, p::Int) = Int64(mod(a, p))
 _residue(a::ZZRingElem, p::Int) = Int64(mod(a, ZZ(p)))
 
 # The number of bits of the squared norm of the entries of `x` which are used.
-function _norm_bits(x::AbstractVector{Int64}, offset::Int, n::Int)
+# The vectors of the targeted enumeration are adjoints, hence matrices.
+function _norm_bits(x::AbstractArray{Int64}, offset::Int, n::Int)
   s = Int128(0)
   bound = Int64(2)^31
   for j in 1:n

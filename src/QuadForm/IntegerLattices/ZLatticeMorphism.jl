@@ -107,7 +107,7 @@ function __assert_has_automorphisms(
     compress = true
   end
   # disable everything for big lattices
-  if !(all(fits(Int,i) for i in GL))
+  if !LatticePartitionBacktrack.fits_int(GL)
     # The partition backtrack computes modulo 2^64, which need not tell the
     # vectors of such a lattice apart.
     algorithm = :plesken_souvignier
@@ -230,6 +230,9 @@ function __assert_has_automorphisms(
   end
   faithful = true
   if compress && length(res) > 1 # nothing to compress if there is only a single
+    # The compression changes the norms of every vector in place, and the
+    # vectors of one bucket of the enumeration share theirs.
+    vector_set = [(v, copy(n)) for (v, n) in vector_set]
     res, vector_set = _compress_gram_matrices!(res, vector_set)
     if length(res) == 2
       res2, vector_set2 = copy(res), [(v,copy(n)) for (v,n) in vector_set] # backup to confirm computation
