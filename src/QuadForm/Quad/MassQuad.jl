@@ -49,6 +49,7 @@ _get_eps(::Any) = -1
 ################################################################################
 #
 #  Local factor of a unimodular lattice
+#  See Kirschmer (2016), Theorems 4.4.6, 4.4.9 and 4.4.10.
 #
 ################################################################################
 
@@ -69,7 +70,7 @@ function _local_factor_unimodular(L::QuadLat, p)
     disc = (-1)^r * det(G[1])
     c = quadratic_defect(disc, p)
     if d == 2
-      if a < b && b == 2 && c == 2 * e
+      if a < b && b == e && c >= 2 * e
         @assert e - a - 1 >= 0
         lf = QQFieldElem(q^div(e - a - 1, 2) * (q - _get_eps(c)))
       elseif b == e && a + e + 1 <= c && c < 2 * e
@@ -110,7 +111,8 @@ function _local_factor_unimodular(L::QuadLat, p)
           ee = _get_eps(c)
           lf = QQFieldElem(q^(Int((2 * e - b - a - 3) * (r - 1//2) + r)) * (q^r - ee) * (q^(2*r - 2) - ee), 2)
         elseif cc isa PosInf
-          lf = QQFieldElem(q^(Int((2 * e - b - a - 3 * (r - 1//2) + r)) * (q + 1)))
+          exponent = Int((2 * e - b - a - 3) * (r - 1//2) + r)
+          lf = QQFieldElem(q^exponent * (q + 1))
         elseif c == cc
           ee = _get_eps(c)
           lf = QQFieldElem(q^(Int((2 * e - b - a - 3) * (r - 1//2) + r)) * (q^(r - 1) + 1) * (q^r - ee) * (q^(r - 1) + ee), 2)
