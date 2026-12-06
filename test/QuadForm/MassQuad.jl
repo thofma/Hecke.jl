@@ -551,3 +551,35 @@ end
   L = quadratic_lattice(K, gens, gram = D)
   @test mass(L) == 1//4
 end
+
+@testset "Ramified dyadic mass in rank two" begin
+  # Cover finite and infinite quadratic defect and residue field sizes 2 and 4.
+  _, x = polynomial_ring(QQ, "x")
+  K, = number_field(x^4 - 4*x^2 + 2, "a")
+  for (d, factor, expected_mass, class_number) in [(3, 6, 1//2, 2), (7, 2, 1, 4)]
+    L = quadratic_lattice(K; gram = diagonal_matrix(K, K.([1, d])))
+    p, = only(prime_decomposition(base_ring(L), 2))
+    @test Hecke.local_factor(L, p) == factor
+    @test mass(L) == expected_mass
+    @test length(genus_representatives(L)) == class_number
+  end
+
+  K, = number_field(x^4 - 14*x^2 + 9, "a")
+  L = quadratic_lattice(K; gram = diagonal_matrix(K, K.([1, 7])))
+  p, = only(prime_decomposition(base_ring(L), 2))
+  @test Hecke.local_factor(L, p) == 3
+  @test mass(L) == 3//2
+end
+
+@testset "Ramified dyadic mass in rank four" begin
+  # This lattice has (e, a, b, c) = (2, 0, 1, 4) and c' infinite.
+  K, a = quadratic_field(2)
+  D = matrix(K, 4, 4, [1, 0, 0, 0,
+                       0, 7, 0, 0,
+                       0, 0, 2 + a, 1,
+                       0, 0, 1, 4 - 2*a])
+  L = quadratic_lattice(K; gram = D)
+  p, = only(prime_decomposition(base_ring(L), 2))
+  @test Hecke.local_factor(L, p) == 30
+  @test mass(L) == 135//16
+end
