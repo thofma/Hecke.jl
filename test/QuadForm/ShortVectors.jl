@@ -99,6 +99,49 @@
   sv = @inferred shortest_vectors(L)
   @test length(sv) == 2
 
+  # the element type of the coordinates, also for a lattice in a basis which
+  # is not reduced and for a negative definite one
+  B = ZZ[1 3 0; 0 1 -2; 0 0 1]
+  for L in [integer_lattice(;gram = identity_matrix(ZZ, 2)), root_lattice(:E, 8),
+            integer_lattice(;gram = B*gram_matrix(root_lattice(:A, 3))*transpose(B)),
+            rescale(root_lattice(:D, 4), -1)]
+    sv = @inferred shortest_vectors(L)
+    svi = @inferred shortest_vectors(L, Int)
+    @test sv isa Vector{Vector{ZZRingElem}} && svi isa Vector{Vector{Int}}
+    @test sv == svi
+    @test all(v -> abs(inner_product(ambient_space(L), QQ.(v), QQ.(v))) == abs(minimum(L)), svi)
+  end
+  @test shortest_vectors(integer_lattice(;gram = identity_matrix(ZZ, 0)), Int) isa Vector{Vector{Int}}
+  @test_throws MethodError shortest_vectors(root_lattice(:E, 8), BigInt)
+
+  # a longer vector below the enumeration bound which does not fit into
+  # machine integers, while the shortest one does
+  N = ZZ(typemax(Int)) + 2
+  B = ZZ[1 0 0; N 1 0; -N 0 1]
+  L = integer_lattice(;gram = B*ZZ[10 -5 -5; -5 10 -1; -5 -1 10]*transpose(B))
+  @test shortest_vectors(L) == [ZZRingElem[1, 1, 1]]
+  @test shortest_vectors(L, Int) == [[1, 1, 1]]
+  # a shortest vector which does not fit
+  L = integer_lattice(;gram = ZZ[2*N^2+1 2*N; 2*N 2])
+  @test shortest_vectors(L) == [ZZRingElem[1, -N]]
+  @test_throws InexactError shortest_vectors(L, Int)
+  @test Hecke._shortest_vectors_sublattice(L)[3] == [ZZ[1 -N]]
+
+  # a coordinate which is the smallest machine integer: its negative does
+  # not fit, so the generators are computed with big integers
+  N = ZZ(typemax(Int)) + 1
+  L = integer_lattice(;gram = ZZ[2*N^2+1 2*N; 2*N 2])
+  V = Hecke._short_vector_generators(L)
+  @test ZZRingElem[1, -N] in V && ZZRingElem[-1, N] in V
+  @test all(v -> -v in V, V)
+  @test Hecke._short_vector_generators(root_lattice(:A, 2)) isa Vector{Vector{ZZRingElem}}
+  # the same for a sublattice, whose vectors are mapped back without their
+  # negatives
+  G = QQ[1 0 1//2; 0 16*(2*N^2+1) 16*N; 1//2 16*N 33//4]
+  V = Hecke._short_vector_generators(integer_lattice(;gram = G); up_to_sign = true)
+  @test ZZRingElem[N, 1, -2*N] in V || ZZRingElem[-N, -1, 2*N] in V
+  @test !(ZZRingElem[-N, 1, 0] in V)
+
   L = rescale(root_lattice(:A, 4), -1)
   @test minimum(L) == 2
   sv = short_vectors_iterator(L, 2, 3)

@@ -621,7 +621,11 @@ function (f::_FPCallback{S, T, U, V, W, X, Z})(x, norm) where {S, T, U, V, W, X,
   if f.canonicalize
     _canonicalize_finckepohstint!(v)
   end
-  push!(result, (pp_vector(v), pp_length(norm)))
+  # The norm is converted explicitly, as in the iterator: `pp_length` may
+  # return a rational number where the result stores machine integers.
+  N = fieldtype(eltype(result), 2)
+  r = pp_length(norm)
+  push!(result, (pp_vector(v), r isa N ? r : N(r)))
 end
 
 function __enumerate_gram(::Type{FinckePohstInt}, G::ZZMatrix,

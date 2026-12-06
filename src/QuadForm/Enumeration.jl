@@ -935,19 +935,20 @@ function _shortest_vectors_gram(::Type{S}, _G; dolll=true, elem_type=ZZRingElem)
     Glll = G
   end
   ub = minimum([Glll[i, i] for i in 1:nrows(G)])
-  if !fits(Int, ub)
-    norm_type = QQFieldElem
-  else
+  # Only the integer Fincke-Pohst enumerations take the type of the norms.
+  # For the other enumerations the argument in this place is the number type
+  # of their Cholesky decomposition, which cannot be `Int`.
+  if (S === FinckePohstInt || S === FinckePohstIntIterCtx) && fits(Int, ub)
     norm_type = Int
+  else
+    norm_type = QQFieldElem
   end
-  norm_type = QQFieldElem # TODO: remove this and track the bug
-  # L = integer_lattice(gram=QQ[2 1 0 0 0 1 0 0 0 0 0 0 1 -1 0 0 0 0 0 0 0 0 0 0 0 0; 1 2 1 0 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0; 0 1 2 1 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0; 0 0 1 2 -1 -1 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0; 0 0 0 -1 2 0 0 -1 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0; 1 1 0 -1 0 3 1 1 0 0 0 0 0 0 0 1 0 1 0 0 0 0 0 0 0 0; 0 0 0 0 0 1 2 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0; 0 0 0 0 -1 1 1 3 -1 1 0 -1 0 -1 0 1 0 0 0 0 0 0 0 0 0 0; 0 0 0 0 0 0 0 -1 2 -1 1 1 0 1 0 -1 0 0 0 0 0 0 0 0 0 0; 0 0 1 1 -1 0 0 1 -1 3 0 -1 0 -1 0 0 0 0 0 0 0 0 0 0 0 0; 0 0 0 0 0 0 0 0 1 0 2 0 0 0 0 -1 0 0 0 0 0 0 0 0 0 0; 0 0 0 0 0 0 0 -1 1 -1 0 2 -1 1 0 0 0 0 0 0 0 0 0 0 0 0; 1 1 0 0 0 0 0 0 0 0 0 -1 3 -1 1 0 1 0 0 0 0 0 0 0 0 0; -1 0 0 0 0 0 0 -1 1 -1 0 1 -1 3 0 0 0 1 0 0 0 0 0 0 0 0; 0 0 0 0 0 0 0 0 0 0 0 0 1 0 2 0 1 0 0 0 0 -1 0 0 0 0; 0 0 0 0 0 1 1 1 -1 0 -1 0 0 0 0 3 0 1 0 0 0 0 0 -1 0 0; 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 2 1 0 0 0 0 0 1 0 0; 0 0 0 0 0 1 0 0 0 0 0 0 0 1 0 1 1 3 -1 0 0 0 0 0 0 0; 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1 2 1 0 1 0 1 0 0; 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 2 1 1 0 1 0 0; 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 2 1 0 0 0 0; 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1 0 0 0 1 1 1 3 1 1 0 0; 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 2 0 0 0; 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1 1 0 1 1 0 1 0 3 1 0; 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 2 -1; 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1 2]); shortest_vectors(L)
 
   @assert ub > 0
   if !dolll || isone(T)
     V = _short_vectors_gram_nolll_integral(S, Glll, 0, ub, nothing, one(Int), elem_type, norm_type)
   else
-    V = _short_vectors_gram_nolll_integral(S, Glll, 0, ub, T, one(ZZ), elem_type, norm_type)
+    V = _short_vectors_gram_nolll_integral(S, Glll, 0, ub, T, one(Int), elem_type, norm_type)
   end
   min = minimum(v[2] for v in V)
   return min//d, Vector{elem_type}[ v[1] for v in V if v[2] == min]
