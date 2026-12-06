@@ -1969,10 +1969,13 @@ function __short_vector_generators_with_sublattice_2(L::ZZLat, elem_type::Type{S
   end
   svL = Vector{S}[]
   svL = shortest_vectors(L, S; check=false)
+  # negatives and absolute values of the smallest machine integer do not fit
+  if S === Int && any(v -> typemin(Int) in v, svL)
+    throw(OverflowError("short vector does not fit into a machine integer"))
+  end
   B = _row_span!(svL)*basis_matrix(L)
   if !up_to_sign
-    # the negative of the smallest machine integer does not fit
-    append!(svL, S === Int ? [Base.checked_neg.(i) for i in svL] : [-i for i in svL])
+    append!(svL, [-i for i in svL])
   end
   sv = [svL]
   SL = ZZLat[lattice_in_same_ambient_space(L, B; check=false)]
@@ -2011,7 +2014,7 @@ function __translate_short_things_from_submodule!(sv, SL, S, SM, svM, M, L)
     # the products are only formed if no entry of them can overflow
     entry = maximum(j -> maximum(i -> maximum(abs, i; init = 0), j; init = 0), svM; init = 0)
     bound = ZZ(ncols(_T)) * maximum(abs, T; init = ZZ(0)) * entry
-    (entry >= 0 && bound < typemax(Int)) || throw(OverflowError("short vector does not fit into a machine integer"))
+    bound < typemax(Int) || throw(OverflowError("short vector does not fit into a machine integer"))
     append!(sv, [[_T*i for i in j] for j in svM])
   else
     @assert S===ZZRingElem
