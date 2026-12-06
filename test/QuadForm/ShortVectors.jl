@@ -127,6 +127,15 @@
   @test_throws InexactError shortest_vectors(L, Int)
   @test Hecke._shortest_vectors_sublattice(L)[3] == [ZZ[1 -N]]
 
+  # a coordinate which is the smallest machine integer: its negative does
+  # not fit, so the generators are computed with big integers
+  N = ZZ(typemax(Int)) + 1
+  L = integer_lattice(;gram = ZZ[2*N^2+1 2*N; 2*N 2])
+  V = Hecke._short_vector_generators(L)
+  @test ZZRingElem[1, -N] in V && ZZRingElem[-1, N] in V
+  @test all(v -> -v in V, V)
+  @test Hecke._short_vector_generators(root_lattice(:A, 2)) isa Vector{Vector{ZZRingElem}}
+
   L = rescale(root_lattice(:A, 4), -1)
   @test minimum(L) == 2
   sv = short_vectors_iterator(L, 2, 3)
