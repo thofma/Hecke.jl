@@ -60,6 +60,68 @@ end
    end
 end
 
+@testset "Additive quotient of a local field tower" begin
+  # Modulo the uniformizer, only the unramified generator survives.
+  Q5 = padic_field(5; precision = 24)
+  _, t = Q5[:t]
+  K, a = eisenstein_extension(t^2 - 5, :a)
+  _, s = K[:s]
+  L, b = Hecke.unramified_extension(s^2 + 2, :b)
+  pi = L(a)
+  A, m = Hecke.additive_quotient(pi, 1)
+  @test order(A) == 25
+  @test iszero(preimage(m, pi))
+  @test !iszero(preimage(m, b))
+end
+
+@testset "Unit group at low precision" begin
+  # At precision one the principal-unit factor is trivial.
+  K1, _ = qadic_field(5, 2; precision = 1, cached = false)
+  K2, a = qadic_field(5, 2; precision = 2, cached = false)
+  U1, m1 = Hecke.one_unit_group(K1)
+  U2, m2 = Hecke.one_unit_group(K2)
+  @test order(U1) == 1
+  @test order(U2) == 25
+  @test typeof(m1) === typeof(m2)
+
+  for (K, x) in ((K1, one(K1)), (K2, one(K2) + 5*a))
+    _, m = unit_group(K)
+    @test m(preimage(m, x)) == x
+  end
+end
+
+@testset "Principal-unit cutoff" begin
+  # The ramification step must stop at level 3 even though e is 4.
+  Q5 = padic_field(5; precision = 24, cached = false)
+  _, t = Q5[:t]
+  K, pi = eisenstein_extension(t^4 - 5)
+  U, m = Hecke.one_unit_group(K, 3)
+  @test order(U) == 25
+  @test iszero(preimage(m, one(K) + pi^3))
+end
+
+@testset "Exact sequence with trivial kernel" begin
+  # With a trivial kernel, the middle group is isomorphic to B.
+  A = abelian_group(Int[])
+  B = abelian_group([2])
+  mA = Hecke.map_from_func(A, B, _ -> zero(B), _ -> zero(A))
+  mB = Hecke.FinGenAbGroupHom(B)
+  m = Hecke.exact_sequence(mA, mB, (+, *))
+  @test order(domain(m)) == order(B)
+  @test m(preimage(m, B[1])) == B[1]
+end
+
+@testset "Exact sequence with trivial quotient" begin
+  # The quotient has no generators and one vacuous relation.
+  A = abelian_group([2])
+  B = abelian_group(zero_matrix(ZZ, 1, 0))
+  mA = Hecke.FinGenAbGroupHom(A)
+  mB = Hecke.map_from_func(B, A, _ -> zero(A), _ -> zero(B))
+  m = Hecke.exact_sequence(mA, mB, (+, *))
+  @test order(domain(m)) == order(A)
+  @test m(preimage(m, A[1])) == A[1]
+end
+
 @testset "UnitGroup" begin
   Qx, x = QQ["x"]
   k, a = number_field(x^6+108)

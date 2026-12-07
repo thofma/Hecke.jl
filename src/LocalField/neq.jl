@@ -910,6 +910,7 @@ function local_fundamental_class_serre(mKL::LocalFieldMor)
     @assert length(fb) == 1
 
     c = GG[fa[fb[1]]](pi) * pi_inv
+#    @show isone(norm(c)) || valuation(norm(c)-1)
 
 #    @assert isone(norm(c))
 
@@ -1054,6 +1055,7 @@ function _order_1_unit(a::Union{PadicFieldElem, QadicFieldElem, LocalFieldElem})
   return p^k
 end
 
+#=
 function one_unit_group(K::T) where T <: Union{PadicField, QadicField, LocalField}
   gens = one_unit_group_gens(K)
 
@@ -1148,6 +1150,172 @@ function one_unit_group(K::T) where T <: Union{PadicField, QadicField, LocalFiel
     end
   end
   return G, map_from_func(G, K, from_G, to_G)
+end
+
+=#
+
+_absolute_basis_valuations(K::Union{PadicField, QadicField}) =
+  zeros(Int, absolute_degree(K))
+
+function _absolute_basis_valuations(K::LocalField)
+  base_valuations = _absolute_basis_valuations(base_field(K))
+  e = ramification_index(K)
+
+  # Same order as absolute_basis. In the Eisenstein case gen(K) is a
+  # uniformizer. In the unramified case its powers in the basis are units.
+  return [e*v + (e == 1 ? 0 : i)
+          for i in 0:(degree(K)-1) for v in base_valuations]
+end
+
+"""
+    additive_quotient(pi::T, k::Int)
+
+(Z_K/pi^k, +) as an abelian group with the usual map.
+"""
+function additive_quotient(pi::T, k::Int) where T<:Union{LocalFieldElem, PadicFieldElem,QadicFieldElem}
+
+  K = parent(pi)
+  p = prime(K)
+  q, r = divrem(k, absolute_ramification_index(K))
+  pq = p^q
+  ppq = p * pq
+  A = abelian_group([v < r ? ppq : pq
+                    for v in _absolute_basis_valuations(K)])
+  B = absolute_basis(K)
+  function from_A(a::FinGenAbGroupElem)
+    @assert parent(a) == A
+    return sum(B[i] * a[i] for i=1:ngens(A))
+  end
+  function to_A(x::T)
+    d = absolute_coordinates(x)
+    return A([lift(ZZ, x) for x = d])
+  end
+  return A, map_from_func(A, K, from_A, to_A)
+end
+
+"""
+    one_units_a_b(pi::T, a::Int, b::Int) 
+
+For a<b<=2a, the group of 1-units of level a modulo 1-units of level b, with
+the usual map.
+
+In short: (1+pi^a Z_K)/(1+pi^b Z_K) as an abelian group.
+"""
+function one_units_a_b(pi::T, a::Int, b::Int) where T <:Union{LocalFieldElem, PadicFieldElem,QadicFieldElem}
+  @assert a < b <= 2*a
+  pr = precision(pi)
+  e = absolute_ramification_index(parent(pi))
+  local o
+  setprecision(parent(pi), pr) do
+    o = one(parent(pi))
+  end
+  @assert precision(o) >= pr
+  A, mA = additive_quotient(pi, b-a)
+  pi_a = uniformizer(parent(pi), a; prec = pr+a+e)
+  pi_ia = uniformizer(parent(pi), -a; prec = pr+a+e)
+#  @assert precision(pi_a*pi_ia) >= pr - a
+  function from_A(a::FinGenAbGroupElem)
+    return o+pi_a*mA(a)
+  end
+  function to_A(x::T)
+#    a1 = (x-o)*pi_ia
+#    a2 = divexact(x-o, pi^a)
+#    @show a1==a2, a, b, iszero(a1) || valuation(a1), precision(a1), precision(a2), precision(pi_a)
+return preimage(mA, (x-o)*pi_ia)
+  end
+  return A, map_from_func(A, parent(pi), from_A, to_A)
+end
+
+@doc raw"""
+    exact_sequence(mA::Map{FinGenAbGroup, T}, mB::Map{FinGenAbGroup, T},
+                   op = (*, ^))
+
+Construct a map from `C` to `X` for a short exact sequence
+`1 -> A -> C -> B -> 1`. Pass the kernel map `mA: A -> X` first and the
+quotient lift `mB: B -> X` second. Calling `preimage(mB, x)` gives the
+quotient class of `x`.
+
+The operations in `op` combine and scale representatives in `X`. By default,
+these are multiplication and exponentiation.
+"""
+function exact_sequence(mA::Map{FinGenAbGroup, T}, mB::Map{FinGenAbGroup, T}, op = (*, ^)) where T
+  @assert codomain(mA) == codomain(mB)
+  A = domain(mA)
+  B = domain(mB)
+  if iszero(ngens(A))
+    return map_from_func(B, codomain(mB), mB, x -> preimage(mB, x))
+  elseif iszero(ngens(B))
+    return map_from_func(A, codomain(mA), mA, x -> preimage(mA, x))
+  end
+
+  rA = relations(A)
+  rB = relations(B)
+  rels = zero_matrix(ZZ, nrows(rA) + nrows(rB), ncols(rA) + ncols(rB))
+  rels[1:nrows(rA), 1:ncols(rA)] = rA
+  rels[nrows(rA)+1:nrows(rA)+nrows(rB), ncols(rA)+1:ncols(rA)+ncols(rB)] = rB
+  gB = map(mB, gens(B))
+  gA = map(mA, gens(A))
+  for i=1:nrows(rB)
+    r = op[2](gB[1], rB[i, 1])
+    for j=2:ncols(rB)
+      if !iszero(rB[i, j])
+        r = op[1](r, op[2](gB[j], rB[i, j]))
+      end
+    end
+    rels[nrows(rA)+i, 1:ncols(rA)] = -preimage(mA, r).coeff
+  end
+  new_A = abelian_group(rels)
+  function from_A(a::FinGenAbGroupElem)
+    r = op[2](gA[1], a[1])
+    for i=2:ncols(rA)
+      if !iszero(a[i])
+        r = op[1](r, op[2](gA[i], a[i]))
+      end
+    end
+    for i=1:ncols(rB)
+      if !iszero(a[ncols(rA) + i])
+        r = op[1](r, op[2](gB[i], a[ncols(rA) + i]))
+      end
+    end
+    return r
+  end
+  function to_A(x)
+    xb = preimage(mB, x)
+    x = op[1](x, from_A(-new_A(hcat(zero_matrix(ZZ, 1, ncols(rA)), xb.coeff))))
+    xa = preimage(mA, x)
+    return new_A(hcat(xa.coeff, xb.coeff))
+  end
+  return map_from_func(new_A, codomain(mA), from_A, to_A)
+end
+
+function one_unit_group(K, k::Int = precision(K))
+  @assert 1 <= k <= precision(K)
+  if k == 1
+    U = abelian_group(ZZRingElem[])
+    a = map_from_func(U, K, _ -> one(K), _ -> zero(U))
+    # Use the same map type as in the general case.
+    return U, FinGenAbGroupHom(U) * a
+  end
+
+  pi = uniformizer(K)
+  a = one_units_a_b(pi, 1, 2)[2]
+  l = 2
+  e = absolute_ramification_index(K)
+  first = l<e
+  while l<k
+    if first && 2*l>= e
+      first = false
+      l2 = min(k, e)
+    else
+      @assert l < e || l % e == 0
+      l2 = min(k, 2*l)
+    end
+    b = one_units_a_b(pi, l, l2)[2]
+    a = exact_sequence(b, a)
+    l = l2
+  end
+  s, ms = snf(domain(a))
+  return s, ms*a
 end
 
 function teichmuller(a::LocalFieldElem)
