@@ -310,23 +310,23 @@ end
 # on its diagonal until the respective row is filled.
 function _reflection(gram::T, v::T) where {T <: Union{ZZMatrix, QQMatrix}}
   n = ncols(gram)
-  ref = zero_matrix(base_ring(gram), n, n)
+  ref = zero(gram)
   c = zero(base_ring(gram))
   t = zero(base_ring(gram))
   GC.@preserve gram v ref begin
     # g_k = sum_j gram[k, j]*v[j] and c = sum_k g_k*v[k] = v*gram*transpose(v)
     for k in 1:n
-      g = mat_entry_ptr(ref, k, k)
+      g_k = mat_entry_ptr(ref, k, k)
       for j in 1:n
-        addmul!(g, mat_entry_ptr(gram, k, j), mat_entry_ptr(v, 1, j))
+        addmul!(g_k, mat_entry_ptr(gram, k, j), mat_entry_ptr(v, 1, j))
       end
-      addmul!(c, g, mat_entry_ptr(v, 1, k))
+      addmul!(c, g_k, mat_entry_ptr(v, 1, k))
     end
     for k in 1:n
-      g = mat_entry_ptr(ref, k, k)
-      if !is_zero(g)
+      g_k = mat_entry_ptr(ref, k, k)
+      if !is_zero(g_k)
         # ref[k, j] = -2*g_k/c * v[j]
-        mul!(t, g, -2)
+        mul!(t, g_k, -2)
         @req is_divisible_by(t, c) "The reflection must be defined over the base ring"
         divexact!(t, t, c)
         for j in 1:n
@@ -334,7 +334,7 @@ function _reflection(gram::T, v::T) where {T <: Union{ZZMatrix, QQMatrix}}
         end
       end
       # ref = 1 - 2/c * gram*transpose(v)*v
-      add!(g, 1)
+      add!(g_k, 1)
     end
   end
   @hassert :Lattice 1 v*ref == -v
