@@ -1915,7 +1915,10 @@ end
 # Whether the span is all of ZZ^d.
 function is_full(S::RowSpan)
   H = S.basis
-  return all(i -> isone(H[i, i]), 1:ncols(H))
+  # through pointers: `H[i, i]` would allocate the entry
+  GC.@preserve H begin
+    return all(i -> isone(mat_entry_ptr(H, i, i)), 1:ncols(H))
+  end
 end
 
 function _row_span!(L::Vector)
@@ -1932,6 +1935,8 @@ function _row_span!(L::Vector)
   end
   hnf!(B)
   for i in (m+1):l
+    # nothing can be added to the full lattice
+    is_full(S) && break
     add_generator!(S, L[i])
   end
   return B[1:rank(B), :]

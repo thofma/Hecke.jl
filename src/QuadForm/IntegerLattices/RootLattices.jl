@@ -298,40 +298,45 @@ function reflection(gram::MatElem, v::MatElem)
 end
 
 function _reflection(gram::MatElem, v::MatElem)
-  n = ncols(gram)
   gram_v = gram*transpose(v)
-  c = (v * gram_v)[1,1]
-  ref = zero_matrix(base_ring(gram), n, n)
-  # special cases for roots
-  tmp = zero(v)
-  if c == 2
+  c = (v*gram_v)[1, 1]
+  ref = one(gram) - divexact(2*gram_v*v, c)
+  @hassert :Lattice 1 v*ref == -v
+  @hassert :Lattice 1 ref*gram*transpose(ref) == gram
+  return ref
+end
+
+# Only the reflection is allocated: the entries of gram*transpose(v) are kept
+# on its diagonal until the respective row is filled.
+function _reflection(gram::T, v::T) where {T <: Union{ZZMatrix, QQMatrix}}
+  n = ncols(gram)
+  ref = zero(gram)
+  c = zero(base_ring(gram))
+  t = zero(base_ring(gram))
+  GC.@preserve gram v ref begin
+    # g_k = sum_j gram[k, j]*v[j] and c = sum_k g_k*v[k] = v*gram*transpose(v)
     for k in 1:n
-      is_zero_entry(gram_v,k,1) && continue
-      ref[k:k,:] = neg!(mul!(tmp, gram_v[k,1], v))
+      g_k = mat_entry_ptr(ref, k, k)
+      for j in 1:n
+        addmul!(g_k, mat_entry_ptr(gram, k, j), mat_entry_ptr(v, 1, j))
+      end
+      addmul!(c, g_k, mat_entry_ptr(v, 1, k))
     end
-  elseif c == 1
+    iszero(c) && throw(DivideError())
     for k in 1:n
-      is_zero_entry(gram_v,k,1) && continue
-      ref[k:k,:] = neg!(mul!(tmp, 2*gram_v[k,1], v))
+      g_k = mat_entry_ptr(ref, k, k)
+      if !is_zero(g_k)
+        # ref[k, j] = -2*g_k/c * v[j]
+        mul!(t, g_k, -2)
+        @req is_divisible_by(t, c) "The reflection must be defined over the base ring"
+        divexact!(t, t, c)
+        for j in 1:n
+          mul!(mat_entry_ptr(ref, k, j), t, mat_entry_ptr(v, 1, j))
+        end
+      end
+      # ref = 1 - 2/c * gram*transpose(v)*v
+      add!(g_k, 1)
     end
-  elseif c == -2
-    for k in 1:n
-      is_zero_entry(gram_v,k,1) && continue
-      ref[k:k,:] = mul!(gram_v[k,1], v)
-    end
-  elseif c == -1
-    for k in 1:n
-      is_zero_entry(gram_v,k,1) && continue
-      ref[k:k,:] = mul!(2*gram_v[k,1], v)
-    end
-  else
-    for k in 1:n
-      #is_zero_entry(gram_v,k,1) && continue
-      ref[k:k,:] = divexact(-2*gram_v[k,1], c)*v
-    end
-  end
-  for k in 1:n
-    ref[k,k] += 1
   end
   @hassert :Lattice 1 v*ref == -v
   @hassert :Lattice 1 ref*gram*transpose(ref) == gram
