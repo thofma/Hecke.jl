@@ -322,6 +322,7 @@ function _reflection(gram::T, v::T) where {T <: Union{ZZMatrix, QQMatrix}}
       end
       addmul!(c, g_k, mat_entry_ptr(v, 1, k))
     end
+    iszero(c) && throw(DivideError())
     for k in 1:n
       g_k = mat_entry_ptr(ref, k, k)
       if !is_zero(g_k)

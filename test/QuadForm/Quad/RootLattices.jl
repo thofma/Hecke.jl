@@ -916,6 +916,9 @@ end
 
 
 @testset "Root lattices" begin
+  # A nonzero vector in the radical has no reflection.
+  @test_throws DivideError Hecke.reflection(QQ[1 0; 0 0], QQ[0 1])
+
   r = rescale(root_lattice(:A,4),2)
   R, types, components = root_lattice_recognition_fundamental(r)
   @test rank(R)==0
