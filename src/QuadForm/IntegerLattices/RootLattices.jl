@@ -314,6 +314,7 @@ function _reflection(gram::T, v::T) where {T <: Union{ZZMatrix, QQMatrix}}
   c = zero(base_ring(gram))
   t = zero(base_ring(gram))
   GC.@preserve gram v ref begin
+    # g_k = sum_j gram[k, j]*v[j] and c = sum_k g_k*v[k] = v*gram*transpose(v)
     for k in 1:n
       g = mat_entry_ptr(ref, k, k)
       for j in 1:n
@@ -324,6 +325,7 @@ function _reflection(gram::T, v::T) where {T <: Union{ZZMatrix, QQMatrix}}
     for k in 1:n
       g = mat_entry_ptr(ref, k, k)
       if !is_zero(g)
+        # ref[k, j] = -2*g_k/c * v[j]
         mul!(t, g, -2)
         @req is_divisible_by(t, c) "The reflection must be defined over the base ring"
         divexact!(t, t, c)
@@ -331,6 +333,7 @@ function _reflection(gram::T, v::T) where {T <: Union{ZZMatrix, QQMatrix}}
           mul!(mat_entry_ptr(ref, k, j), t, mat_entry_ptr(v, 1, j))
         end
       end
+      # ref = 1 - 2/c * gram*transpose(v)*v
       add!(g, 1)
     end
   end
