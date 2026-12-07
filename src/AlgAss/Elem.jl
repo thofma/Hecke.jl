@@ -265,6 +265,9 @@ function *(a::GroupAlgebraElem{T, S}, b::GroupAlgebraElem{T, S}) where {T, S}
   end
 end
 
+# Scratch for _mul_sparse, all zero between products
+@attr Vector{Int} _sparse_mul_slot(A::GroupAlgebra) = Int[]
+
 # One accumulator per product index, updated in place; the support is
 # sorted once at the end.
 function _mul_sparse(a::GroupAlgebraElem{T}, b::GroupAlgebraElem{T}) where {T}
@@ -273,26 +276,36 @@ function _mul_sparse(a::GroupAlgebraElem{T}, b::GroupAlgebraElem{T}) where {T}
     return zero(A)
   end
   bterms = collect(_coeffs_sparse(b)) # iterating can allocate coefficients, do that just once
-  slot = Dict{Int, Int}()
+  # slot[k] is the position in pos and vals of basis index k, or 0
+  slot = _sparse_mul_slot(A)
   pos = Int[]
   vals = T[]
   h = _identity_elem(group(A)) # scratch; __elem_index copies it on insertion
   t = zero(base_ring(A)) # scratch for addmul!
-  for (i, ci) in _coeffs_sparse(a)
-    gi = A.base_to_group[i]
-    for (j, cj) in bterms
-      gj = A.base_to_group[j]
-      h = _op!(h, gi, gj)
-      k = __elem_index(A, h)
-      s = get(slot, k, 0)
-      if s == 0
-        push!(pos, k)
-        push!(vals, ci * cj)
-        slot[k] = length(pos)
-      else
-        vals[s] = addmul!(vals[s], ci, cj, t)
+  try
+    for (i, ci) in _coeffs_sparse(a)
+      gi = A.base_to_group[i]
+      for (j, cj) in bterms
+        gj = A.base_to_group[j]
+        h = _op!(h, gi, gj)
+        k = __elem_index(A, h)
+        if k > length(slot)
+          m = length(slot)
+          resize!(slot, k)
+          fill!(view(slot, m + 1:k), 0)
+        end
+        s = slot[k]
+        if s == 0
+          push!(pos, k)
+          push!(vals, ci * cj)
+          slot[k] = length(pos)
+        else
+          vals[s] = addmul!(vals[s], ci, cj, t)
+        end
       end
     end
+  finally
+    fill!(view(slot, pos), 0) # clean for the next product, also after a throw
   end
   nz = findall(!is_zero, vals)
   return A(sparse_row(base_ring(A), pos[nz], vals[nz]))
