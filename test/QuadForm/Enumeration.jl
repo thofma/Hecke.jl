@@ -278,3 +278,76 @@ end
   @test direct_batch(G, target, nothing, ZZ(0)) == expected
   @test direct_iterator(G, target, nothing, ZZ(0)) == expected
 end
+
+@testset "Bounds of short and close vectors" begin
+  # rational lower bounds and bounds beyond machine integers, compared with
+  # a brute force search
+  L = integer_lattice(; gram = QQ[1 1//2; 1//2 2])
+  q(x, y) = x^2 + x * y + 2 * y^2
+  box = [(x, y) for x in -4:4 for y in -3:3 if (x, y) != (0, 0)]
+  for (lb, ub) in [(7//2, 7//2), (1//2, 7//2), (3//2, 4), (QQ(3//2), 9//2),
+                   (1, 9//2), (0, 7//2), (2, 2)]
+    n = div(count(x -> lb <= q(x...) <= ub, box), 2)
+    sv = short_vectors(L, lb, ub)
+    @test length(sv) == n
+    @test all(x -> x[2] == q(x[1]...) && QQ(lb) <= x[2] <= QQ(ub), sv)
+    @test length(collect(short_vectors_iterator(L, lb, ub))) == n
+  end
+  @test length(short_vectors(L, 1//2, 7//2)) == 3
+
+  # a times the norms 2, 6, 8 of A2, which have 6 vectors each
+  a = ZZ(2)^70
+  G = a * ZZ[2 1; 1 2]
+  L = integer_lattice(; gram = G)
+  for sv in (short_vectors(L, 2 * a + 1, 8 * a),
+             collect(short_vectors_iterator(L, 2 * a + 1, 8 * a)))
+    @test sort!(last.(sv)) == [6 * a, 6 * a, 6 * a, 8 * a, 8 * a, 8 * a]
+    @test all(sv) do (x, n)
+      w = matrix(ZZ, 1, 2, x)
+      return (w * G * transpose(w))[1, 1] == n
+    end
+  end
+  @test length(short_vectors(L, 8 * a)) == 9
+  @test isempty(short_vectors(L, 2 * a + 1, 6 * a - 1))
+
+  # the close vectors of a*A2 are those of A2, with distances scaled by a
+  A2 = integer_lattice(; gram = ZZ[2 1; 1 2])
+  v = QQFieldElem[1//2, 1//3]
+  for (lb, ub) in [(QQ(0), QQ(3//2)), (QQ(1//2), QQ(5//2))]
+    expected = [(x, a * d) for (x, d) in close_vectors(A2, v, lb, ub)]
+    @test !isempty(expected)
+    for algorithm in (:fincke_pohst, :embedding)
+      @test issetequal(close_vectors(L, v, a * lb, a * ub; algorithm), expected)
+      cv = [deepcopy(x) for x in
+            close_vectors_iterator(L, v, a * lb, a * ub; algorithm)]
+      @test issetequal(cv, expected)
+    end
+  end
+  @test issetequal(close_vectors(L, v, 3 * a // 2),
+                   [(x, a * d) for (x, d) in close_vectors(A2, v, 3//2)])
+end
+
+@testset "Fincke-Pohst entry points as used by LatticeBenchmark" begin
+  # rank 0, with and without target, and a pseudo-Cholesky denominator
+  # which needs Int64 (both diagonal entries are the prime 4099)
+  G0 = zero_matrix(ZZ, 0, 0)
+  @test isempty(Hecke.__enumerate_gram(Hecke.FinckePohstInt, G0, nothing, 3,
+                                       Int, identity, identity, Int))
+  it = Hecke.__enumerate_gram(Hecke.FinckePohstIntIterCtx, G0, nothing, 3,
+                              Int, identity, identity, Int;
+                              target = QQFieldElem[])
+  @test isempty(collect(it))
+  G = ZZ[4099 1; 1 4099]
+  sv = Hecke.__enumerate_gram(Vector, G, nothing, 4100)
+  @test length(sv) == 2
+  @test all(x -> abs.(x[1]) in ([0, 1], [1, 0]) && x[2] == 4099, sv)
+  sv = Hecke.__enumerate_gram(Vector, G, nothing, 8196)
+  @test sort!([x[2] for x in sv]) == [4099, 4099, 8196]
+  # small pseudo-Cholesky denominator (Int branch): the roots of A_2
+  for l in (nothing, 1)
+    sv = Hecke.__enumerate_gram(Vector, ZZ[2 -1; -1 2], l, 2)
+    @test all(x -> x[2] == 2, sv)
+    @test sort!([x[1][findfirst(!iszero, x[1])] < 0 ? -x[1] : x[1]
+                  for x in sv]) == [[0, 1], [1, 0], [1, 1]]
+  end
+end
