@@ -811,6 +811,123 @@ end
   @test mass(genus(rescale(dg([5]), 1//3))) == 1//2
 end
 
+@testset "Enumeration of definite genera by neighbours" begin
+  # variants of enumerate_definite_genus, verified with the mass formula
+  dg(v) = integer_lattice(; gram = diagonal_matrix(QQ, v))
+  function is_complete(r)
+    all(M -> genus(M) == genus(r[1]), r) || return false
+    any(is_isometric(r[i], r[j]) for i in 1:length(r) for j in 1:(i - 1)) &&
+      return false
+    return sum(1//automorphism_group_order(M) for M in r) == mass(r[1])
+  end
+  half_gram(M) = "[" * join([string(gram_matrix(M)[i, j])
+                             for i in 1:rank(M) for j in i:rank(M)], ",") * "]"
+  saved(d) = Set(readlines(joinpath(d, f))[2] for f in readdir(d))
+
+  # 3 is not a Kneser prime for the first two genera, but for the third one
+  for v in [[1, 3, 3, 3], [1, 3, 6], [1, 1, 1, 3, 3]]
+    r, m = enumerate_definite_genus([dg(v)])
+    @test is_zero(m)
+    @test is_complete(r)
+  end
+
+  # a genus with two spinor genera
+  L = integer_lattice(; gram = QQ[2 1 0; 1 2 0; 0 0 18])
+  Lh = rescale(L, 1//2)
+  for M in [L, Lh]
+    mktempdir() do d
+      r = enumerate_definite_genus(M; save_partial = true, save_path = d)
+      @test length(r) == 2
+      @test is_complete(r)
+      @test genus(r[1]) == genus(M)
+      @test saved(d) == Set(half_gram.(r))
+    end
+  end
+  @test_throws ArgumentError enumerate_definite_genus(L; save_partial = true)
+  @test_throws ArgumentError enumerate_definite_genus(L; use_mass = false)
+
+  # a genus with four classes in a single spinor genus
+  L4 = dg([1, 1, 23])
+  for M in [rescale(L4, 1//2), L4]
+    mktempdir() do d
+      r = enumerate_definite_genus(M; save_partial = true, save_path = d)
+      @test saved(d) == Set(half_gram.(r))
+      @test length(r) == 4
+      @test is_complete(r)
+    end
+  end
+  r4 = enumerate_definite_genus(genus(L4))
+  @test length(r4) == 4
+  @test is_complete(r4)
+  r = enumerate_definite_genus(genus(L4); max = 1)
+  @test length(r) == 1
+  @test genus(r[1]) == genus(L4)
+  for kw in [(;), (; invariant_function = rank)]
+    r, m = enumerate_definite_genus(r4[[1, 2, 2]]; kw...)
+    @test is_zero(m)
+    @test length(r) == 4
+    @test is_complete(r)
+  end
+  r = enumerate_definite_genus(L4; use_mass = false, stop_after = 50)
+  @test length(r) == 4
+  @test is_complete(r)
+
+  # many isotropic lines: random neighbours
+  Z14 = dg(ones(Int, 14))
+  r, m = enumerate_definite_genus([Z14]; max = 1)
+  @test length(r) == 2
+  @test genus(r[2]) == genus(Z14)
+  @test !is_isometric(r[1], r[2])
+  @test m == mass(Z14) - sum(1//automorphism_group_order(M) for M in r)
+
+  # continue from known lattices, with repetitions
+  L2 = integer_lattice(; gram = QQ[2 -1 2; -1 2 -1; 2 -1 20])
+  @test is_isometric(L, L2)
+  for kw in [(;), (; invariant_function = rank)]
+    r, m = enumerate_definite_genus([L, L2]; kw...)
+    @test length(r) == 2
+    @test is_zero(m)
+    @test is_complete(r)
+  end
+  @test automorphism_group_order(Lh) == 24
+  for M in [L, Lh], kw in [(;), (; invariant_function = rank)]
+    mktempdir() do d
+      r, m = enumerate_definite_genus([M]; save_partial = true,
+                                      save_path = d, kw...)
+      @test is_zero(m)
+      @test is_complete(r)
+      @test gram_matrix(r[1]) == gram_matrix(M)
+      @test saved(d) == Set([half_gram(r[2])])
+    end
+  end
+
+  # neighbours do not leave the spinor genus
+  r, m = enumerate_definite_genus([L]; stop_after = 1,
+                                  add_spinor_generators = false)
+  @test r == [L]
+  @test m == mass(L) - 1//automorphism_group_order(L)
+  @test m == mass(L)//2
+
+  # without the mass formula
+  r = enumerate_definite_genus(L; use_mass = false, stop_after = 20)
+  @test length(r) == 2
+  @test is_complete(r)
+  r, m = enumerate_definite_genus([L]; use_mass = false, stop_after = 20)
+  @test is_zero(m)
+  @test is_complete(r)
+  @test_throws ArgumentError enumerate_definite_genus([L]; use_mass = false)
+  @test_throws ArgumentError enumerate_definite_genus([L], :random;
+    use_mass = false, stop_after = 1, rand_neigh = 0)
+  @test_throws ArgumentError enumerate_definite_genus([L], :random;
+    rand_neigh = 0)
+
+  @test_throws ArgumentError enumerate_definite_genus([L], :foo)
+  @test_throws ArgumentError enumerate_definite_genus([L]; max = 0)
+  @test_throws ArgumentError enumerate_definite_genus(ZZLat[])
+  @test_throws ArgumentError enumerate_definite_genus([L, dg([1, 1, 1])])
+  @test_throws ArgumentError enumerate_definite_genus([L]; save_partial = true)
+end
+
 @testset "Genus of a degenerate lattice" begin
   # the genus of a degenerate lattice is not defined
   @test_throws ArgumentError genus(integer_lattice(; gram = QQ[1 0; 0 0]))

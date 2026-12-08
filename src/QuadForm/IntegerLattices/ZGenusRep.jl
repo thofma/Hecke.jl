@@ -662,7 +662,7 @@ depending on the rank and determinant of the genus to be enumerated.
 
 There are possible extra optional arguments:
 - `rand_neigh::Int` (default = `10`) -> for random enumeration, how many random
-  neighbours are computed at each iteration;
+  neighbours are computed at each iteration; must be positive;
 - `invariant_function::Function` (default = `default_invariant_function`) -> a
   function to compute isometry invariants in order to avoid unnecessary isometry
   tests;
@@ -769,6 +769,7 @@ function _enumerate_definite_genus!(
   end
 
   @req !is_finite(max) || max > 0 "max must be infinite or positive"
+  @req use_mass || is_finite(stop_after) "Need to provide a finite value for stop_after if the mass is not used"
 
   if isnothing(scaling_factor)
     sc = denominator(scale(first(known)))
@@ -895,10 +896,11 @@ function _enumerate_definite_genus!(
       algorithm = :random
     end
   end
+  @req algorithm != :random || rand_neigh > 0 "rand_neigh must be positive for the random algorithm"
 
   count_new = Int(0)
   i = Int(0)
-  while missing_mass[]>0
+  while !use_mass || missing_mass[]>0
     i = i+1
     N = _neighbours(
                    res[i],
@@ -1041,7 +1043,7 @@ function enumerate_definite_genus(
     _edg = ZZLat[M]
     if save_partial
       if !isone(sc)
-        _M = rescale(M, 1//sc; cached=false)
+        _M = rescale(M, sc; cached=false)
         if isdefined(M, :automorphism_group_order)
           _M.automorphism_group_order = M.automorphism_group_order
         end
@@ -1066,7 +1068,7 @@ function enumerate_definite_genus(
                                                      stop_after,
                                                      max=max-length(edg)-length(_edg),
                                                      add_spinor_generators=false,
-                                                     scaling_factor=sc,
+                                                     scaling_factor=1//sc,
                                                     )
     end
     append!(edg, _edg)
