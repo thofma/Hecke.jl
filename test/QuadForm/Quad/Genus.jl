@@ -382,6 +382,23 @@ end
                                    K(2), [1], [0], [1])
 end
 
+@testset "representatives of dyadic unimodular genera" begin
+  # unimodular blocks of rank 5 to 8 are reconstructed from their invariants
+  Qx, x = polynomial_ring(QQ, "x")
+  for (K, a) in [rationals_as_number_field(), number_field(x^2 - 2, "a")]
+    p2 = prime_decomposition(maximal_order(K), 2)[1][1]
+    for n in 5:8, u in [1, 3, 5, -1], v in [1, 3]
+      D = K.(vcat(ones(Int, n - 2), [v, u]))
+      L = quadratic_lattice(K, gram = diagonal_matrix(D))
+      g = genus(L, p2)
+      R = representative(g)
+      @test rank(R) == n
+      @test genus(R, p2) == g
+      @test is_locally_isometric(R, L, p2)
+    end
+  end
+end
+
 @testset "global genera: printing, equality and sums" begin
   # show, == and + of genera of quadratic lattices
   Qx, x = polynomial_ring(QQ, "x")

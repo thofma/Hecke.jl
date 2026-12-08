@@ -1287,6 +1287,46 @@ end
   @test_throws ArgumentError neighbours(lat(identity_matrix(K, 2)), p3)
 end
 
+@testset "absolute norms" begin
+  # absolute norms of fractional ideals of number fields and of algebras
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  OK = maximal_order(K)
+  @test absolute_norm(fractional_ideal(OK, K(3)//2)) == 9//4
+  @test absolute_norm(3 * maximal_order(quaternion_algebra(K, -1, -1))) == 3^8
+  @test absolute_norm(3 * maximal_order(quaternion_algebra(QQ, -1, -1))) == 3^4
+  # multiplying an ideal of an order by an ideal of the base ring
+  S, _ = StructureConstantAlgebra(quaternion_algebra(K, -1, -1))
+  I = 3 * maximal_order(S)
+  @test fractional_ideal(OK, K(3)//2) * I == (K(3)//2) * I
+end
+
+@testset "local multiplicative groups modulo squares" begin
+  # K_p^*/(K_p^*)^2 has order 8 for p = 2 and order 4 for odd p over QQ
+  K, _ = rationals_as_number_field()
+  OK = maximal_order(K)
+  els = K.([-1, 2, 3, 5, 6, -2, 7])
+  for (q, n) in [(2, 3), (3, 2)]
+    p = prime_decomposition(OK, q)[1][1]
+    V, g = Hecke.local_multiplicative_group_modulo_squares(p)
+    @test ngens(V) == n
+    @test all(a -> all(b -> g\(a * b) == g\(a) + g\(b), els), els)
+    @test all(a -> iszero(g\(a)) == is_local_square(a, p), els)
+    @test all(v -> g\(g(v)) == v, V)
+  end
+  p = prime_decomposition(OK, 2)[1][1]
+  V, g = Hecke.local_multiplicative_group_modulo_squares(p)
+  @test sprint(show, g) ==
+        "Map for local unit group modulo squares at the prime ideal <2>"
+  @test sprint(show, g; context = :supercompact => true) ==
+        "Map for local unit group modulo squares"
+  @test sprint(show, MIME"text/plain"(), g) ==
+        """Map for local unit group modulo squares
+          from (Z/2)^3
+          to number field of degree 1 over QQ
+        at the prime ideal <2>"""
+end
+
 @testset "genus representatives: hyperbolic planes at a ramified prime" begin
   # Jordan blocks with a zero diagonal entry over QQ(sqrt(2)) (regression:
   # the maximal norm splitting took the valuation of zero). The lattices
@@ -1318,5 +1358,18 @@ end
       @test all(!is_isometric_with_isometry(S[i], S[j])[1]
                 for i in 1:n for j in 1:(i - 1))
     end
+  end
+end
+
+@testset "genus representatives: spinor norm equal to the units" begin
+  # the local spinor norm at the prime over 5 resp. 2 is the units
+  Qx, x = polynomial_ring(QQ, "x")
+  for (f, D, n) in [(x^2 - 5, [1, 3, 5], 6), (x^2 - 2, [1, 1, 2], 1)]
+    K, a = number_field(f, "a")
+    L = quadratic_lattice(K, gram = diagonal_matrix(K.(D)))
+    R = genus_representatives(L)
+    @test length(R) == n
+    @test all(M -> genus(M) == genus(L), R)
+    @test sum(1//automorphism_group_order(M) for M in R) == mass(L)
   end
 end
