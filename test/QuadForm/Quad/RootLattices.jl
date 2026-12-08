@@ -963,3 +963,58 @@ end
     @test g[I,I] == -gram_matrix(root_lattice(t,nrows(g)))
   end
 end
+
+@testset "Root lattice constructors and invariants" begin
+  # the Coxeter number is h = |R|/n, the highest root is dominant of height
+  # h - 1; scaled, odd and decomposable root lattices are recognized
+  for (t, n) in [(:A, 1), (:A, 4), (:D, 4), (:D, 5), (:E, 6), (:E, 7), (:E, 8)]
+    L = root_lattice(t, n)
+    G = gram_matrix(L)
+    h = coxeter_number(t, n)
+    @test h * n == 2 * length(short_vectors(L, 2))
+    w = highest_root(t, n)
+    @test sum(collect(w)) == h - 1
+    @test (w * G * transpose(w))[1, 1] == 2
+    @test all(>=(0), collect(w * G))
+    @test root_lattice_recognition(L)[1] == [(t, n)]
+  end
+
+  A2 = gram_matrix(root_lattice(:A, 2))
+  D4 = gram_matrix(root_lattice(:D, 4))
+  @test gram_matrix(root_lattice(:I, 1)) == identity_matrix(QQ, 1)
+  @test gram_matrix(root_lattice(:A, 2, 3//2)) == 3//2 * A2
+  @test gram_matrix(root_lattice(:D, 4, -1)) == -D4
+  R = root_lattice([(:A, 2), (:I, 1), (:D, 4)])
+  @test gram_matrix(R) ==
+        block_diagonal_matrix([A2, identity_matrix(QQ, 1), D4])
+  @test root_lattice_recognition(R)[1] == [(:A, 2), (:D, 4), (:I, 1)]
+  @test root_lattice_recognition(rescale(R, -1))[1] ==
+        [(:A, 2), (:D, 4), (:I, 1)]
+  @test_throws ArgumentError root_lattice(:I, 2)
+  @test_throws ArgumentError root_lattice(:A, 2, 0)
+  @test_throws ErrorException root_lattice(:B, 2)
+end
+
+@testset "Root sublattices of negative definite and zero lattices" begin
+  # the roots of A2(-1) + <-3> span the first summand; the zero lattice has
+  # no roots
+  L = rescale(integer_lattice(; gram = ZZ[2 1 0; 1 2 0; 0 0 3]), -1)
+  V = ambient_space(L)
+  R = root_sublattice(L)
+  @test R == lattice(V, QQ[1 0 0; 0 1 0])
+  @test rank(root_sublattice(L; length = [1])) == 0
+  @test root_sublattice(L; length = [2]) == R
+  @test root_lattice_recognition(L)[1] == [(:A, 2)]
+  @test_throws ArgumentError root_sublattice(L; length = [3])
+  @test_throws ArgumentError root_sublattice(hyperbolic_plane_lattice())
+  @test_throws ArgumentError root_sublattice(rescale(L, 1//2))
+
+  L0 = integer_lattice(; gram = zero_matrix(QQ, 0, 0))
+  @test rank(root_sublattice(L0)) == 0
+  types, components = root_lattice_recognition(L0)
+  @test isempty(types) && isempty(components)
+  R, types, components = root_lattice_recognition_fundamental(L0)
+  @test rank(R) == 0 && isempty(types) && isempty(components)
+  @test_throws ErrorException root_lattice_recognition(
+    rescale(root_lattice(:A, 2), 1//2))
+end
