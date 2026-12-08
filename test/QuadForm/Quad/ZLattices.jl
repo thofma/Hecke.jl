@@ -994,3 +994,32 @@ end
     @test g[I,I] == -gram_matrix(root_lattice(t,nrows(g)))
   end
 end
+
+@testset "quadratic_lattice over QQ from generators" begin
+  # empty generating sets, default Gram matrix and the cached keyword
+  L = quadratic_lattice(QQ, QQMatrix[]; gram = QQ[2 1; 1 2])
+  @test rank(L) == 0
+  @test degree(L) == 2
+  @test gram_matrix(ambient_space(L)) == QQ[2 1; 1 2]
+  L = quadratic_lattice(QQ, [QQ[1 2], QQ[0 2]])
+  @test gram_matrix(L) == QQ[1 0; 0 4]
+  L1 = quadratic_lattice(QQ, QQ[1 2;]; cached = false)
+  L2 = quadratic_lattice(QQ, QQ[1 2;]; cached = false)
+  @test ambient_space(L1) !== ambient_space(L2)
+  @test gram_matrix(L1) == QQ[5;]
+end
+
+@testset "Irreducible components with long indecomposable basis vectors" begin
+  # the shortest vectors do not span and the second basis vector is long
+  L = integer_lattice(; gram = QQ[3 1; 1 6])
+  I = irreducible_components(L)
+  @test length(I) == 1
+  @test I[1] == L
+  L = integer_lattice(; gram = QQ[7 5 0; 5 6 0; 0 0 3])
+  I = irreducible_components(L)
+  @test sort!(rank.(I)) == [1, 2]
+  @test sum(I) == L
+  @test iszero(basis_matrix(I[1])*gram_matrix(ambient_space(L))*
+               transpose(basis_matrix(I[2])))
+  @test sort!(det.(I)) == [3, 17]
+end
