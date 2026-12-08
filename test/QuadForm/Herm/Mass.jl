@@ -143,6 +143,43 @@
 end
 
 
+@testset "Local factors of hermitian lattices" begin
+  # Good primes, maximal lattices at a ramified dyadic prime and invariance
+  # of the mass under rescaling
+  K, a = rationals_as_number_field()
+  Kt, t = K["t"]
+  E, b = number_field(t^2 + 1, "b")
+  OK = maximal_order(K)
+  p2 = prime_decomposition(OK, 2)[1][1]
+  p3 = prime_decomposition(OK, 3)[1][1]
+  p5 = prime_decomposition(OK, 5)[1][1]
+
+  L = lattice(hermitian_space(E, 3))
+  @test local_factor(L, p3) == 1
+  @test local_factor(L, p5) == 1
+  @test local_mass(L) == local_factor(L, p2)
+
+  L = lattice(hermitian_space(E, E[1 0; 0 -1]))
+  @test_throws ArgumentError local_factor(L, p2)
+  @test_throws ArgumentError local_mass(L)
+
+  for (D, lf) in [(E[2 b; -b 2], 1), (E[2 b + 1; -b + 1 2], 1//2)]
+    L = lattice(hermitian_space(E, D))
+    @test is_maximal(L, p2)[1]
+    @test local_factor(L, p2) == lf
+    @test mass(L) == sum(1//automorphism_group_order(M)
+                         for M in genus_representatives(L))
+  end
+
+  for D in [E[1 0; 0 1], E[1 0 0; 0 1 0; 0 0 2]]
+    L = lattice(hermitian_space(E, D))
+    @test !is_maximal(L, p2)[1]
+    L2 = rescale(L, 2)
+    @test local_factor(L2, p2) == local_factor(L, p2)
+    @test mass(L2) == mass(L)
+  end
+end
+
 @testset "Local factors of square-free lattices at ramified dyadic primes" begin
   # Kirschmer's local factors of L_0 + L_1 with L_i P^i-modular (habilitation,
   # Thm. 4.5.2 and 4.5.5), against enumerations of the genera without mass

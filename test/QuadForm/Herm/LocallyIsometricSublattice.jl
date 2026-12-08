@@ -231,3 +231,39 @@ gens = Vector{Hecke.RelSimpleNumFieldElem{AbsSimpleNumFieldElem}}[map(E, [-1//2*
   L = hermitian_lattice(E, gens, gram = D)
 
 end
+
+@testset "Locally isometric sublattices in rank one and at odd ramified primes" begin
+  # The sublattice has the local genus of L at p and agrees with M elsewhere.
+  K, a = rationals_as_number_field()
+  Kt, t = K["t"]
+  OK = maximal_order(K)
+  p3 = prime_decomposition(OK, 3)[1][1]
+  p7 = prime_decomposition(OK, 7)[1][1]
+  function is_good(M, L)
+    N = locally_isometric_sublattice(M, L, p3)
+    return is_sublattice(M, N) && genus(N, p3) == genus(L, p3) &&
+           genus(N, p7) == genus(M, p7)
+  end
+
+  # inert, rank 1
+  E, b = number_field(t^2 + 1, "b")
+  M = lattice(hermitian_space(E, E[3;;]))
+  @test is_good(M, lattice(hermitian_space(E, E[27;;])))
+
+  # ramified, hyperbolic plane
+  E3, b3 = number_field(t^2 + 3, "b3")
+  M = maximal_integral_lattice(lattice(hermitian_space(E3, E3[0 1; 1 0])))
+  for D in [E3[0 b3; -b3 0], E3[0 3; 3 0], E3[3 0; 0 -3], E3[1 0; 0 -9]]
+    @test is_good(M, lattice(hermitian_space(E3, D)))
+  end
+
+  # ramified, definite diagonal forms with square and non-square entries
+  for (d, e) in [([2, 2, 2], [1, 1, 3]), ([2, 2, 2], [1, 3, 3]),
+                 ([2, 2, 2], [3, 3, 9]), ([2, 2], [1, 3]),
+                 ([1, 1, 1], [1, 3, 3]), ([1, 2, 2], [1, 1, 3])]
+    M = lattice(hermitian_space(E3, diagonal_matrix(E3, E3.(d))))
+    M = maximal_integral_lattice(M)
+    L = lattice(hermitian_space(E3, diagonal_matrix(E3, E3.(d .* e))))
+    @test is_good(M, L)
+  end
+end
