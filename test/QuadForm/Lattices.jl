@@ -511,6 +511,133 @@ end
   @test length(g) < length(gens(H))
 end
 
+@testset "Definiteness, scaling and modularity" begin
+  # can_scale_totally_positive, scalar multiples, rescaling, is_modular
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 5, "a")
+  OK = maximal_order(K)
+  V = quadratic_space(K, K[1 0; 0 a + 3])
+  L = lattice(V)
+  @test is_positive_definite(L) && !is_negative_definite(L)
+  @test is_negative_definite(rescale(L, -1))
+  for c in [K(1), K(-1), a, -a]
+    M = rescale(L, c)
+    fl, d = can_scale_totally_positive(M)
+    @test fl
+    @test is_positive_definite(rescale(M, d))
+    @test is_definite(M) == (c in [K(1), K(-1)])
+  end
+  I = lattice(quadratic_space(K, K[1 0; 0 -1]))
+  @test can_scale_totally_positive(I) == (false, zero(K))
+  @test !is_negative_definite(I)
+
+  # the fixed field is not totally real, resp. the extension not CM
+  F, _ = number_field(x^2 + 5, "c")
+  @test !can_scale_totally_positive(lattice(quadratic_space(F, 2)))[1]
+  Kt, t = polynomial_ring(K, "t")
+  E, _ = number_field(t^2 - 2, "b")
+  @test !can_scale_totally_positive(lattice(hermitian_space(E, 2)))[1]
+
+  aL = a * L
+  @test aL == L * a
+  @test aL == lattice(V, a * identity_matrix(K, 2))
+  @test is_sublattice(L, aL) && aL != L
+  @test volume(aL) == a^4 * volume(L)
+
+  La = L^a
+  @test gram_matrix(rational_span(La)) == a * gram_matrix(rational_span(L))
+  @test pseudo_matrix(La) == pseudo_matrix(L)
+
+  fl, s = is_modular(lattice(quadratic_space(K, K[2 0; 0 2])))
+  @test fl && s == fractional_ideal(OK, 2 * OK)
+  @test !is_modular(lattice(quadratic_space(K, K[2 0; 0 1])))[1]
+
+  M1 = lattice(V, K[2 0; 0 1])
+  M2 = lattice(V, K[1 0; 0 a])
+  @test intersect(M1, M2) == lattice(V, K[2 0; 0 a])
+end
+
+@testset "Local basis matrix: keyword and errors" begin
+  # unsupported types and primes of a foreign field are rejected
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 5, "a")
+  OK = maximal_order(K)
+  Kt, t = polynomial_ring(K, "t")
+  E, b = number_field(t^2 + 1, "b")
+  p = prime_decomposition(OK, 11)[1][1]
+  V = quadratic_space(K, K[1 0; 0 a + 3])
+  P = fractional_ideal(OK, p)
+  for L in [lattice(V, pseudo_matrix(K[1 0; 1 1], [P, inv(P)])),
+            lattice(hermitian_space(E, 2))]
+    B = local_basis_matrix(L, p; type = :submodule)
+    M = lattice(ambient_space(L), B)
+    @test is_sublattice(L, M)
+    if L isa QuadLat
+      @test valuation(volume(M), p) == valuation(volume(L), p)
+    end
+    @test_throws "Not implemented" local_basis_matrix(L, p;
+                                                      type = :supermodule)
+    @test_throws ErrorException local_basis_matrix(L, p; type = :foo)
+  end
+  F, _ = number_field(x^2 + 5, "c")
+  q = prime_decomposition(maximal_order(F), 3)[1][1]
+  @test_throws ErrorException local_basis_matrix(lattice(V), q)
+end
+
+@testset "Scaling pseudo matrices by ideals" begin
+  # a * M scales the coefficient ideals and keeps the matrix
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 + 5, "a")
+  OK = maximal_order(K)
+  Kt, t = polynomial_ring(K, "t")
+  E, b = number_field(t^2 + 1, "b")
+  OE = maximal_order(E)
+  for (O, F) in [(OK, K), (OE, E)]
+    p = prime_decomposition(O, 3)[1][1]
+    P = fractional_ideal(O, p)
+    pm = pseudo_matrix(F[1 2; 0 1], [P, inv(P)])
+    for I in (p, P)
+      M = I * pm
+      @test matrix(M) == matrix(pm)
+      @test coefficient_ideals(M) == [P^2, P * inv(P)]
+    end
+  end
+end
+
+@testset "Hermitian structures: optional arguments" begin
+  # lattices not of full rank, isometries in lattice coordinates, given E
+  A2 = root_lattice(:A, 2)
+  f = QQ[0 1; -1 -1]
+  H, res = hermitian_structure_with_transfer_data(A2, f)
+  E = base_field(H)
+  H2 = hermitian_structure(A2, f; E)
+  @test base_field(H2) === E
+  @test rank(H2) == 1
+  @test gram_matrix(rational_span(H2)) == gram_matrix(rational_span(H))
+  E5, _ = cyclotomic_field_as_cm_extension(5)
+  @test_throws ArgumentError hermitian_structure(A2, f; E = E5)
+
+  B = QQ[1 1; 0 1]
+  L = lattice(ambient_space(A2), B)
+  fB = B * f * inv(B)
+  H, res = hermitian_structure_with_transfer_data(L, fB;
+                                          ambient_representation = false)
+  @test trace_lattice_with_isometry(H, res) == (L, f)
+
+  V = quadratic_space(QQ, QQ[2 -1 0; -1 2 0; 0 0 1])
+  N = lattice(V, QQ[1 0 0; 0 1 0])
+  f3 = QQ[0 1 0; -1 -1 0; 0 0 1]
+  for (g, amb) in [(f3, true), (f, false)]
+    H, res = hermitian_structure_with_transfer_data(N, g;
+                                            ambient_representation = amb)
+    M, h = trace_lattice_with_isometry(H, res)
+    @test gram_matrix(M) == gram_matrix(N)
+    @test h == f
+  end
+  N = lattice(quadratic_space(QQ, 3), QQ[1 0 0; 0 1 0])
+  @test_throws ArgumentError hermitian_structure(N, QQ[0 0 1; 1 0 0; 0 1 0])
+end
+
 @testset "Automorphisms and isometry: remaining cases" begin
   # check keyword, Bacher polynomials, indefinite lattices, mixed types
   Qx, x = polynomial_ring(QQ, "x")
@@ -549,4 +676,36 @@ end
 
   Z = root_lattice(:A, 2)
   @test_throws "Not implemented" is_isometric_with_isometry(Z, L)
+end
+
+@testset "Representatives of hermitian genera: signatures" begin
+  # the representative has the prescribed signatures at the real places of a
+  # real quadratic base field
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 5, "a")
+  Kt, t = polynomial_ring(K, "t")
+  E, _ = number_field(t^2 + 1, "b")
+  K1, a1 = number_field(x^2 - 3 * x + 1, "a")
+  K1t, t1 = polynomial_ring(K1, "t")
+  E1, _ = number_field(t1^2 + 1, "b")
+  for D in [[E(1), E(a)], [E(1), E(-a)], [E1(1), E1(2 * a1 - 3)]]
+    L = lattice(hermitian_space(parent(D[1]), diagonal_matrix(D)))
+    G = genus(L)
+    M = representative(G; recompute = true)
+    @test genus(M) == G
+    F = base_field(base_field(L))
+    for p in real_places(F)
+      @test count(d -> sign(d, p) == -1, diagonal(rational_span(M))) ==
+            count(d -> sign(F(d), p) == -1, D)
+    end
+  end
+
+  p = prime_decomposition(maximal_order(K), 3)[1][1]
+  @test isempty(hermitian_local_genera(E, p, 2, nothing, 1, 0))
+  for (rk, m) in [(0, 1), (1, 2), (2, 2)]
+    Gs = hermitian_local_genera(E, p, rk, nothing, 0, m)
+    @test all(g -> rank(g) == rk, Gs)
+    @test length(Gs) == binomial(rk + m, m)
+    @test allunique(Gs)
+  end
 end
