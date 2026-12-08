@@ -142,3 +142,49 @@
   end
 end
 
+
+@testset "Local factors of square-free lattices at ramified dyadic primes" begin
+  # Kirschmer's local factors of L_0 + L_1 with L_i P^i-modular (habilitation,
+  # Thm. 4.5.2 and 4.5.5), against enumerations of the genera without mass
+  K, a = rationals_as_number_field()
+  Kt, t = K["t"]
+  p = prime_decomposition(maximal_order(K), 2)[1][1]
+  # e = 2 and e = 3
+  E, b = number_field(t^2 + 1, "b")
+  F, c = number_field(t^2 + 2, "c")
+  for (D, lf, m) in [(E[4 2*b+1; -2*b+1 3], 3//2, 3//16),
+                     (E[3 2*b; -2*b 3], 3//2, 3//16),
+                     (E[4 b+3 0; -b+3 4 0; 0 0 3], 1//2, 7//384),
+                     (F[2 1; 1 3], 3, 1//2),
+                     (F[2 2; 2 4], 3, 1//8),
+                     (F[4 c+2; -c+2 2], 3//2, 1//16)]
+    L = lattice(hermitian_space(base_ring(D), D))
+    @test !is_maximal(L, p)[1]
+    @test local_factor(L, p) == lf
+    @test mass(L) == m
+    reps = genus_representatives(L; use_mass = false)
+    @test sum(1//automorphism_group_order(M) for M in reps) == m
+  end
+
+  # e = 4: P-modular planes of norm p in a hyperbolic and in a
+  # non-hyperbolic space; the masses 1//2 and 6 are sums over genera
+  # with 2 and 14 classes.
+  _, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 3, "a")
+  Kt, t = K["t"]
+  E, b = number_field(t^2 + 2, "b")
+  p = prime_decomposition(maximal_order(K), 2)[1][1]
+  pi = 1 + (a - 1)//2 * b
+  pib = involution(E)(pi)
+  for (D, hyp, m) in [(E[3-a pi; pib 3-a], true, 1//2),
+                      (E[3-a pi; pib 5-a], false, 6)]
+    V = hermitian_space(E, D)
+    L = lattice(V)
+    @test is_isotropic(V, p) == hyp
+    @test local_factor(L, p) == 3
+    @test mass(L) == m
+  end
+  L = lattice(hermitian_space(E, diagonal_matrix([E[2 1; 1 2],
+                                                   E[3-a pi; pib 5-a]])))
+  @test local_factor(L, p) == 60
+end

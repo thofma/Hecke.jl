@@ -25,7 +25,7 @@ function _local_factor_dyadic(L::HermLat, p)
   G = _genus_symbol_kirschmer(L, p)::Vector{Tuple{Int, Int, Bool, Int, elem_type(K)}}
   # I should check if I can get this from the standard genus symbol
 
-  if any(g -> g[2] != 0 || g[2] != 1, G)
+  if any(g -> g[2] != 0 && g[2] != 1, G)
     return zero(QQFieldElem)
   end
 
