@@ -598,6 +598,72 @@ end
   @test_throws ArgumentError local_factor(L, q)
 end
 
+@testset "Mass of unimodular lattices at ramified dyadic primes" begin
+  # Local factors of lattices which are unimodular at a ramified dyadic prime,
+  # and the mass against an enumeration of the genus without mass formula
+  K, a = quadratic_field(2)
+  p, = only(prime_decomposition(maximal_order(K), 2))
+  for (D, lf, h) in [
+      (K[1 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 1], 6, 1),
+      (K[1 0 0 0; 0 1 0 0; 0 0 3-a 0; 0 0 0 1], 1//2, 3),
+      (K[2-a 1 0 0; 1 2 0 0; 0 0 2-a 1; 0 0 1 2], 9//2, 1),
+      (K[2-a 1 0 0; 1 4-a 0 0; 0 0 2 1; 0 0 1 2], 3//2, 1),
+      (K[3-a 1 0 0; 1 4-2*a 0 0; 0 0 1 0; 0 0 0 1], 30, 5),
+      (K[2 1 0 0; 1 3 0 0; 0 0 2-a 1; 0 0 1 2], 30, 6),
+      (K[1 0 0 0; 0 3-a 0 0; 0 0 3-a 0; 0 0 0 1], 18, 6),
+      (K[1 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 2-a], 1//2, 2)]
+    L = quadratic_lattice(K; gram = D)
+    @test local_factor(L, p) == lf
+    reps = genus_representatives(L; use_mass = false)
+    @test length(reps) == h
+    @test mass(L) == sum(1//automorphism_group_order(M) for M in reps)
+  end
+end
+
+@testset "Mass at a ramified dyadic prime of odd ramification index" begin
+  # Unimodular lattices over a cubic field in which 2 is totally ramified
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^3 - 6*x - 2, "a")
+  p, = only(prime_decomposition(maximal_order(K), 2))
+  L = quadratic_lattice(K; gram = identity_matrix(K, 2))
+  @test local_factor(L, p) == 1//2
+  reps = genus_representatives(L; use_mass = false)
+  @test mass(L) == sum(1//automorphism_group_order(M) for M in reps) == 1//8
+
+  # The genus of this lattice consists of 61 classes of total mass 195//8.
+  L = quadratic_lattice(K; gram = diagonal_matrix(K, [K(1), a^2 + a + 1, K(1)]))
+  @test local_factor(L, p) == 3
+  @test mass(L) == 195//8
+end
+
+@testset "Mass at an unramified dyadic prime with residue field of order 4" begin
+  # Cho's local factor over QQ(sqrt(5)) against an enumeration of the genus
+  K, a = quadratic_field(5)
+  p, = only(prime_decomposition(maximal_order(K), 2))
+  for (D, h) in [(K[2 1; 1 2], 1), (K[a+5 1; 1 -a+5], 2)]
+    L = quadratic_lattice(K; gram = D)
+    @test local_factor(L, p) == 1
+    reps = genus_representatives(L; use_mass = false)
+    @test length(reps) == h
+    @test mass(L) == sum(1//automorphism_group_order(M) for M in reps)
+  end
+end
+
+@testset "Mass over the rationals as a number field" begin
+  # The mass of a lattice over QQ as a number field against the mass of the
+  # corresponding integer lattice
+  K, a = rationals_as_number_field()
+  for G in [gram_matrix(root_lattice(:A, 4)), gram_matrix(root_lattice(:D, 4)),
+            gram_matrix(root_lattice(:D, 5)), gram_matrix(root_lattice(:E, 6)),
+            gram_matrix(root_lattice(:A, 6)),
+            diagonal_matrix(QQ, [1, 1, 1, 2]), diagonal_matrix(QQ, [1, 1, 1, 3]),
+            diagonal_matrix(QQ, [1, 1, 3, 3]), identity_matrix(QQ, 5),
+            diagonal_matrix(QQ, [1, 1, 1, 1, 1, 3])]
+    L = quadratic_lattice(K; gram = change_base_ring(K, G))
+    @test mass(L) == mass(integer_lattice(; gram = G))
+  end
+end
+
 @testset "Ramified dyadic mass in rank four" begin
   # This lattice has (e, a, b, c) = (2, 0, 1, 4) and c' infinite.
   K, a = quadratic_field(2)
