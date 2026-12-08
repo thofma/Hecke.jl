@@ -510,3 +510,43 @@ end
   @test lattice(ambient_space(H), g) == H
   @test length(g) < length(gens(H))
 end
+
+@testset "Automorphisms and isometry: remaining cases" begin
+  # check keyword, Bacher polynomials, indefinite lattices, mixed types
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 5, "a")
+  Kt, t = polynomial_ring(K, "t")
+  E, b = number_field(t^2 + 1, "b")
+  V = quadratic_space(K, K[2 1; 1 2])
+  L = lattice(V)
+  G = gram_matrix(rational_span(L))
+  gens1 = automorphism_group_generators(L; ambient_representation = false,
+                                        check = true)
+  @test all(g -> g * G * transpose(g) == G, gens1)
+  @test automorphism_group_order(L) == 12
+  M = lattice(V, K[1 1; 0 1])
+  gens2 = automorphism_group_generators(M; depth = 1, bacher_depth = 1)
+  @test all(g -> g * gram_matrix(V) * transpose(g) == gram_matrix(V), gens2)
+  @test automorphism_group_order(M) == 12
+
+  Vi = quadratic_space(K, K[1 0 0; 0 1 0; 0 0 -1])
+  Li = lattice(Vi)
+  @test !is_definite(Li)
+  @test is_isometric(Li, lattice(Vi, K[1 1 0; 0 1 0; 0 0 1]))
+  @test !is_isometric(Li, rescale(Li, 2))
+  Hi = lattice(hermitian_space(E, E[1 0; 0 -1]))
+  @test is_isometric(Hi, lattice(ambient_space(Hi), E[1 b; 0 1]))
+  @test !is_isometric(Hi, lattice(hermitian_space(E, E[1 0; 0 -2])))
+
+  # indefinite genus with three classes
+  Q, _ = rationals_as_number_field()
+  Qt, u = polynomial_ring(Q, "u")
+  F, c = number_field(u^2 + 23, "c")
+  H3 = lattice(hermitian_space(F, F[1 0; 0 -1]))
+  @test length(genus_representatives(H3)) == 3
+  @test_throws "not yet implemented" is_isometric(H3,
+                                    lattice(ambient_space(H3), F[1 c; 0 1]))
+
+  Z = root_lattice(:A, 2)
+  @test_throws "Not implemented" is_isometric_with_isometry(Z, L)
+end

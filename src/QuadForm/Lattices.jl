@@ -1647,7 +1647,7 @@ function is_isometric(L::AbstractLat, M::AbstractLat; depth::Int = -1, bacher_de
     return is_isometric_with_isometry(L, M; depth, bacher_depth, kwargs...)[1]
   end
   genus(L) == genus(M) || return false
-  if isone(length(spinor_genera_in_genus(L)[1]))
+  if isone(length(genus_representatives(L)))
     return true
   end
   error("isometry testing for lattices over number fields with several special genera is not yet implemented")
