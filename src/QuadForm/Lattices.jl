@@ -290,28 +290,29 @@ function gens(L::AbstractLat; minimal::Bool = false)
     d = nrows(St)
     n = degree(L)
     v = Vector{T}[]
+    if d == 0
+      L.minimal_generators = v
+      return v
+    end
     for i in 1:(d - 1)
       #@assert is_principal(coefficient_ideals(St)[i])[1]
-      push!(v, T[matrix(St)[i, j] for j in 1:d])
+      push!(v, T[matrix(St)[i, j] for j in 1:n])
     end
 
     I = numerator(coefficient_ideals(St)[d])
     den = denominator(coefficient_ideals(St)[d])
-    if minimal && base_ring(L) isa AbsSimpleNumFieldOrder
+    if base_ring(L) isa AbsSimpleNumFieldOrder
       b, a = is_principal_with_data(I)
       if b
-        push!(v, T[K(a)//den * matrix(St)[n, j] for j in 1:d])
+        push!(v, T[K(a)//den * matrix(St)[d, j] for j in 1:n])
+      else
+        _assure_weakly_normal_presentation(I)
+        push!(v, T[K(I.gen_one)//den * matrix(St)[d, j] for j in 1:n])
+        push!(v, T[K(I.gen_two)//den * matrix(St)[d, j] for j in 1:n])
       end
-      return v
-    end
-
-    if base_ring(L) isa AbsSimpleNumFieldOrder
-      _assure_weakly_normal_presentation(I)
-      push!(v, T[K(I.gen_one)//den * matrix(St)[n, j] for j in 1:d])
-      push!(v, T[K(I.gen_two)//den * matrix(St)[n, j] for j in 1:d])
     else
       for g in absolute_basis(I)
-        push!(v, T[K(g)//den * matrix(St)[n, j] for j in 1:d])
+        push!(v, T[K(g)//den * matrix(St)[d, j] for j in 1:n])
       end
     end
   end

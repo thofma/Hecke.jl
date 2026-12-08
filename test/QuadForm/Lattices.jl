@@ -474,3 +474,39 @@ end
   L = lattice(rescale(V, b+inv(b)))
   @test length(unique!([L, intersect(L, L)])) == 1
 end
+
+@testset "Minimal generators" begin
+  # minimal generators span the lattice, also for non-free lattices and
+  # lattices which are not of full rank
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 + 5, "a")
+  OK = maximal_order(K)
+  V = quadratic_space(K, 3)
+  P = fractional_ideal(OK, prime_decomposition(OK, 2)[1][1])
+  O = fractional_ideal(OK, 1 * OK)
+  @test !is_principal(P)
+  for pm in [pseudo_matrix(K[1 0 0; 0 1 1], [O, P]),
+             pseudo_matrix(K[1 0 0; 0 1 1; 0 0 1], [O, O, P]),
+             pseudo_matrix(K[1 0 0; 0 1 1; 0 0 1], [O, O, P^2]),
+             pseudo_matrix(K[1 0 0; 0 1 1; 0 0 1], [P, O, P]),
+             pseudo_matrix(K[1 0 2], [P]),
+             pseudo_matrix(K[0 1 0; 0 0 1], [P, O]),
+             pseudo_matrix(K[0 1 0; 0 0 1], [P, P]),
+             pseudo_matrix(K[0 1 1], [P])]
+    L = lattice(V, pm)
+    g = gens(L; minimal = true)
+    @test all(v -> length(v) == 3, g)
+    @test lattice(V, g) == L
+    fl = is_principal(prod(coefficient_ideals(pm)))
+    @test length(g) == (fl ? rank(L) : rank(L) + 1)
+    @test gens(L; minimal = true) === g
+    @test lattice(V, gens(L)) == L
+  end
+  @test isempty(gens(lattice(V, []); minimal = true))
+
+  E, b = cyclotomic_field_as_cm_extension(7)
+  H = lattice(hermitian_space(E, 2))
+  g = gens(H; minimal = true)
+  @test lattice(ambient_space(H), g) == H
+  @test length(g) < length(gens(H))
+end
