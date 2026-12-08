@@ -1505,7 +1505,7 @@ function _issquare(d::Union{zzModRingElem,ZZModRingElem}, p)
   #@assert valuation(lift(d), p) == 0
   dZ = lift(d)
   if p == 2
-    return isone(dZ,8)
+    return mod(dZ, 8) == 1
   else
     return isone(kronecker_symbol(dZ,p))
   end

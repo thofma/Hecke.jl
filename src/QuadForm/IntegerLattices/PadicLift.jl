@@ -15,7 +15,7 @@ end
 
 function _min_val(M, p)
   L = Union{PosInf, Int}[_val(a, p) for a in M]
-  return minimum(L)
+  return minimum(L; init = inf)
 end
 
 @doc raw"""
@@ -230,7 +230,7 @@ function hensel_qf(G::T, F::T, a, b, p) where {T <: Union{zzModMatrix, ZZModMatr
     @req n1 >= n2 "block valuations must be descending"
   end
   @req _min_val(F*G*transpose(F)-G, p) >= a "F must satisfy G == F * G * transpose(F) mod p^a"
-  if p == 2 & a == 1
+  if p == 2 && a == 1
     @req _min_val(diagonal(F*G*transpose(F)-G), p) >= a+1 "input is not adapted"
   end
   if ncols(F) == 0
