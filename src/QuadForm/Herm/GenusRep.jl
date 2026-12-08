@@ -758,7 +758,8 @@ ideal depends on the invariants of the genus to enumerate.
 
 There are other possible extra optional arguments:
 - `rand_neigh::Int` (default = `75`) -> for random enumeration, how many
-  random neighbours are computed at each iteration;
+  random neighbours are computed at each iteration; must be positive
+  unless `algorithm` is `:exhaustive`;
 - `invariant_function::Function` (default = `default_invariant_function`) -> a
   function to compute isometry invariants in order to avoid unnecessary isometry
   tests;
@@ -769,6 +770,10 @@ There are other possible extra optional arguments:
   is reached;
 - `max::IntExt` (default = `inf`) -> the algorithm stops after finding `max`
   new isometry classes.
+
+If `use_mass = false` and the input is a lattice or a genus, then either
+`stop_after` must be finite, or `algorithm` must be `:exhaustive`, in which
+case the whole neighbour graph is explored.
 
 In the case where one gives a list of `known` lattices in input, the output
 list contains a copy of `known` together with any new lattice computed. The
@@ -812,18 +817,18 @@ function enumerate_definite_genus(
   if algorithm != :default
     @req algorithm == :orbit || algorithm == :random || algorithm == :exhaustive "Only :exhaustive, :random and :orbit algorithms are currently implemented"
   end
+  @req rank(known[1]) >= 2 "The rank of the lattices must be at least 2"
+  if isnothing(P)
+    _, P, _ = smallest_neighbour_prime(known[1])
+  end
   @req order(P) === base_ring(known[1]) "Arguments are incompatible"
   @req is_prime(P) "Second argument must be prime"
   @req !is_ramified(order(P), minimum(P)) || !Hecke.is_dyadic(minimum(P)) "Second argument cannot be a ramified prime over 2"
   @req is_modular(known[1], P)[1] "The lattices must be locally modular at P"
-  @req rank(known[1]) >= 2 "The rank of the lattices must be at least 2"
   @req Hecke.is_isotropic(known[1], P) "The lattices must be locally isotropic at P"
 
   @req !is_finite(max) || max > 0 "max must be infinite or positive"
 
-  if isnothing(P)
-    _, P, _ = smallest_neighbour_prime(known[1])
-  end
   res = copy(known)
   !distinct && _unique_iso_class!(res)
 
@@ -879,6 +884,8 @@ function enumerate_definite_genus(
       algorithm = :random
     end
   end
+  # the orbit algorithm may fall back to random neighbours
+  @req algorithm == :exhaustive || rand_neigh > 0 "rand_neigh must be positive unless the algorithm is :exhaustive"
 
   count_new = Int(0)
   i = Int(0)
@@ -942,7 +949,7 @@ function enumerate_definite_genus(
       s = automorphism_group_order(M)
       sub!(missing_mass, missing_mass, 1//s)
     else
-      @req 0 < stop_after < inf "Need to provide a finite positive value for stop_after if the mass is not used. Otherwise the algorithm may eventually never stops"
+      @req algorithm == :exhaustive || 0 < stop_after < inf "Need to provide a finite positive value for stop_after if the mass is not used and the algorithm is not :exhaustive. Otherwise the algorithm may eventually never stops"
       missing_mass = QQ(-1)
     end
     _edg = typeof(M)[M]
@@ -962,6 +969,8 @@ function enumerate_definite_genus(
                                                     stop_after,
                                                     max=max-length(edg)-length(_edg)
                                                    )
+      # one exhaustive pass explores the whole P0-neighbour graph
+      !use_mass && algorithm == :exhaustive && break
     end
     append!(edg, _edg)
     length(edg) >= max && break
@@ -993,7 +1002,8 @@ Return representatives for the isometry classes in the genus of the hermitian
 lattice `L`. At most `max` representatives are returned.
 
 If `L` is definite, the use of the automorphism group of `L` and of the mass
-formula are enabled by default. For more flexibility on these two points,
+formula are enabled by default. If `use_mass = false`, the neighbour graph is
+explored exhaustively. For more flexibility on these two points,
 one may call the function `enumerate_definite_genus` instead.
 """
 function genus_representatives(
@@ -1036,7 +1046,9 @@ function genus_representatives(
   end
 
   if is_definite(L)
-    res = enumerate_definite_genus(L; use_auto, max, use_mass)
+    # without the mass, only an exhaustive search is guaranteed to terminate
+    algorithm = use_mass ? :default : :exhaustive
+    res = enumerate_definite_genus(L, algorithm; use_auto, max, use_mass)
   else
     res, _ = spinor_genera_in_genus(L; max)
   end

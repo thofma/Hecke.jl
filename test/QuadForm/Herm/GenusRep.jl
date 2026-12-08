@@ -214,3 +214,117 @@
     @test length(genus_representatives(L; use_mass = true)) == 2
   end
 end
+
+@testset "Enumeration of a definite hermitian genus with three classes" begin
+  # Algorithms, options and argument checks of the neighbour method
+  K, a = rationals_as_number_field()
+  Kt, t = K["t"]
+  E, b = number_field(t^2 + 1, "b")
+  OE = maximal_order(E)
+  L = lattice(hermitian_space(E, E[3 b + 1; -b + 1 5]))
+  G = genus(L)
+  # 3 is inert, 5 is split, 13 divides the determinant
+  P3 = prime_decomposition(OE, 3)[1][1]
+  P5 = prime_decomposition(OE, 5)[1][1]
+  P13 = prime_decomposition(OE, 13)[1][1]
+  P2 = prime_decomposition(OE, 2)[1][1]
+  is_complete(reps) = length(reps) == 3 && all(M -> genus(M) == G, reps) &&
+    sum(1//automorphism_group_order(M) for M in reps) == mass(L)
+
+  reps = genus_representatives(L)
+  @test mass(L) == 7//16
+  @test is_complete(reps)
+  @test sort!(automorphism_group_order.(reps)) == [4, 8, 16]
+  @test genus_representatives(L; max = 1) == [L]
+  @test is_complete(enumerate_definite_genus(G))
+  @test enumerate_definite_genus(G; max = 1) == [representative(G)]
+  r = enumerate_definite_genus(L, :exhaustive; use_mass = false,
+                                stop_after = 1, max = 1)
+  @test length(r) == 1 && genus(r[1]) == G
+  @test_throws ArgumentError enumerate_definite_genus(L; use_mass = false)
+  @test_throws ArgumentError enumerate_definite_genus(L, :random;
+    rand_neigh = 0)
+  @test_throws ArgumentError enumerate_definite_genus(L, :random;
+    use_mass = false, stop_after = 1, rand_neigh = 0)
+  Lind = lattice(hermitian_space(E, E[1 0; 0 -1]))
+  @test_throws ArgumentError enumerate_definite_genus(Lind)
+
+  # continue a partial enumeration
+  r, m = enumerate_definite_genus([L], P3; max = 1)
+  @test length(r) == 2
+  @test m == mass(L) - sum(1//automorphism_group_order(M) for M in r)
+  r2, m2 = enumerate_definite_genus(r, P3, :exhaustive; distinct = true,
+                                    missing_mass = m)
+  @test is_complete(r2) && r2[1:2] == r && is_zero(m2)
+  M = only(filter(M -> automorphism_group_order(M) == 8, reps))
+  r, m = enumerate_definite_genus([M], P5)
+  @test is_complete(r) && r[1] == M && is_zero(m)
+  r, m = enumerate_definite_genus([L])
+  @test is_complete(r) && is_zero(m)
+  r, m = enumerate_definite_genus([L, L, reps[2]], P3)
+  @test is_complete(r) && is_zero(m)
+  r, m = enumerate_definite_genus([L], P3; use_auto = false)
+  @test is_complete(r)
+  r, m = enumerate_definite_genus([L], P3, :random; rand_neigh = 2,
+                                  use_mass = false, stop_after = 0)
+  @test 1 <= length(r) <= 3 && r[1] == L
+
+  @test_throws ArgumentError enumerate_definite_genus(typeof(L)[], P3)
+  @test_throws ArgumentError enumerate_definite_genus([L, Lind], P3)
+  @test_throws ArgumentError enumerate_definite_genus([L], P3, :foo)
+  @test_throws ArgumentError enumerate_definite_genus([L], P3; max = 0)
+  @test_throws ArgumentError enumerate_definite_genus([L], P13)
+  @test_throws ArgumentError enumerate_definite_genus([L], P2)
+  @test_throws ArgumentError enumerate_definite_genus([L], P3 * P5)
+  L1 = lattice(hermitian_space(E, 1))
+  @test_throws ArgumentError enumerate_definite_genus([L1], P3)
+
+  # Neighbours lie in the genus; the class with automorphism group of order 4
+  # has no orbits of lines to use.
+  M = only(filter(M -> automorphism_group_order(M) == 4, reps))
+  N = neighbours(M, P3, :orbit; use_mass = false)
+  @test !isempty(N) && all(Y -> genus(Y) == G && Y != M, N)
+  @test length(neighbours(L, P3; use_mass = false, max = 1)) == 1
+  N = neighbours(L, P3, :random; use_mass = false, rand_neigh = 3)
+  @test all(Y -> genus(Y) == G && Y != L, N)
+  @test isempty(neighbours(L, P3; use_mass = false, callback = Y -> false))
+
+  # a ramified prime at which the lattice is modular of odd scale
+  E3, b3 = number_field(t^2 + 3, "b3")
+  P = prime_decomposition(maximal_order(E3), 3)[1][1]
+  L3 = lattice(hermitian_space(E3, E3[3 b3; -b3 3]))
+  @test is_modular(L3, P) == (true, 1)
+  N = neighbours(L3, P, :exhaustive; use_mass = false)
+  @test length(N) == 4 && all(Y -> genus(Y) == genus(L3) && Y != L3, N)
+  @test length(neighbours(L3, P, :exhaustive; use_mass = false, max = 1)) == 1
+  @test isempty(neighbours(L3, P, :exhaustive; use_mass = false,
+                           callback = Y -> false))
+  @test genus_representatives(L3) == [L3]
+
+  # rank 0, and a ramified prime with Jordan blocks of odd rank
+  L0 = lattice(hermitian_space(E, 0))
+  @test genus_representatives(L0) == [L0]
+  L = lattice(hermitian_space(E3, E3[1 0; 0 3]))
+  @test genus_representatives(L) == [L]
+  @test mass(L) == 1//automorphism_group_order(L)
+end
+
+@testset "Genus representatives of hermitian lattices without the mass" begin
+  # use_mass = false explores the neighbour graph exhaustively and finds the
+  # same classes as the enumeration which uses the mass
+  K, a = rationals_as_number_field()
+  Kt, t = K["t"]
+  E, b = number_field(t^2 + 1, "b")
+  L = lattice(hermitian_space(E, E[3 b + 1; -b + 1 5]))
+  reps = genus_representatives(L; use_mass = false)
+  reps2 = genus_representatives(L)
+  @test length(reps) == length(reps2) == 3
+  @test all(M -> genus(M) == genus(L), reps)
+  @test all(M -> count(N -> is_isometric(M, N), reps2) == 1, reps)
+  @test sum(1//automorphism_group_order(M) for M in reps) == mass(L)
+  @test length(genus_representatives(L; use_mass = false, max = 2)) == 2
+  r = enumerate_definite_genus(L, :exhaustive; use_mass = false)
+  @test length(r) == 3
+  @test_throws ArgumentError enumerate_definite_genus(L, :orbit;
+                                                      use_mass = false)
+end
