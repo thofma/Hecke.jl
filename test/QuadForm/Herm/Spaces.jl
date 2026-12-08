@@ -208,3 +208,26 @@ end
   @test all(hilbert_symbol(a,b, p) == -1 for p in P)
   #@test all(v(a)< 0 && v(b)<0  for v in embedding.(I)) # .. doesnt work because domain complex
 end
+
+@testset "Inner product of hermitian spaces with integer entries" begin
+  # Entries are coerced into E; linear in the first and semilinear in the
+  # second argument, as for the Gram matrix
+  K, a = rationals_as_number_field()
+  Kt, t = K["t"]
+  E, b = number_field(t^2 + 1, "b")
+  V = hermitian_space(E, E[1 b; -b 3])
+  @test inner_product(V, [1, 0], [0, 1]) == b
+  @test inner_product(V, [0, 1], [1, 0]) == -b
+  @test inner_product(V, [1, 2], [3, 4]) == 27 - 2*b
+  @test inner_product(V, E.([1, 2]), E.([3, 4])) == 27 - 2*b
+  @test inner_product(V, [QQ(1), ZZ(2)], [K(3), 4]) == 27 - 2*b
+  # <b*e1, e2> = b * b and <e2, b*e1> = -b * conj(b)
+  @test inner_product(V, [b, 0], [0, 1]) == -1
+  @test inner_product(V, [0, 1], [b, 0]) == -1
+  v = [b, 1]
+  w = [1, b]
+  vm = matrix(E, 1, 2, v)
+  wm = matrix(E, 1, 2, w)
+  @test inner_product(V, v, w) == inner_product(V, vm, wm)[1, 1]
+  @test inner_product(V, w, v) == involution(V)(inner_product(V, v, w))
+end

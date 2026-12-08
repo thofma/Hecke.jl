@@ -94,7 +94,7 @@ function absolute_simple_field(V::HermSpace)
   c = get_attribute(V, :absolute_simple_field)
   if c === nothing
     Eabs, EabsToE = absolute_simple_field(base_ring(V))
-    set_attribute!(V, :absolute_field => (Eabs, EabsToE))
+    set_attribute!(V, :absolute_simple_field => (Eabs, EabsToE))
     return Eabs, EabsToE
   else
     return c::Tuple{AbsSimpleNumField, morphism_type(AbsSimpleNumField, RelSimpleNumField{AbsSimpleNumFieldElem})}
@@ -135,7 +135,8 @@ function _inner_product(G, v, w, involution)
 end
 
 function inner_product(V::HermSpace, v::Vector, w::Vector)
-  _inner_product(gram_matrix(V), v, w, involution(V))
+  E = base_ring(V)
+  _inner_product(gram_matrix(V), map(E, v), map(E, w), involution(V))
 end
 
 inner_product(V::HermSpace{S,T,U,W}, v::U, w::U) where {S,T,U,W} =
