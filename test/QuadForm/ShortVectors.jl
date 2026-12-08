@@ -559,3 +559,126 @@ end
                                  reduce(vcat, vectors)))
   end
 end
+
+@testset "Quadratic triples" begin
+  # the solutions of v*Q*v^T + 2*v*b + c <= 0 are compared with a brute
+  # force search, their distance to -Q^-1*b with a direct computation
+  Q = ZZ[2 1; 1 4]
+  b = ZZ[1; 3]
+  q(x, y) = 2 * x^2 + 2 * x * y + 4 * y^2 + 2 * (x + 3 * y)
+  QQQ = change_base_ring(QQ, Q)
+  p = -solve(QQQ, change_base_ring(QQ, b); side = :right)
+  function dist(v)
+    w = matrix(QQ, 2, 1, v) - p
+    return (transpose(w) * QQQ * w)[1, 1]
+  end
+  box = [(x, y) for x in -9:9 for y in -9:9]
+  for c in (-1, 2, 100)
+    sol = enumerate_quadratic_triples(Q, b, c)
+    @test issetequal(first.(sol),
+                     [ZZRingElem[x, y] for (x, y) in box if q(x, y) + c <= 0])
+    @test all(x -> x[2] == dist(x[1]), sol)
+    @test issetequal(sol, enumerate_quadratic_triples(
+                            QQQ, change_base_ring(QQ, b), QQ(c)))
+    sol = enumerate_quadratic_triples(Q, b, c; equal = true)
+    @test issetequal(first.(sol),
+                     [ZZRingElem[x, y] for (x, y) in box if q(x, y) + c == 0])
+  end
+  @test length(enumerate_quadratic_triples(Q, b, -1)) == 5
+  @test isempty(enumerate_quadratic_triples(Q, b, 100))
+  @test_throws ErrorException enumerate_quadratic_triples(Q, b, 1;
+                                                          algorithm = :foo)
+end
+
+@testset "Vectors of square and divisibility, brute force" begin
+  # compared with filtering the short vectors by their divisibility, also
+  # for non-integral squares and divisibilities and for negative squares
+  function brute(L, n, d)
+    res = Set{QQMatrix}[]
+    for (v, _) in short_vectors(L, QQ(abs(n)), QQ(abs(n)))
+      w = matrix(QQ, 1, rank(L), v)
+      if is_integral(divisibility(L, w * basis_matrix(L)) // d)
+        push!(res, Set([w, -w]))
+      end
+    end
+    return res
+  end
+  up_to_sign(l) = [Set([v[1], -v[1]]) for v in l]
+
+  L = integer_lattice(; gram = QQ[2 1; 1 4])
+  Lh = rescale(L, 1//2)
+  Lm = rescale(L, -1)
+  for (M, n, d) in [(L, 8, 2), (L, 8, 1), (L, 2, 1), (L, 2, 2),
+                    (Lh, 1//2, 1//2), (Lh, 1, 1//2), (Lh, 7//2, 1//2),
+                    (Lh, 4, 1), (Lh, 4, 1//2), (Lh, 2, 1//2), (Lm, -8, 2),
+                    (Lm, 8, 2), (Lm, -4, 1)]
+    l = vectors_of_square_and_divisibility(M, n, d)
+    @test issetequal(up_to_sign(l), brute(M, n, d))
+    @test all(x -> x[2] == abs(n), l)
+    GM = gram_matrix(ambient_space(M))
+    @test all(l) do (v, _, dv)
+      return abs((v * GM * transpose(v))[1, 1]) == abs(n) &&
+             dv == divisibility(M, v)
+    end
+    l2 = vectors_of_square_and_divisibility(M, Dict(d => [n]))
+    @test issetequal(up_to_sign(l2), brute(M, n, d))
+    @test all(x -> x[3] == divisibility(M, x[1] * basis_matrix(M)), l2)
+    l3 = vectors_of_square_and_divisibility(M, [(n, d)])
+    @test issetequal(up_to_sign(l3), up_to_sign(l2))
+  end
+  @test length(vectors_of_square_and_divisibility(L, 8, 2)) == 1
+  @test length(vectors_of_square_and_divisibility(Lh, 2, 1//2)) == 2
+  # the default divisibility is the scale
+  @test vectors_of_square_and_divisibility(Lh, 2) ==
+        vectors_of_square_and_divisibility(Lh, 2, 1//2)
+  l = vectors_of_square_and_divisibility(Lh, Dict(1//2 => [1, 2], 1 => [4]))
+  @test [(x[2], x[3]) for x in l] == [(1, 1//2), (2, 1//2), (2, 1//2), (4, 1)]
+
+  # a sublattice and the three coordinate systems
+  E6 = root_lattice(:E, 6)
+  A2 = lattice_in_same_ambient_space(E6, basis_matrix(E6)[1:2, :])
+  C = orthogonal_submodule(E6, A2)
+  lS = vectors_of_square_and_divisibility(E6, C, 12, 3)
+  lL = vectors_of_square_and_divisibility(E6, C, 12, 3;
+                                          coordinates_representation = :L)
+  la = vectors_of_square_and_divisibility(E6, C, 12, 3;
+                                          coordinates_representation = :ambient)
+  @test length(lS) == 9
+  @test all(x -> is_one(denominator(x[1])), lS)
+  @test [x[1] * basis_matrix(C) for x in lS] == first.(la) == first.(lL)
+  for (v, n, d) in la
+    @test (v * gram_matrix(E6) * transpose(v))[1, 1] == n == 12
+    @test divisibility(E6, v) == d == 3
+  end
+  for kw in [(; coordinates_representation = :S),
+             (; coordinates_representation = :L),
+             (; coordinates_representation = :ambient)]
+    l = vectors_of_square_and_divisibility(E6, C, Dict(3 => [12]); kw...)
+    @test l == vectors_of_square_and_divisibility(E6, C, 12, 3; kw...)
+  end
+
+  H = hyperbolic_plane_lattice()
+  A1 = root_lattice(:A, 1)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H, 2)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H, H, 2)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H, [(2, 1)])
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H, H, [(2, 1)])
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H,
+                                                                Dict(1 => [2]))
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H, H,
+                                                                Dict(1 => [2]))
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L, A1, 2)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L, A1, [(2, 1)])
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L, A1,
+                                                                Dict(1 => [2]))
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L, 0)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L, 2, 0)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L,
+                                                                Dict(0 => [2]))
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L,
+                                                                Dict(1 => [0]))
+  @test_throws ErrorException vectors_of_square_and_divisibility(
+    L, 2; coordinates_representation = :foo)
+  @test_throws ErrorException vectors_of_square_and_divisibility(
+    L, Dict(1 => [2]); coordinates_representation = :foo)
+end
