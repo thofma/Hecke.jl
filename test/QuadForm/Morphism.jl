@@ -372,4 +372,157 @@
       L; use_everything = false, use_projections = false)
     @test_throws ArgumentError automorphism_group_order(L; algorithm = :foo)
   end
+
+  @testset "Plesken-Souvignier with large entries" begin
+    # Gram matrices with entries beyond 2^62 and beyond machine integers:
+    # the groups are the signed permutations of the basis preserving the form.
+    N = ZZ(2)^70
+    M = ZZ(2)^62 + 1
+    examples = [(QQ[N 1; 1 N + 3], 2), (QQ[M 1; 1 M], 4),
+                (QQ[N 1 2; 1 N 3; 2 3 N], 2), (QQ[N 1 1; 1 N 1; 1 1 N], 12),
+                (QQ[N 1 1 0; 1 N 0 1; 1 0 N 1; 0 1 1 N], 16)]
+    options = [(;), (; depth = 2, bacher_depth = 1),
+               (; algorithm = :plesken_souvignier, depth = 2,
+                  bacher_depth = 2)]
+    for (G, order) in examples
+      n = nrows(G)
+      U = identity_matrix(QQ, n)
+      U[1, 2] = 1
+      U[1, n] += 2
+      G2 = U * G * transpose(U)
+      H = deepcopy(G)
+      H[1, 1] += 2
+      for (i, kw) in enumerate(options)
+        L = integer_lattice(; gram = G)
+        gens = automorphism_group_generators(L; try_small = i != 2, kw...)
+        @test all(g * G * transpose(g) == G for g in gens)
+        @test automorphism_group_order(L) == order
+        L2 = integer_lattice(; gram = G2)
+        b, T = is_isometric_with_isometry(L, L2; kw...)
+        @test b
+        @test T * G2 * transpose(T) == G
+        @test !is_isometric(L, integer_lattice(; gram = H); kw...)
+      end
+    end
+    # changing the sign of one edge of a triangle is not an isometry
+    L = integer_lattice(; gram = QQ[N 1 2; 1 N 3; 2 3 N])
+    L2 = integer_lattice(; gram = QQ[N -1 2; -1 N 3; 2 3 N])
+    @test !is_isometric(L, L2)
+  end
+
+  @testset "Bacher polynomials" begin
+    # A root of A_5 and one of D_4 have 8 neighbouring roots each, but
+    # different Bacher polynomials; for D_4 and A_2 the numbers differ.
+    A2 = gram_matrix(root_lattice(:A, 2))
+    A5 = gram_matrix(root_lattice(:A, 5))
+    D4 = gram_matrix(root_lattice(:D, 4))
+    kw = (; algorithm = :plesken_souvignier, use_everything = false,
+            use_weyl = false, use_projections = false)
+    for (G, order) in [(diagonal_matrix(A5, D4), 1440 * 1152),
+                       (diagonal_matrix(D4, A2), 1152 * 12)]
+      n = nrows(G)
+      U = identity_matrix(QQ, n)
+      U[1, 2] = 1
+      U[1, n] = 2
+      U = U * transpose(U)
+      G2 = U * G * transpose(U)
+      for bacher_depth in 1:2
+        L = integer_lattice(; gram = G)
+        gens = automorphism_group_generators(L; bacher_depth, kw...)
+        @test all(g * G * transpose(g) == G for g in gens)
+        @test automorphism_group_order(L) == order
+        b, T = is_isometric_with_isometry(
+          L, integer_lattice(; gram = G2); bacher_depth,
+          algorithm = :plesken_souvignier)
+        @test b
+        @test T * G2 * transpose(T) == G
+      end
+    end
+  end
+
+  @testset "Plesken-Souvignier isometries" begin
+    # Isometries between two bases of a lattice in the convention
+    # T * gram_matrix(M) * transpose(T) == gram_matrix(L), and two
+    # non-isometric lattices of determinant 23 in the same genus.
+    A2 = gram_matrix(root_lattice(:A, 2))
+    D4 = gram_matrix(root_lattice(:D, 4))
+    ps = :plesken_souvignier
+    options = [(; algorithm = ps), (; algorithm = ps, use_norm_one = false),
+               (; algorithm = ps, depth = 2, bacher_depth = 2),
+               (; use_norm_one = false)]
+    examples = [diagonal_matrix(A2, QQ[4 1; 1 6]), QQ[4 1 1; 1 4 1; 1 1 4],
+                D4, 1//3 * A2, diagonal_matrix(identity_matrix(QQ, 2), A2),
+                -diagonal_matrix(QQ[1;], D4)]
+    for (i, G) in enumerate(examples)
+      n = nrows(G)
+      U = identity_matrix(QQ, n)
+      U[1, 2] = 1
+      U[1, n] += 2
+      U = U * transpose(U)
+      G2 = U * G * transpose(U)
+      L = integer_lattice(; gram = G)
+      L2 = integer_lattice(; gram = G2)
+      # the last two have vectors of norm one, which are split off
+      for kw in (i <= 4 ? options : options[[1, 3]])
+        b, T = is_isometric_with_isometry(L, L2; kw...)
+        @test b
+        @test T * G2 * transpose(T) == G
+      end
+    end
+    L = integer_lattice(; gram = QQ[2 1; 1 12])
+    L2 = integer_lattice(; gram = QQ[4 1; 1 6])
+    @test genus(L) == genus(L2)
+    for kw in options
+      @test is_isometric_with_isometry(L, L2; kw...) ==
+            (false, zero_matrix(QQ, 0, 0))
+    end
+    @test_throws ArgumentError is_isometric(L, L2; algorithm = :foo)
+    @test !is_isometric(L, rescale(L, 2))
+    @test_throws ArgumentError is_isometric(L, rescale(L2, -1))
+  end
+end
+
+@testset "Lexicographic order of row vectors" begin
+  # Oscar sorts short vectors with _isless and finds the images of vectors
+  # under automorphisms by binary search; the order is lexicographic.
+  L = root_lattice(:D, 4)
+  V = [matrix(ZZ, 1, 4, v) for (v, _) in short_vectors(L, 2)]
+  append!(V, [-v for v in V])
+  sort!(V; lt = Hecke._isless)
+  @test length(V) == 24
+  @test issorted([V[i][1, :] for i in 1:24])
+  @test !Hecke._isless(V[1], V[1]) && Hecke._isless(V[1], V[2])
+  for g in automorphism_group_generators(L; ambient_representation = false)
+    g = change_base_ring(ZZ, g)
+    perm = [searchsortedfirst(V, v * g; lt = Hecke._isless) for v in V]
+    @test all(i -> V[perm[i]] == V[i] * g, 1:24)
+    @test sort(perm) == 1:24
+  end
+  W = sort!([QQ(1, 3) * change_base_ring(QQ, v) for v in V];
+            lt = Hecke._isless)
+  @test W == [QQ(1, 3) * change_base_ring(QQ, v) for v in V]
+  @test Hecke._isless(QQ[1//3 5], QQ[1//2 -5])
+  @test !Hecke._isless(QQ[1//2 -5], QQ[1//3 5])
+  @test !Hecke._isless(QQ[1//2 -5], QQ[1//2 -5])
+end
+
+@testset "Isometries and reduced groups of definite lattices" begin
+  # Corner cases of the definite isometry test as called by Oscar, and the
+  # cached order of the reduced automorphism group.
+  A2 = root_lattice(:A, 2)
+  @test Hecke.__is_isometric_with_isometry_definite(A2, root_lattice(:A, 3);
+    depth = -1, bacher_depth = 0) == (false, zero_matrix(QQ, 0, 0))
+  L0 = integer_lattice(zero_matrix(QQ, 0, 2); gram = QQ[1 0; 0 1])
+  @test Hecke.__is_isometric_with_isometry_definite(L0, L0) ==
+        (true, zero_matrix(QQ, 0, 0))
+  X = QQ[2 1; 1 1]
+  M = integer_lattice(X * basis_matrix(A2); gram = gram_matrix(A2))
+  fl, T = Hecke.__is_isometric_with_isometry_definite(A2, M; depth = -1,
+                                                       bacher_depth = 0)
+  @test fl && T * gram_matrix(M) * transpose(T) == gram_matrix(A2)
+  # O(D_4) is W(D_4) x| S_3
+  D4 = root_lattice(:D, 4)
+  @test Hecke.reduced_automorphism_group_order(D4) == 6
+  @test Hecke.reduced_automorphism_group_order(D4) == 6
+  @test automorphism_group_order(D4) == 6 * 192
 end

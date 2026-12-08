@@ -327,6 +327,19 @@ end
                    [(x, a * d) for (x, d) in close_vectors(A2, v, 3//2)])
 end
 
+@testset "Elements of bounded norm in a quaternion order" begin
+  # the Hurwitz order has 24 units and 24 elements of reduced norm 2; they
+  # are enumerated up to sign
+  O = maximal_order(quaternion_algebra(QQ, -1, -1))
+  for b in 1:2
+    els = enumerate(O, b, true)
+    @test length(els) == 12
+    @test all(x -> normred(elem_in_algebra(x)) == b, els)
+    @test !any(x -> -x in els, els)
+  end
+  @test length(enumerate(O, 2)) == 24
+end
+
 @testset "Fincke-Pohst entry points as used by LatticeBenchmark" begin
   # rank 0, with and without target, and a pseudo-Cholesky denominator
   # which needs Int64 (both diagonal entries are the prime 4099)

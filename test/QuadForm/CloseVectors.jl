@@ -256,3 +256,31 @@
   @test size(Hecke.closest_vectors(Q, L, c), 1) == 9
   @test Hecke.closest_vectors(Q, L, c, equal=true, sorting=true)[1] == [-2, -1, -1, -1]
 end
+
+@testset "Closest vectors, legacy interface" begin
+  # all lattice points within the given distance of a column vector,
+  # compared with a search in a box
+  L = integer_lattice(gram = QQ[2 1; 1 2])
+  G = gram_matrix(L)
+  v = QQ[1//3; 1//2]
+  for ub in QQ.([1//2, 1, 3])
+    cv = Hecke.closest_vectors(L, v, ub)
+    box = [ZZ.([x, y]) for x in -4:4 for y in -4:4]
+    near = filter(box) do w
+      d = matrix(QQ, 1, 2, w) - transpose(v)
+      return (d * G * transpose(d))[1, 1] <= ub
+    end
+    @test Set(cv) == Set(near)
+  end
+end
+
+@testset "Closest vectors in negative definite lattices" begin
+  # the closest vectors do not change when the form is negated: half of a
+  # root of A_2 lies between 0 and the root
+  v = QQFieldElem[1//2, 0]
+  for L in [root_lattice(:A, 2), rescale(root_lattice(:A, 2), -1)]
+    m, vs = Hecke._closest_vectors(L, v)
+    @test m == 1//2
+    @test issetequal(vs, [ZZ.([0, 0]), ZZ.([1, 0])])
+  end
+end

@@ -1019,6 +1019,55 @@ end
     rescale(root_lattice(:A, 2), 1//2))
 end
 
+@testset "Extended ADE diagrams and reflections" begin
+  # The kernel of the extended Dynkin diagram is spanned by the marks of the
+  # highest root together with 1; they sum to the Coxeter number.
+  for (t, n, h) in [(:E, 6, 12), (:E, 7, 18), (:E, 8, 30), (:A, 1, 2),
+                    (:A, 4, 5), (:D, 5, 8)]
+    G, k = Hecke.extended_ade(t, n)
+    @test nrows(G) == n + 1 && nrows(k) == 1
+    @test iszero(k * G)
+    k = k[1, 1] < 0 ? -k : k
+    @test isone(k[1, 1]) && all(>(0), k) && sum(k) == h
+    @test k[1, 2:end] == highest_root(t, n)[1, :]
+  end
+  # reflections in vectors of negative norm, including norm -1
+  for gram in [QQ[-1;], QQ[-1 0; 0 -2], QQ[-2 1; 1 -2], QQ[-3 1; 1 -1]]
+    for v in [QQ[1 0;], QQ[0 1;], QQ[1 1;]][1:min(3, 2 * nrows(gram) - 1)]
+      v = v[:, 1:nrows(gram)]
+      iszero(v * gram * transpose(v)) && continue
+      r = Hecke.reflection(gram, v)
+      @test v * r == -v
+      @test r * gram * transpose(r) == gram
+      @test isone(r * r)
+    end
+  end
+  @test Hecke.reflection(QQ[-1;], QQ[1;]) == QQ[-1;]
+end
+
+@testset "ADE types of Gram matrices" begin
+  # The type is read off from rank and determinant.
+  for (t, n) in [(:A, 1), (:A, 7), (:D, 4), (:D, 7), (:E, 6), (:E, 7), (:E, 8)]
+    @test Hecke.ADE_type(gram_matrix(root_lattice(t, n))) == (t, n)
+  end
+  @test Hecke.ADE_type(ZZ[1;]) == (:I, 1)
+  @test_throws ErrorException Hecke.ADE_type(ZZ[3;])
+  # find_permutaton_and_ADE_type recovers the standard numbering from every
+  # renumbering of the fundamental roots
+  for (t, n) in [(:A, 1), (:A, 4), (:D, 4), (:D, 5), (:D, 6), (:E, 6), (:E, 7)]
+    G = gram_matrix(root_lattice(t, n))
+    ok = true
+    for g in SymmetricGroup(n)
+      p = [g[i] for i in 1:n]
+      H = G[p, p]
+      s, q = Hecke.find_permutaton_and_ADE_type(H)
+      ok = ok && s == t && H[q, q] == G
+    end
+    @test ok
+  end
+  @test Hecke.find_permutaton_and_ADE_type(ZZ[1;]) == (:I, [1])
+end
+
 @testset "Automorphisms with norm one vectors" begin
   # Without splitting off the norm one vectors the Weyl route is refused;
   # with it, or without the Weyl route, the group orders are right.
@@ -1033,4 +1082,16 @@ end
   @test automorphism_group_order(Z2A2(); use_everything = false,
     use_norm_one = false, use_weyl = false) == 96
   @test automorphism_group_order(Z2A2()) == 96
+end
+
+@testset "Orders of Weyl groups" begin
+  # The orders of the Weyl groups of types B, C, F and G are the orders of
+  # O(ZZ^n), O(D_4) and O(A_2).
+  W = Hecke._weyl_group_order
+  Z3 = integer_lattice(gram = identity_matrix(QQ, 3))
+  @test W(:B, 3) == W(:C, 3) == automorphism_group_order(Z3) == 48
+  @test W(:F, 4) == automorphism_group_order(root_lattice(:D, 4)) == 1152
+  @test W(:G, 2) == automorphism_group_order(root_lattice(:A, 2)) == 12
+  @test W([(:G, 2), (:B, 3), (:I, 1)]) == 12 * 48 * 2
+  @test_throws ErrorException W(:H, 3)
 end
