@@ -42,7 +42,7 @@ function __assert_has_automorphisms(
   bacher_depth::Int=0,
   use_weyl::Bool=true,
   use_projections::Bool=true,
-  use_norm_one::Bool=true,
+  use_norm_one::Bool=true, # false only without the Weyl route (see below)
   use_everything::Bool=true,
   compress::Bool=true,
   search_fixed_vectors::Bool=true,
@@ -139,6 +139,9 @@ function __assert_has_automorphisms(
     compress = false
   end
   use_weyl_route = use_weyl && use_projections && use_target_enum
+  # The Weyl route does not handle vectors of norm 1: they must be split off.
+  @req use_norm_one || !use_weyl_route "use_norm_one = false requires " *
+    "use_weyl, use_projections or use_target_enum to be false"
   # The vectors of norm at most 2, up to sign, serve for the norm one test and
   # for the root system.
   sv2 = Tuple{Vector{Int}, Int}[]
@@ -280,6 +283,13 @@ function __assert_has_automorphisms(
     !fl && @vprintln :Lattice 1 "Try init small failed; switching to large"
   end
   if !try_small || !fl
+    if use_weyl
+      # The labels of the vector set are not used with ZZRingElem, and
+      # without them the forms in res do not cut out the reduced group:
+      # compute the full group instead.
+      use_weyl = false
+      res = ZZMatrix[Glll]
+    end
     C = ZLatAutoCtx(res)
     init(C; depth, bacher_depth, is_lll_reduced_known=true)
     gens, order = auto(C)
@@ -401,6 +411,8 @@ end
 
 function _compress_two_matrices_try_faithful_and_small!(res, vector_set)
   @assert length(res) == 2
+  # without the vectors and their norms there is no bound to compress with
+  isempty(vector_set) && return res, vector_set, true
   # we try to compress res[1] and res[2], such that we are "faithful"
   i0 = 2
   i1 = 1

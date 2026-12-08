@@ -1018,3 +1018,19 @@ end
   @test_throws ErrorException root_lattice_recognition(
     rescale(root_lattice(:A, 2), 1//2))
 end
+
+@testset "Automorphisms with norm one vectors" begin
+  # Without splitting off the norm one vectors the Weyl route is refused;
+  # with it, or without the Weyl route, the group orders are right.
+  L = integer_lattice(gram = identity_matrix(QQ, 3))
+  @test_throws ArgumentError automorphism_group_order(L;
+    use_everything = false, use_norm_one = false)
+  @test automorphism_group_order(L; use_everything = false,
+    use_norm_one = false, use_weyl = false) == 48
+  Z2A2() = direct_sum(integer_lattice(gram = identity_matrix(QQ, 2)),
+                      root_lattice(:A, 2))[1]
+  @test automorphism_group_order(Z2A2(); use_everything = false) == 96
+  @test automorphism_group_order(Z2A2(); use_everything = false,
+    use_norm_one = false, use_weyl = false) == 96
+  @test automorphism_group_order(Z2A2()) == 96
+end

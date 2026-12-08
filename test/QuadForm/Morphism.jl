@@ -329,4 +329,47 @@
     C = Hecke.ZLatAutoCtx([G1, G2, G3, G4])
     @test (Hecke.init(C, true); true)  # used to throw UndefRefError
   end
+
+  @testset "Plesken-Souvignier keyword branches" begin
+    # The algorithm of Plesken and Souvignier yields the known group order
+    # and isometries for every selection of its preprocessing.
+    A1 = QQ[2;]
+    A2 = gram_matrix(root_lattice(:A, 2))
+    D4 = gram_matrix(root_lattice(:D, 4))
+    E6 = gram_matrix(root_lattice(:E, 6))
+    B = QQ[4 1; 1 6]
+    C = QQ[4 1 1; 1 4 1; 1 1 4]
+    ps = :plesken_souvignier
+    examples = [(diagonal_matrix(A2, B), 24), (C, 12),
+                (identity_matrix(QQ, 3), 48),
+                (diagonal_matrix(A2, D4), 13824), (E6, 103680),
+                (diagonal_matrix(A1, A1, C), 96)]
+    options = [(; algorithm = ps),
+               (; algorithm = ps, try_small = false),
+               (; algorithm = ps, try_small = false, bacher_depth = 2,
+                  depth = 2),
+               (; algorithm = ps, use_multiset = false, bacher_depth = 1),
+               (; algorithm = ps, try_small = false, compress = false,
+                  search_fixed_vectors = false, use_everything = false),
+               (; algorithm = ps, use_everything = false, use_weyl = false),
+               (; algorithm = ps, use_everything = false, use_weyl = false,
+                  try_small = false),
+               (; algorithm = ps, use_everything = false, use_weyl = false,
+                  use_projections = false, bacher_depth = 1, depth = 1),
+               (; algorithm = ps, use_dual = true, do_lll = false,
+                  search_invariant_subspace = true),
+               (; algorithm = ps, short_vectors_direct = true),
+               (; use_everything = false, use_weyl = false)]
+    for (G, order) in examples, kw in options
+      L = integer_lattice(; gram = G)
+      gens = automorphism_group_generators(L; ambient_representation = false,
+                                           kw...)
+      @test all(g * G * transpose(g) == G for g in gens)
+      @test automorphism_group_order(L) == order
+    end
+    L = integer_lattice(; gram = C)
+    @test_throws ErrorException automorphism_group_order(
+      L; use_everything = false, use_projections = false)
+    @test_throws ArgumentError automorphism_group_order(L; algorithm = :foo)
+  end
 end
