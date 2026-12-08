@@ -46,9 +46,9 @@ function show(io::IO, ::MIME"text/plain", J::JorDec)
   elseif !is_dyadic(J.p)
     println(io)
     for i in 1:length(J)-1
-      println(io, "(", J.ranks[i], ", ", J.scales[i], ", ", J.dets[i], ")")
+      println(io, "(", J.scales[i], ", ", J.ranks[i], ", ", J.dets[i], ")")
     end
-    print(io, "(", J.ranks[end], ", ", J.scales[end], ", ", J.dets[end], ")")
+    print(io, "(", J.scales[end], ", ", J.ranks[end], ", ", J.dets[end], ")")
   else
     println(io)
     for i in 1:length(J)-1
@@ -482,7 +482,7 @@ scales(G::QuadLocalGenus) = G.scales
 
 ranks(G::QuadLocalGenus) = G.ranks
 
-dets(G::QuadLocalGenus) = G.detclasses
+dets(G::QuadLocalGenus) = is_dyadic(G) ? G.dets : G.detclasses
 
 weights(G::QuadLocalGenus) = G.weights
 
@@ -500,6 +500,10 @@ function witt_invariant(G::QuadLocalGenus)
   p = prime(G)
 
   @assert is_dyadic(p)
+
+  if length(G) == 0
+    return 1
+  end
 
   w, d, n = G.witt[1], G.dets[1], G.ranks[1]
 
@@ -532,20 +536,21 @@ function det(G::QuadLocalGenus)
     d = prod(G.dets, init = one(nf(order(G.p))))
     G.det = d
   else
-    pi = uniformizer(G)
-    d = reduce(*, AbsSimpleNumFieldElem[pi^(G.ranks[i] * G.scales[i]) * G.detclasses[i] for i in 1:length(G)], init = one(nf(order(G.p))))
+    d = reduce(*, AbsSimpleNumFieldElem[det(G, i) for i in 1:length(G)], init = one(nf(order(G.p))))
     G.det = d
   end
   return d
 end
 
 function det(G::QuadLocalGenus, i::Int)
-  #if is_dyadic(G)
+  if isdefined(G, :dets)
     return G.dets[i]
-  #else
-  #  pi = uniformizer(G)
-  #  return pi^(G.ranks[i] * G.scales[i]) * G.detclasses[i]
-  #end
+  end
+  # Non-dyadic symbol given by determinant classes: the class -1 is the one
+  # of the non-square units (-1 itself may be a square)
+  pi = uniformizer(G)
+  u = G.detclasses[i] == 1 ? one(pi) : _non_square(parent(pi), prime(G))
+  return pi^(G.ranks[i] * G.scales[i]) * u
 end
 
 function hasse_invariant(G::QuadLocalGenus)
@@ -799,12 +804,12 @@ function Base.:(==)(G1::QuadLocalGenus, G2::QuadLocalGenus)
   if is_dyadic(G1)
     # Could be sped up for low rank
     w1 = witt_invariant(G1)
-    d1 = prod(AbsSimpleNumFieldElem[G1.dets[i] for i in 1:length(G1)])
+    d1 = prod(AbsSimpleNumFieldElem[G1.dets[i] for i in 1:length(G1)]; init = one(nf(order(p))))
     n1 = rank(G1)
     #s1 = _witt_hasse(w1, n1, d1, p)
 
     w2 = witt_invariant(G2)
-    d2 = prod(AbsSimpleNumFieldElem[G2.dets[i] for i in 1:length(G2)])
+    d2 = prod(AbsSimpleNumFieldElem[G2.dets[i] for i in 1:length(G2)]; init = one(nf(order(p))))
     n2 = rank(G2)
     #s2 = _witt_hasse(w2, n2, d2, p)
 
@@ -1108,12 +1113,12 @@ function _direct_sum_easy(G1::QuadLocalGenus, G2::QuadLocalGenus, detclassesG2 =
     elseif scale(G2, i2) < scale(G1, i1)
       push!(_sca, scale(G2, i2))
       push!(_rk, rank(G2, i2))
-      push!(_detclass, G2.detclasses[i2])
+      push!(_detclass, detclassesG2[i2])
       i2 += 1
     else
       push!(_sca, scale(G1, i1))
       push!(_rk, rank(G1, i1) + rank(G2, i2))
-      push!(_detclass, G1.detclasses[i1] * G2.detclasses[i2])
+      push!(_detclass, G1.detclasses[i1] * detclassesG2[i2])
       i1 += 1
       i2 += 1
     end
@@ -1128,7 +1133,7 @@ function _direct_sum_easy(G1::QuadLocalGenus, G2::QuadLocalGenus, detclassesG2 =
   if i2 <= length(G2)
     append!(_sca, G2.scales[i2:length(G2)])
     append!(_rk, G2.ranks[i2:length(G2)])
-    append!(_detclass, G2.detclasses[i2:length(G2)])
+    append!(_detclass, detclassesG2[i2:length(G2)])
   end
 
   return genus(QuadLat, prime(G1), uniformizer(G1), _rk, _sca, _detclass)
@@ -1743,7 +1748,7 @@ function _check_global_quadratic_genus(c, d, signatures)
   # c = vector or tuple of local quadratic genera
   # signatures = dict{pl => n}
   P = [ i for i in 1:length(c) if hasse_invariant(c[i]) == -1]
-  if rank(c[1]) == 1 && length(P) == 0
+  if rank(c[1]) == 1 && length(P) != 0
     return false
   end
 
