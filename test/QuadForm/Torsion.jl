@@ -548,3 +548,179 @@ end
   q2 = rescale(q, -1)
   @test is_genus(q2, (1, 0); as_bilinear_module=true)
 end
+
+@testset "Elements, printing and maps of torsion quadratic modules" begin
+  # membership, coercion errors, printing of elements, sums of maps
+  L = root_lattice(:A, 2)
+  T = discriminant_group(L)
+  D = discriminant_group(root_lattice(:D, 4))
+  x = gen(T, 1)
+  S, i = sub(T, [2*x])
+  @test x in S
+  @test !(x in discriminant_group(rescale(L, 2)))
+  @test x != gen(discriminant_group(root_lattice(:A, 2)), 1)
+  @test representative(x) == lift(x)
+  @test gram_matrix_bilinear(T) == QQ[2//3;]
+  @test gram_matrix_bilinear(T) == QQ[2//3;]
+  T0 = discriminant_group(integer_lattice(; gram = zero_matrix(QQ, 0, 0)))
+  @test_throws ErrorException T0([])
+
+  @test sprint(show, x) == "[1]"
+  @test sprint(show, x; context = :supercompact => true) ==
+        "Element of finite quadratic module"
+  s = sprint(show, MIME"text/plain"(), x)
+  @test occursin("of finite quadratic module: Z/3 -> Q/2Z", s)
+  @test occursin("with component [1]", s)
+  s = sprint(show, MIME"text/plain"(), gen(D, 1))
+  @test occursin("with components [1 0]", s)
+
+  f = hom(T, T, [2*x])
+  @test is_surjective(f)
+  @test !is_surjective(hom(T, T, [0*x]))
+  @test (f + f)(x) == 4*x
+  @test is_zero((f + id_hom(T))(x))
+  @test_throws ArgumentError f + id_hom(D)
+  @test_throws ArgumentError hom(D, T, [0*x, 0*x]) + id_hom(D)
+
+  # f is the multiplication by 2 and 1//2 = 2 modulo 3
+  Qx, t = QQ["t"]
+  @test is_zero(evaluate(t^2 + 1//2, f)(x))
+  @test (t + 1//2)(f)(x) == x
+
+  @test length(collect(subgroups(D))) == length(collect(submodules(D))) == 5
+  @test length(collect(subgroups(D; order = 2))) == 3
+end
+
+@testset "Isotropy and isometry checks" begin
+  # is_totally_isotropic needs both forms to vanish, isometries respect q
+  U = discriminant_group(rescale(hyperbolic_plane_lattice(), 4))
+  u, v = gens(U)
+  @test is_totally_isotropic(sub(U, [2*u, 2*v])[1])
+  @test !is_totally_isotropic(sub(U, [u, 2*v])[1])
+  @test is_totally_isotropic(sub(U, [u])[1])
+
+  A = discriminant_group(integer_lattice(; gram = QQ[2;]))
+  B = discriminant_group(integer_lattice(; gram = QQ[-2;]))
+  h = hom(A, B, [gen(B, 1)])
+  @test !is_isometry(h)
+  @test is_anti_isometry(h)
+  @test is_isometry(h; as_bilinear_module = true)
+end
+
+@testset "Brown invariant and Milgram's formula" begin
+  # the Brown invariant is the signature modulo 8 of an even lattice
+  for G in [QQ[2 -1; -1 2], QQ[-2 1; 1 -2], QQ[10;], QQ[-10;], QQ[6;],
+            QQ[-6;], QQ[14 0; 0 2], QQ[0 2; 2 0], QQ[0 4; 4 0], QQ[4 2; 2 4]]
+    L = integer_lattice(; gram = G)
+    p, _, n = signature_tuple(L)
+    @test brown_invariant(discriminant_group(L)) == mod(p - n, 8)
+  end
+  T = discriminant_group(integer_lattice(; gram = QQ[1 0; 0 3]))
+  @test_throws ArgumentError brown_invariant(T)
+end
+
+@testset "Genus of a torsion quadratic module" begin
+  # existence of a genus with given signatures and discriminant form
+  L = root_lattice(:A, 2)
+  T = discriminant_group(L)
+  fl, G = is_genus_with_genus(T, (2, 0))
+  @test fl
+  @test G == genus(L)
+  @test !is_genus_with_genus(T, (0, 2))[1]
+  @test !is_genus(T, (1, 0))
+  @test !is_genus(T, (-1, 3))
+  @test !is_genus(T, (2, 0); parity = 3)
+  fl, G = is_genus_with_genus(T, (4, 0); parity = 1)
+  @test fl
+  @test !is_even(G)
+  @test signature_pair(G) == (4, 0)
+  @test abs(det(G)) == 3
+  @test !is_genus(rescale(T, 2), (2, 0))
+  M = integer_lattice(; gram = QQ[4;])
+  T4 = torsion_quadratic_module(M, 2*M; modulus = 1, modulus_qf = 4)
+  @test !is_genus(T4, (1, 0))
+end
+
+@testset "Isometry tests for degenerate torsion quadratic modules" begin
+  # modules with radical: split and non-split cases, quadratic and bilinear
+  A1 = integer_lattice(; gram = QQ[2;])
+  A1d = dual(A1)
+  B = integer_lattice(; gram = QQ[3//2;])
+  T2 = discriminant_group(A1)
+  T4 = discriminant_group(integer_lattice(; gram = QQ[4;]))
+  D4 = discriminant_group(root_lattice(:D, 4))
+  # R is Z/2 with trivial forms, W1 and W3 are Z/4 with q(x) = 1/2, 3/2
+  R = torsion_quadratic_module(A1, 2*A1; modulus = 1, modulus_qf = 2)
+  W1 = torsion_quadratic_module(A1d, 4*A1d; modulus = 1, modulus_qf = 2)
+  W3 = torsion_quadratic_module(B, 4*B; modulus = 1, modulus_qf = 2)
+  @test !is_semi_regular(R)
+  @test !is_semi_regular(W1)
+
+  @test !is_isometric_with_isometry(D4, T4)[1]
+  @test !is_isometric_with_isometry(R, T2)[1]
+  T3 = discriminant_group(root_lattice(:A, 2))
+  T3odd = discriminant_group(integer_lattice(; gram = QQ[3;]))
+  @test !is_isometric_with_isometry(T3, T3odd)[1]
+
+  # non-split radicals
+  @test !is_isometric_with_isometry(W1, W3)[1]
+  fl, phi = is_isometric_with_isometry(W1, W3; as_bilinear_module = true)
+  @test fl
+  @test is_bijective(phi)
+  @test is_isometry(phi; as_bilinear_module = true)
+  @test !is_isometry(phi)
+  W = torsion_quadratic_module(A1d, 4*A1d; modulus = 1, modulus_qf = 2)
+  fl, phi = is_isometric_with_isometry(W1, W)
+  @test fl
+  @test is_bijective(phi)
+  @test is_isometry(phi)
+
+  # radicals of different size
+  X1, = direct_sum(R, R, T2)
+  X2, = direct_sum(R, T2, T2)
+  @test elementary_divisors(X1) == elementary_divisors(X2)
+  @test !is_isometric_with_isometry(X1, X2)[1]
+  @test !is_isometric_with_isometry(X1, X2; as_bilinear_module = true)[1]
+
+  # only one of the radicals splits
+  Y1, = direct_sum(W1, T2)
+  Y2, = direct_sum(R, T4)
+  @test elementary_divisors(Y1) == elementary_divisors(Y2)
+  @test !is_isometric_with_isometry(Y1, Y2)[1]
+
+  # split radicals
+  fl, phi = is_isometric_with_isometry(direct_sum(R, T2)[1],
+                                       direct_sum(T2, R)[1])
+  @test fl
+  @test is_bijective(phi)
+  @test is_isometry(phi)
+end
+
+@testset "Direct sums and normal forms as bilinear modules" begin
+  # the quadratic moduli may differ when the quadratic forms are forgotten
+  T = discriminant_group(root_lattice(:A, 2))
+  To = discriminant_group(integer_lattice(; gram = QQ[3;]))
+  @test_throws ArgumentError direct_sum(T, To)
+  S, inj = direct_sum(T, To; as_bilinear_module = true)
+  @test modulus_quadratic_form(S) == modulus_bilinear_form(S) == 1
+  @test order(S) == 9
+  @test gram_matrix_bilinear(S) == diagonal_matrix(QQ, [2//3, 1//3])
+  D = discriminant_group(root_lattice(:D, 4))
+  N, = normal_form(D; as_bilinear_module = true)
+  NN, f = normal_form(N; as_bilinear_module = true)
+  @test NN === N
+  @test is_bijective(f)
+end
+
+@testset "Torsion quadratic modules as bilinear modules" begin
+  # A module whose quadratic form is determined by its bilinear form is
+  # returned unchanged; otherwise only the quadratic form is forgotten.
+  T = discriminant_group(integer_lattice(gram = ZZ[3;]))
+  @test modulus_quadratic_form(T) == modulus_bilinear_form(T) == 1
+  @test Hecke._as_finite_bilinear_module(T) === T
+  T = discriminant_group(root_lattice(:A, 3))
+  Tb = Hecke._as_finite_bilinear_module(T)
+  @test modulus_quadratic_form(T) == 2 && modulus_quadratic_form(Tb) == 1
+  @test gram_matrix_bilinear(Tb) == gram_matrix_bilinear(T)
+  @test Hecke._as_finite_bilinear_module(Tb) === Tb
+end

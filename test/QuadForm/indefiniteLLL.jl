@@ -228,3 +228,16 @@ end
     @test_throws ArgumentError lll_gram_indef_with_transform(G; check = true)
   end
 end
+
+@testset "Complete to basis: square input and reduction" begin
+  # a primitive vector is completed to a basis; with redflag the
+  # completing rows are LLL reduced
+  v = ZZ[1 2 3 4]
+  x = Hecke._complete_to_basis(v)
+  @test x[end:end, :] == v && abs(det(x)) == 1
+  v = ZZ[1 2 3 4; 0 1 5 7]
+  x = Hecke._complete_to_basis(v, true)
+  @test x[3:4, :] == v && abs(det(x)) == 1
+  @test lll(x[1:2, :]) == x[1:2, :]
+  @test Hecke._complete_to_basis(ZZ[2 3; 1 2]) == identity_matrix(ZZ, 2)
+end
