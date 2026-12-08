@@ -701,3 +701,137 @@ end
   @test F*G*transpose(F) == G
   @test rref(B1*F) == rref(B2)
 end
+
+@testset "isometries in rank at most two" begin
+  # is_isometric_with_isometry for spaces of rank 0, 1, 2 and degenerate ones
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  for (A, B) in [(K[1;], K[2;]), (K[a;], K[2*a;]),
+                 (zero_matrix(K, 0, 0), zero_matrix(K, 0, 0)),
+                 (K[0;], K[0;]), (K[1 0; 0 0], K[0 0; 0 2]),
+                 (K[0 1; 1 0], K[1 0; 0 -1]), (K[1 0; 0 1], K[3 a; a 1])]
+    V = quadratic_space(K, A)
+    W = quadratic_space(K, B)
+    fl, T = is_isometric_with_isometry(V, W)
+    @test fl
+    @test T * B * transpose(T) == A
+  end
+  for (A, B) in [(K[1;], K[3;]), (K[1;], K[a;]), (K[1;], K[0;]),
+                 (K[1 0; 0 1], K[1 0; 0 3]), (K[1 0; 0 1], K[1;]),
+                 (K[0 1; 1 0], K[1 0; 0 -3]), (K[1 0; 0 0], K[3 0; 0 0]),
+                 (identity_matrix(K, 3), identity_matrix(K, 4)),
+                 (diagonal_matrix(K.([1, 1, 0])), diagonal_matrix(K.([1, 0, 0]))),
+                 (identity_matrix(K, 3), diagonal_matrix(K.([1, 1, 3])))]
+    V = quadratic_space(K, A)
+    W = quadratic_space(K, B)
+    @test !is_isometric(V, W)
+    @test !is_isometric_with_isometry(V, W)[1]
+  end
+  for (A, B) in [(QQ[1;], QQ[4;]), (QQ[0;], QQ[0;]), (QQ[1 0; 0 0], QQ[0 0; 0 4])]
+    V = quadratic_space(QQ, A)
+    W = quadratic_space(QQ, B)
+    fl, T = is_isometric_with_isometry(V, W)
+    @test fl
+    @test T * B * transpose(T) == A
+  end
+  @test !is_isometric_with_isometry(quadratic_space(QQ, QQ[1;]),
+                                    quadratic_space(QQ, QQ[3;]))[1]
+end
+
+@testset "degenerate spaces with non-diagonal Gram matrix" begin
+  # x^2 + 2xy + 2xz = (x + y + z)^2 - (y + z)^2 has a radical of dimension 1
+  for F in [QQ, quadratic_field(2)[1]]
+    V = quadratic_space(F, F[1 1 1; 1 0 0; 1 0 0])
+    W = quadratic_space(F, diagonal_matrix(F.([1, -1, 0])))
+    n, k, d, H, I = invariants(V)
+    @test (n, k) == (3, 1)
+    @test is_square_with_sqrt(-d)[1]
+    @test isempty(H)
+    @test is_isometric(V, W)
+    @test !is_isometric(V, quadratic_space(F, diagonal_matrix(F.([1, 1, 0]))))
+    @test is_isotropic(V)
+    fl, v = is_isotropic_with_vector(V)
+    @test fl
+    @test !iszero(v)
+    @test iszero(inner_product(V, v, v))
+    fl, T = is_isometric_with_isometry(V, W)
+    @test fl
+    @test T * gram_matrix(W) * transpose(T) == gram_matrix(V)
+  end
+end
+
+@testset "isometry classes of quadratic spaces" begin
+  # representatives, printing and comparison of (local) isometry classes
+  # representatives over QQ, also for non-square denominators of the
+  # determinant (regression)
+  for G in [QQ[1//2;;], QQ[1 0; 0 3], QQ[2 0 0; 0 -3//5 0; 0 0 7],
+            QQ[1//3 0; 0 -5//2], QQ[0 1; 1 0], QQ[1//4 0; 0 -1//6]]
+    V = quadratic_space(QQ, G)
+    @test is_isometric(V, representative(Hecke.isometry_class(V)))
+  end
+  L = integer_lattice(gram = QQ[1//2;;])
+  c = Hecke.rational_isometry_class(genus(L))
+  @test is_isometric(rational_span(L), representative(c))
+
+  K, _ = rationals_as_number_field()
+  OK = maximal_order(K)
+  p2 = prime_decomposition(OK, 2)[1][1]
+  p3 = prime_decomposition(OK, 3)[1][1]
+  U = quadratic_space(K, diagonal_matrix(K.([1, 1])))
+  W = quadratic_space(K, diagonal_matrix(K.([-1, -1])))
+  # <3, 5> has Hasse invariant -1 exactly at 3 and 5
+  T = quadratic_space(K, diagonal_matrix(K.([3, 5])))
+  cU = Hecke.isometry_class(U)
+  @test sprint(show, cU; context = :supercompact => true) ==
+        "Isometry class of quadratic space"
+  s = sprint(show, MIME"text/plain"(), cU)
+  @test occursin("Signature tuple: [(2, 0, 0)]", s)
+  @test !occursin("Hasse", s)
+  @test base_ring_type(typeof(cU)) == typeof(K)
+  @test base_ring_type(typeof(Hecke.isometry_class(U, p2))) == typeof(K)
+  s = sprint(show, MIME"text/plain"(), Hecke.isometry_class(W))
+  @test hasse_invariant(W, p2) == -1
+  @test occursin("Signature tuple: [(0, 0, 2)]", s)
+  @test occursin("Negative Hasse invariants at: <2>", s)
+  s = sprint(show, MIME"text/plain"(), Hecke.isometry_class(T))
+  @test occursin("Negative Hasse invariants at: <", s)
+  @test occursin(">, <", s)
+  @test cU == cU
+  @test cU != Hecke.isometry_class(W)
+  @test cU != Hecke.isometry_class(quadratic_space(K, diagonal_matrix(K.([1, 3]))))
+  @test cU != Hecke.isometry_class(quadratic_space(K, 3))
+  F, a = number_field(polynomial_ring(QQ, "x")[2]^2 - 2, "a")
+  V = quadratic_space(F, diagonal_matrix(F.([-1, -1, a])))
+  s = sprint(show, MIME"text/plain"(), Hecke.isometry_class(V))
+  @test occursin("Signature tuples: ", s)
+  @test_throws ArgumentError cU == Hecke.isometry_class(V)
+  # <3, 5, a> has Hasse invariant -1 at the primes over 2 and 5
+  V35 = quadratic_space(F, diagonal_matrix(F.([3, 5, a])))
+  s = sprint(show, MIME"text/plain"(), Hecke.isometry_class(V35))
+  @test occursin("Signature tuples: ", s)
+  @test occursin("Negative Hasse invariants at: <", s)
+
+  # local classes
+  cU2 = Hecke.isometry_class(U, p2)
+  cW2 = Hecke.isometry_class(W, p2)
+  s = sprint(show, MIME"text/plain"(), Hecke.isometry_class(U, p3))
+  @test occursin("Prime ideal: <3>", s)
+  @test occursin("Hasse invariant: 1", s)
+  @test sprint(show, cU2; context = :supercompact => true) ==
+        "Local isometry class of quadratic space"
+  @test cU2 == cU2
+  @test cU2 != cW2
+  @test hasse_invariant(cW2) == -1
+  H = quadratic_space(K, diagonal_matrix(K.([1, 1, -1, -1])))
+  @test direct_sum(cU2, cW2) == Hecke.isometry_class(H, p2)
+  @test_throws ErrorException cU2 == Hecke.isometry_class(U, p3)
+  q2 = prime_decomposition(maximal_order(F), 2)[1][1]
+  @test_throws ErrorException cU2 == Hecke.isometry_class(V, q2)
+  # degenerate spaces have determinant zero and differ from regular ones
+  R = quadratic_space(K, diagonal_matrix(K.([1, 1, 0])))
+  @test iszero(det(Hecke.isometry_class(R)))
+  @test iszero(det(Hecke.isometry_class(R, p2)))
+  @test Hecke.isometry_class(R, p2) !=
+        Hecke.isometry_class(quadratic_space(K, 3), p2)
+  @test !is_isotropic(Hecke.isometry_class(quadratic_space(K, 1), p2))
+end
