@@ -327,6 +327,10 @@ Return the genus of the lattice `L`.
 """
 function genus(L::ZZLat)
   A = gram_matrix(L)
+  DA = diagonal(rational_span(L))
+  neg = count(x < 0 for x in DA)
+  pos = count(x > 0 for x in DA)
+  @req neg + pos == ncols(A) "Underlying quadratic form is degenerate"
   denom = denominator(A)
   AZZ = change_base_ring(ZZ, denom^2 * A)
   symbols = ZZLocalGenus[]
@@ -347,10 +351,6 @@ function genus(L::ZZLat)
     end
     push!(symbols, genus_from_gram(AZZ, p, val; offset = 2*valuation(denom, p)))
   end
-  DA = diagonal(rational_span(L))
-  neg = count(x < 0 for x in DA)
-  pos = count(x > 0 for x in DA)
-  @req neg + pos == ncols(A) "Underlying quadratic form is degenerate"
   return ZZGenus((pos, neg), symbols, L)
 end
 
@@ -551,9 +551,12 @@ function _is_direct_summand_with_data_odd(S1::ZZLocalGenus, S2::ZZLocalGenus)
       b[2] -= s[2]
       b[2]< 0 && return false, ZZLocalGenus[]
       b[3] *= s[3]
+      # a Jordan constituent of rank zero has determinant one
+      b[2] == 0 && b[3] != 1 && return false, ZZLocalGenus[]
       l = l+1
     elseif s[1] < b[1]
-      l = l+1
+      # S2 has a Jordan constituent of a scale not appearing in S1
+      return false, ZZLocalGenus[]
     end
       push!(sym3, b)
   end
@@ -2113,7 +2116,7 @@ function discriminant_group(G::ZZLocalGenus)
     q = _gram_from_jordan_block(p, block, true)
     push!(qL, q)
   end
-  q = diagonal_matrix(qL)
+  q = diagonal_matrix(QQ, qL)
   return torsion_quadratic_module(q)
 end
 

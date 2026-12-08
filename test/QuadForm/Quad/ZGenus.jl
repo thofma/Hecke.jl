@@ -716,3 +716,103 @@ end
   end
   @test length(classes) == 8
 end
+
+@testset "Direct summands of genera" begin
+  # g1 - g2 lists the genera g3 with g2 + g3 == g1
+  dg(v) = integer_lattice(; gram = diagonal_matrix(QQ, v))
+  g(v) = genus(dg(v))
+  z = genus(integer_lattice(; gram = zero_matrix(QQ, 0, 0)))
+  vs = [[1], [2], [3], [1, 1], [1, 2], [1, 3], [2, 3], [1, 9], [3, 9],
+        [2, 6], [1, 4], [1, 1, 3], [1, 2, 4], [1, 3, 9], [1, 2, 3]]
+  for v in vs, w in vs
+    length(w) < length(v) || continue
+    G1 = g(v)
+    G2 = g(w)
+    @test all(G3 -> G2 + G3 == G1, G1 - G2)
+    for p in [2, 3]
+      a = local_symbol(G1, p)
+      b = local_symbol(G2, p)
+      @test all(c -> b + c == a, a - b)
+    end
+  end
+  for v in vs, w in vs
+    G1 = g(v)
+    G2 = g(w)
+    @test G1 in (G1 + G2) - G2
+    for p in [2, 3]
+      a = local_symbol(G1, p)
+      b = local_symbol(G2, p)
+      @test a in (a + b) - b
+    end
+  end
+  # regression tests at odd primes
+  s(v) = local_symbol(g(v), 3)
+  @test isempty(s([1, 9]) - s([3]))
+  @test isempty(s([3, 9]) - s([1]))
+  @test isempty(s([1, 3]) - s([2]))
+  @test isempty(s([1, 1]) - s([3]))
+  @test isempty(g([3, 9]) - g([1]))
+  @test s([1, 3, 9]) - s([3]) == [s([1, 9])]
+  # rank zero
+  for p in [2, 3]
+    a = local_symbol(g([1, p]), p)
+    zp = local_symbol(z, p)
+    @test rank(zp) == 0
+    @test direct_sum(a, zp) == a
+    @test direct_sum(zp, a) == a
+    @test a - zp == [a]
+    @test a - a == [zp]
+    @test isempty(a - (a + a))
+  end
+end
+
+@testset "Invariants of local genera in corner cases" begin
+  # missing scales, negative scales, discriminant groups, cached data
+  dg(v) = integer_lattice(; gram = diagonal_matrix(QQ, v))
+  g(v) = genus(dg(v))
+  z = genus(integer_lattice(; gram = zero_matrix(QQ, 0, 0)))
+  s2 = local_symbol(g([1, 2]), 2)
+  s3 = local_symbol(g([1, 3]), 3)
+  @test symbol(s3, 1) == [1, 1, 1]
+  @test symbol(s3, 5) == [5, 0, 1]
+  @test symbol(s2, 5) == [5, 0, 1, 0, 0]
+
+  # the p-excess is invariant under rescaling by squares
+  L = dg([1, 1, 9])
+  @test excess(local_symbol(genus(rescale(L, 1//9)), 3)) ==
+        excess(local_symbol(genus(L), 3))
+  @test excess(local_symbol(genus(rescale(dg([1, 3, 9]), 1//3)), 3)) == 4
+
+  @test !(==(g([1, 3]), g([-1, 3]); use_canonical_symbol = false))
+  @test ==(g([1, 3]), g([1, 3]); use_canonical_symbol = false)
+
+  for v in [[2, 6], [2, 2], [2, 4, 18], [1, 2, 4, 4]], p in [2, 3]
+    L = dg(v)
+    is_even(L) || p == 2 || continue
+    T = discriminant_group(local_symbol(genus(L), p))
+    P, = primary_part(discriminant_group(L), p)
+    @test is_isometric_with_isometry(T, P)[1]
+  end
+  for p in [2, 3]
+    @test order(discriminant_group(local_symbol(z, p))) == 1
+    @test order(discriminant_group(local_symbol(g([1, 1]), p))) == 1
+  end
+  t = local_symbol(genus(rescale(dg([1, 3]), 1//3)), 3)
+  @test_throws ArgumentError discriminant_group(t)
+
+  G = g([1, 1, 3])
+  @test representatives(G) === representatives(G)
+  @test is_automorphous(G, 5)
+  @test_throws ErrorException is_automorphous(G, 3)
+
+  # the isometry group of a lattice of rank one has order two
+  @test mass(g([5])) == 1//2
+  @test mass(g([-5])) == 1//2
+  @test mass(genus(rescale(dg([5]), 1//3))) == 1//2
+end
+
+@testset "Genus of a degenerate lattice" begin
+  # the genus of a degenerate lattice is not defined
+  @test_throws ArgumentError genus(integer_lattice(; gram = QQ[1 0; 0 0]))
+  @test_throws ArgumentError genus(integer_lattice(; gram = QQ[0;]))
+end
