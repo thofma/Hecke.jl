@@ -499,6 +499,9 @@ end
 
 function local_mass(L::QuadLat)
   lf = QQFieldElem(1)
+  if rank(L) == 0
+    return lf
+  end
 
   for p in bad_primes(L, even = true)
     lf *= local_factor(L, p)
@@ -554,9 +557,9 @@ end
 function _mass(L::QuadLat, standard_mass = 0, prec::Int = 10)
   m = rank(L)
   if m == 0
-    return QQFieldElem(1)
+    return QQFieldElem(1), QQFieldElem(1)
   elseif m == 1
-    return QQFieldElem(1, 2)
+    return QQFieldElem(1, 2), QQFieldElem(1)
   end
 
   R = base_ring(L)
@@ -568,7 +571,7 @@ function _mass(L::QuadLat, standard_mass = 0, prec::Int = 10)
     if isodd(m)
       standard_mass *= prod(dedekind_zeta(K, -i, prec) for i in 1:2:(m-2))
     else
-      standard_mass *= prod(dedekind_zeta(K, -i, prec) for i in 1:2:(m-3))
+      standard_mass *= reduce(*, (dedekind_zeta(K, -i, prec) for i in 1:2:(m-3)), init = one(QQFieldElem))
 
       dis = discriminant(rational_span(L))
       if is_square(dis)[1]

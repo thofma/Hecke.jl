@@ -571,6 +571,33 @@ end
   @test mass(L) == 3//2
 end
 
+@testset "Mass in small rank and with given precision" begin
+  # Ranks 0, 1, 2 and the ball valued mass(L, prec) against the exact mass
+  K, a = quadratic_field(2)
+  p, = only(prime_decomposition(maximal_order(K), 2))
+  L = quadratic_lattice(K; gram = identity_matrix(K, 1))
+  @test local_factor(L, p) == 1
+  @test mass(L) == 1//2
+  @test mass(L) == sum(1//automorphism_group_order(M)
+                       for M in genus_representatives(L))
+  for n in 0:1
+    L = quadratic_lattice(K; gram = identity_matrix(K, n))
+    @test mass(L, 20) == mass(L) == 1//2^n
+  end
+  Q, = rationals_as_number_field()
+  for (F, n) in [(K, 2), (Q, 3), (Q, 4)]
+    L = quadratic_lattice(F; gram = identity_matrix(F, n))
+    m = mass(L)
+    mb = mass(L, 10)
+    @test contains(mb, m)
+    @test !contains(mb, 2 * m) && !contains(mb, m//2)
+  end
+
+  F, = quadratic_field(3)
+  q, = only(prime_decomposition(maximal_order(F), 2))
+  @test_throws ArgumentError local_factor(L, q)
+end
+
 @testset "Ramified dyadic mass in rank four" begin
   # This lattice has (e, a, b, c) = (2, 0, 1, 4) and c' infinite.
   K, a = quadratic_field(2)
