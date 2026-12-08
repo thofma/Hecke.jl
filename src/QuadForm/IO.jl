@@ -116,12 +116,16 @@ function to_hecke(io::IO, G::HermGenus; target = "G")
   str = "ps = $(typeof(pp[1]))[ideal(OK, v) for v in Vector{$(elem_type(maximal_order(K)))}["
   for bb in bases
     bb = replace("$(bb)", string(var(K)) => "a")
-    bb = bb[10:end]
+    bb = bb[findfirst('[', bb):end]
     str *= "map(OK, "*bb*"), "
   end
   str = str[1:end-2]*"]];"
   println(io, str)
-  println(io, "datas = $([G[p].data for p in pp]);")
+  # for dyadic ramified primes the norm valuations are part of the data
+  datas = [g.is_dyadic && g.is_ramified ?
+           [(d..., v) for (d, v) in zip(g.data, g.norm_val)] : g.data
+           for g in (G[p] for p in pp)]
+  println(io, "datas = $(datas);")
   println(io, "lgs = HermLocalGenus{typeof(E), $(typeof(pp[1]))}[genus(HermLat, E, ps[i], datas[i]) for i in 1:$(length(pp))];")
   println(io, target, " = HermGenus(E, $(rank(G)), lgs, sig)")
 end
