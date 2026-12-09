@@ -955,6 +955,16 @@ function doctestsetup()
   return :(using Hecke; Hecke.AbstractAlgebra.set_current_module(@__MODULE__))
 end
 
+# Defaults for the `@meta` settings of every documentation page, passed to
+# Documenter's `makedocs` and `doctest` so that no page has to repeat them.
+function docmeta()
+  return Dict(
+    :CurrentModule => Hecke,
+    :CollapsedDocStrings => true,
+    :DocTestSetup => doctestsetup(),
+  )
+end
+
 #html_build = Ref(false)
 #
 #function build_doc(html::Bool = false)

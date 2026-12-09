@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-DocTestSetup = Hecke.doctestsetup()
-```
-
 # Test if an ideal is principal
 
 ```jldoctest 1; filter = r"true,*"

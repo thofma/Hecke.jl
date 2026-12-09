@@ -87,6 +87,7 @@ function make(Hecke::Module; strict=false,
       warnonly=warnonly,
       plugins=[bib],
       doctest=doctest,
+      meta=Hecke.docmeta(),
     )
   end
 end
@@ -182,10 +183,6 @@ function build_all_tutorials(Hecke::Module, local_build::Bool=false;
       println(
         io,
         """
-```@meta
-CurrentModule = Hecke
-DocTestSetup = Hecke.doctestsetup()
-```
 # [Tutorials](@id hecke_tutorials)
 """
       )
