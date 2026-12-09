@@ -50,8 +50,19 @@ end
   C = Hecke.central_simple_decomposition(A)
   E = Hecke.component(C, p)
   q = Hecke.projection(C, 1)
-  @test base_ring(E) === K
-  @test all(q(a) == p(a)*one(E) for a in basis(A))
+  @test q isa Hecke.AlgAssHom
+  @test Hecke.projection(C, 1) === q
+  @test Hecke.center_projection(C, 1) === p
+  @test domain(q) === A && codomain(q) === E && base_ring(E) === K
+  @test preimage(q, one(E)) == one(A)
+  for a in basis(A)
+    @test q(a) == p(a)*one(E)
+    @test preimage(q, q(a)) == a
+  end
+  for c in basis(K), b in basis(E)
+    y = c*b
+    @test q(preimage(q, y)) == y
+  end
 end
 
 # Native field products preserve ring operations and reconstruct their source.
@@ -164,35 +175,62 @@ end
     Hecke.Field, associative_algebra(x^2))
 end
 
-# Center projections distinguish factors even when they have the same field.
+# Cached projections and sections identify the ideals cut out by the center.
 @testset "Central simple decomposition" begin
-  K, _ = quadratic_field(5)
-  A, _ = direct_product(K, K)
-  Z, ZtoA = center(A)
-  DZ = Hecke.product_decomposition(Hecke.Field, Z)
-  D = Hecke.central_simple_decomposition(A)
-  @test Hecke.component(D, 1) !== Hecke.component(D, 2)
-  for i in 1:2
+  function test_component_projection(A, D, i)
+    Z, ZtoA = center(A)
+    DZ = Hecke.product_decomposition(Hecke.Field, Z)
     pi = Hecke.center_projection(D, i)
     E = Hecke.component(D, i)
     p = Hecke.projection(D, i)
     @test pi === Hecke.projection(DZ, i)
-    @test base_ring(E) === codomain(pi) === K
+    @test p isa Hecke.AlgAssHom
+    @test Hecke.projection(D, i) === p
+    @test base_ring(E) === codomain(pi)
     @test Hecke.component(D, pi) === E
     @test domain(p) === A && codomain(p) === E
     @test is_simple(E) && is_central(E)
+    @test first(basis(E)) == one(E)
     @test p(one(A)) == one(E)
-    @test p(preimage(p, one(E))) == one(E)
+    e = ZtoA(preimage(pi, one(codomain(pi))))
+    @test preimage(p, one(E)) == e
     for z in basis(Z)
       @test p(ZtoA(z)) == pi(z)*one(E)
     end
     for x in basis(A), y in basis(A)
       @test p(x*y) == p(x)*p(y)
     end
+    for a in basis(A)
+      @test preimage(p, p(a)) == e*a
+    end
+    for b in basis(E), c in basis(p.context)
+      y = c*b
+      @test p(preimage(p, y)) == y
+    end
+    return E
   end
 
-  B, _ = direct_product(K, K)
-  other = Hecke.central_simple_decomposition(B)
+  K, _ = quadratic_field(5)
+  A, _ = direct_product(K, K)
+  D = Hecke.central_simple_decomposition(A)
+  @test isempty(D.component_projections)
+  E1 = test_component_projection(A, D, 1)
+  E2 = test_component_projection(A, D, 2)
+  @test E1 !== E2
+  @test base_ring(E1) === base_ring(E2) === K
+
+  M, _ = Hecke.restrict_scalars(matrix_algebra(K, 2), QQ)
+  B = direct_product(M, A; task = :none)
+  DB = Hecke.central_simple_decomposition(B)
+  dims = Int[]
+  for i in eachindex(Hecke.components(DB.center_decomposition))
+    E = test_component_projection(B, DB, i)
+    push!(dims, dim(E))
+  end
+  @test sort(dims) == [1, 1, 4]
+
+  A_other, _ = direct_product(K, K)
+  other = Hecke.central_simple_decomposition(A_other)
   other_pi = Hecke.center_projection(other, 1)
   @test_throws ArgumentError Hecke.component(D, other_pi)
 
@@ -200,6 +238,10 @@ end
   @test_throws BoundsError Hecke.center_projection(D0, 1)
   @test_throws BoundsError Hecke.component(D0, 1)
   @test_throws BoundsError Hecke.projection(D0, 1)
+
+  _, x = polynomial_ring(QQ, "x")
+  @test_throws ArgumentError Hecke.central_simple_decomposition(
+    associative_algebra(x^2))
 end
 
 # Factory decompositions preserve simple factors, product operations, and parents.

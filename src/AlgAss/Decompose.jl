@@ -78,23 +78,21 @@ end
 @doc raw"""
     central_simple_decomposition(A::AbstractAssociativeAlgebra)
 
-Pair the simple factors of the unital semisimple algebra `A` with the native
-field factors of `center(A)`. Use the order of the center's field product
-decomposition. Construct each central simple algebra on first access.
-The zero algebra has no components.
+Decompose the unital semisimple algebra `A` over a field into central simple
+algebras over the native field factors of `center(A)`, in the order of the
+center's field product decomposition. Construct each component on first
+access. The zero algebra has no components.
 """
 function central_simple_decomposition(A::AbstractAssociativeAlgebra)
-  D = product_decomposition(A)
+  @req base_ring(A) isa Field "The base ring must be a field"
+  @req has_one(A) "The algebra must have an identity"
+  @req iszero(dim(A)) || (is_simple_known(A) && is_simple(A)) ||
+       is_semisimple(A) "The algebra must be semisimple"
   Z, ZtoA = center(A)
   DZ = product_decomposition(Field, Z)
-  by_idempotent = Dict(
-    preimage(p, one(codomain(p))) => p for p in D.projections)
-  projections = eltype(D.projections)[
-    by_idempotent[ZtoA(preimage(pi, one(codomain(pi))))]
-    for pi in DZ.projections
-  ]
-  return CentralSimpleDecomposition(DZ, ZtoA, projections,
-                                    Dict{Int, AlgAssExtMor}())
+  C = StructureConstantAlgebra{elem_type(eltype(components(DZ)))}
+  return CentralSimpleDecomposition(DZ, ZtoA,
+                                    Dict{Int, AlgAssHom{typeof(A), C}}())
 end
 
 @doc raw"""
@@ -113,7 +111,7 @@ Return the central simple algebra over the `i`-th center field, or over the
 field selected by the exact center projection `pi` belonging to `D`.
 """
 component(D::CentralSimpleDecomposition, i::Int) =
-  domain(_component_scalar_change(D, i))
+  codomain(projection(D, i))
 
 function component(D::CentralSimpleDecomposition, pi::AbsAlgAssToNfAbsMor)
   i = findfirst(p -> p === pi, D.center_decomposition.projections)
@@ -124,43 +122,72 @@ end
 @doc raw"""
     projection(D::CentralSimpleDecomposition, i::Int)
 
-Return the projection from the original algebra to `component(D, i)` as a
-homomorphism over the original scalar field.
+Return the cached `AlgAssHom` from the original algebra to `component(D, i)`.
+Its section embeds the component as the ideal cut out by its central
+idempotent.
 """
 function projection(D::CentralSimpleDecomposition, i::Int)
-  p = D.algebra_projections[i]
-  EtoB = _component_scalar_change(D, i)
-  return map_from_func(domain(p), domain(EtoB),
-                       x -> preimage(EtoB, p(x)),
-                       y -> preimage(p, EtoB(y)))
+  return get!(D.component_projections, i) do
+    _central_simple_projection(D.center_inclusion, center_projection(D, i))
+  end
 end
 
-function _component_scalar_change(D::CentralSimpleDecomposition, i::Int)
-  p = D.algebra_projections[i]
-  return get!(D.component_isomorphisms, i) do
-    B = codomain(p)
-    C, CtoB = center(B)
-    pi = center_projection(D, i)
-    K = codomain(pi)
-    ZtoA = D.center_inclusion
-    # Rows are images of the local center basis in the original algebra.
-    M = CtoB.mat*p.imat
-    local_fields = get_attribute(C, :field_product_decomposition)
-    q = isnothing(local_fields) ? nothing : only(local_fields.projections)
-    CtoK = if q !== nothing && codomain(q) === K &&
-              q.mat*pi.imat*ZtoA.mat == M
-      q
-    else
-      # Express the same basis in the global center and apply pi.
-      N = isdefined(ZtoA, :imat) ? M*ZtoA.imat :
-          solve(ZtoA.mat, M; side = :left)
-      N = N*pi.mat
-      AbsAlgAssToNfAbsMor(C, K, N, inv(N))
+function _central_simple_projection(ZtoA, pi)
+  A = codomain(ZtoA)
+  K, k = codomain(pi), base_ring(A)
+  lift(x) = ZtoA(preimage(pi, x))
+  # By Artin-Wedderburn, the center field K acts on the simple ideal e*A
+  # via its summand inclusion. The identity of this ideal is e.
+  e = lift(one(K))
+  ctx = FieldExtensionContext(K, k)
+  scalar_lifts = map(lift, basis(ctx))
+  d = length(scalar_lifts)
+  n = dim(A)
+  projected = representation_matrix(e)
+  ideal_dim = rank(projected)
+  m = divexact(ideal_dim, d)
+
+  S = zero_matrix(k, ideal_dim, n)
+  reduced = zero_matrix(k, ideal_dim, n)
+  pivots = zeros(Int, n)
+  B = elem_type(A)[]
+  r = 0
+  candidates = (_alg_ass_hom_from_coordinates(A, projected[j, :]) for j in 1:n)
+  for b in Iterators.flatten(((e,), candidates))
+    # The current k-row span is a K-space, so any nonzero K-multiple of b
+    # tests whether b extends the K-basis. Store each accepted block in the
+    # original coordinates, in the order of basis(ctx).
+    elem_to_mat_row!(S, r + 1, scalar_lifts[1]*b)
+    _add_row_to_rref!(reduced, S[r + 1, :], pivots, r + 1) || continue
+    for j in 2:d
+      elem_to_mat_row!(S, r + j, scalar_lifts[j]*b)
+      independent = _add_row_to_rref!(reduced, S[r + j, :], pivots, r + j)
+      @assert independent
     end
-    E, EtoB = __as_algebra_over_center(B, base_ring(B), K, CtoB, CtoK)
-    E.is_simple = 1
-    return EtoB
+    push!(B, b)
+    r += d
+    r == ideal_dim && break
   end
+  @assert r == ideal_dim
+
+  C = solve_init(S)
+  coordinates_over_center(c) =
+    elem_type(K)[preimage(ctx, c[(j - 1)*d + 1:j*d]) for j in 1:m]
+  mult_table = zeros_array(K, m, m, m)
+  row = zero_matrix(k, 1, n)
+  for i in 1:m, j in 1:m
+    elem_to_mat_row!(row, 1, B[i]*B[j])
+    coords = solve(C, row; side = :left)
+    mult_table[i, j, :] = coordinates_over_center(coords[1, :])
+  end
+  unit = zeros_array(K, m)
+  unit[1] = one(K)
+  E = StructureConstantAlgebra(K, mult_table, unit; check = false)
+  E.is_simple = 1
+
+  coords = solve(C, projected; side = :left)
+  M = matrix(K, [coordinates_over_center(coords[j, :]) for j in 1:n])
+  return AlgAssHom(A, E, ctx, M; section_matrix = S)
 end
 
 @doc raw"""
