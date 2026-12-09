@@ -114,6 +114,73 @@ import Hecke: divisor
     Ononmax = order(Ocan, M, one(kx))
     @test_throws ArgumentError class_group(Ononmax)
     @test_throws ArgumentError unit_group(Ononmax)
+    J = ideal(Ononmax, one(Ononmax))
+    @test_throws ArgumentError is_principal_with_data(J)
+    @test_throws ArgumentError is_principal_with_data(fractional_ideal(J))
+  end
+
+  @testset "Ideal principality with generators" begin
+    # Verify generators, their parents, and principality caching.
+    F, t = function_field(y^2 - x^2*y - 1; cached = false)
+    O = finite_maximal_order(F)
+    d = gen(base_ring(O))
+    b = O(t + F(2))
+    I = divexact(ideal(O, O(d) * b), d)
+    @test Hecke.has_princ_gen(I)
+    @test I.is_principal == 0
+    ok, a = is_principal_with_data(I)
+    @test ok
+    @test parent(a) === O
+    @test ideal(O, a) == I
+    @test Hecke.get_attribute(F, :_divisor_class_group) === nothing
+
+    Z = ideal(O, basis_matrix(ideal(O, zero(O))))
+    ok, a = is_principal_with_data(Z)
+    @test ok
+    @test parent(a) === O
+    @test iszero(a)
+    @test ideal(O, a) == Z
+    J = fractional_ideal(Z, d)
+    ok, f = is_principal_with_data(J)
+    @test ok
+    @test parent(f) === F
+    @test iszero(f)
+    @test f * O == J
+
+    I = ideal(O, [b])
+    @test !Hecke.has_princ_gen(I)
+    @test degree(divisor(I)) > 0
+    ok, a = is_principal_with_data(I)
+    @test ok
+    @test parent(a) === O
+    @test ideal(O, a) == I
+    @test I.is_principal == 1
+    @test Hecke.has_princ_gen(I)
+
+    C, mC = class_group(O)
+    P = mC(C[1])
+    J = fractional_ideal(P, d * minimum(P))
+    @test !is_integral(J)
+    @test is_principal_with_data(J) == (false, one(F))
+    @test P.is_principal == 2
+    @test is_principal_with_data(P) == (false, one(O))
+
+    M = identity_matrix(kx, 2)
+    M[2, 1] = x
+    S = order(O, M, one(kx))
+    @test S !== O
+    I = ideal(S, [S(t + F(2))])
+    J = fractional_ideal(S, basis_matrix(I), gen(base_ring(S)))
+    @test !is_integral(J)
+    ok, f = is_principal_with_data(J)
+    @test ok
+    @test parent(f) === F
+    @test f * S == J
+    @test !Hecke.has_princ_gen(I)
+    ok, a = is_principal_with_data(I)
+    @test ok
+    @test parent(a) === S
+    @test ideal(S, a) == I
   end
 
   @testset "Two free generators and trivial constant units" begin

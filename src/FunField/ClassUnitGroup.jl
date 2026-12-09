@@ -78,6 +78,61 @@ function class_group(O::FiniteFunctionFieldOrder)
 end
 
 @doc raw"""
+    is_principal_with_data(I::GenOrdIdl)
+    is_principal_with_data(I::GenOrdFracIdl)
+
+Test whether `I` is principal in a finite maximal order `O` of a finite
+separable extension of $k(x)$ with $k$ finite. Return `(true, a)` for a
+generator `a` of `I`, including zero for the zero ideal. For an integral
+ideal, `a` belongs to `O`. For a fractional ideal, `a` belongs to its
+ambient field. Return `(false, 1)` with the same parent if `I` is
+nonprincipal.
+"""
+function is_principal_with_data(
+  I::GenOrdIdl{<:Generic.AbsSimpleFunctionField{<:FinFieldElem},
+               <:PolyRing{<:FinFieldElem}}
+)
+  O = order(I)
+  F = field(O)
+  @req _is_separable(F) "Extension must be separable"
+  @req is_maximal(O) "Order must be maximal"
+  has_princ_gen(I) && return true, _princ_gen(I)
+  I.is_principal == 2 && return false, one(O)
+
+  a = if is_zero(I)
+    zero(O)
+  else
+    Ocan = finite_maximal_order(F)
+    D = divisor(_transport_finite_ideal(Ocan, I))
+    phi, mD = _infinite_place_class_map(F)
+    # Complete the finite divisor to a principal divisor using infinity places.
+    ok, v = has_preimage_with_preimage(phi, -preimage(mD, D))
+    if !ok
+      I.is_principal = 2
+      return false, one(O)
+    end
+    S = _infinite_places(F)
+    E = _factor_base_divisor(F, divisor.(S), v[eachindex(S)])
+    ok, f = is_principal_with_data(D + E)
+    @assert ok
+    O(f)
+  end
+
+  I.princ_gen = a
+  I.is_principal = 1
+  return true, a
+end
+
+function is_principal_with_data(
+  I::GenOrdFracIdl{<:Generic.AbsSimpleFunctionField{<:FinFieldElem},
+                   <:PolyRing{<:FinFieldElem}}
+)
+  ok, a = is_principal_with_data(numerator(I; copy = false))
+  ok || return false, one(field(order(I)))
+  return true, divexact(data(a), denominator(I; copy = false))
+end
+
+@doc raw"""
     unit_group(O::FiniteFunctionFieldOrder) -> FinGenAbGroup, Map
 
 Return the unit group of the finite maximal order `O` of a finite separable
