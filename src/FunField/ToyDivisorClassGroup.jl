@@ -9,12 +9,16 @@ end
 
 domain(m::DivisorClassGroupMap) = domain(m.smith)
 
+@attr Vector{GenOrdIdl{Generic.AbsSimpleFunctionField{T, U}, KInftyRing{T, U}}} function
+_infinite_places(F::Generic.AbsSimpleFunctionField{T, U}) where {T, U}
+  Oinf = infinite_maximal_order(F)
+  return [P for (P, _) in prime_decomposition(Oinf, gen(base_ring(Oinf)))]
+end
+
 # The first entry is a place of smallest degree above infinity. The degrees
 # here and in the search are relative to the exact constant field.
 function _divisor_class_factor_base(F, g, m0)
-  Oinf = infinite_maximal_order(F)
-  primes_at_infinity = prime_decomposition(Oinf, gen(base_ring(Oinf)))
-  infinite = [P for (P, _) in primes_at_infinity]
+  infinite = copy(_infinite_places(F))
   degrees_at_infinity = [divexact(degree(P), m0) for P in infinite]
   i = argmin(degrees_at_infinity)
   infinite[1], infinite[i] = infinite[i], infinite[1]
