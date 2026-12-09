@@ -83,7 +83,7 @@ function genus_representatives(L::QuadLat; max = inf, use_auto = true, use_mass 
 
   if rank(L) == 2
     if is_definite(L)
-      return _genus_representatives_binary_quadratic_definite(L; max, use_auto = true, use_mass = true)
+      return _genus_representatives_binary_quadratic_definite(L; max, use_auto, use_mass)
     else
       @req degree(base_ring(L)) == 1 "Binary indefinite quadratic lattices must be only over the rationals"
       return _genus_representatives_binary_quadratic_indefinite_rationals(L)
@@ -220,7 +220,7 @@ function spinor_genera_in_genus(L, mod_out)
   res = typeof(L)[ L ]
 
   for p in primes
-    N = only(neighbours(L, p; max = 1))
+    N = only(neighbours(L, p; max = 1, use_auto = is_definite(L)))
     pN = pseudo_matrix(N)
     for i in 1:length(res)
       pM = pseudo_matrix(res[i])
@@ -364,7 +364,8 @@ function spinor_norm(L, p)
   #@assert length(rels(S)) == 0
   W,_ = sub(V, append!(gens(V)[1:(ngens(V) - 1)], SN))
   #@assert length(rels(W)) == 0
-  if length(SN) == ngens(S) && ngens(W) == ngens(V) - 1 # this means SN + V[1:dim(V) -1] == V[1:dim(V) - 1]
+  # SN == S iff SN + S == S and SN has the order of S (gens need not be a basis)
+  if order(sub(V, SN)[1]) == order(S) && order(W) == order(S)
     fl = true
   else
     fl = false
@@ -1022,7 +1023,7 @@ function neighbours(L::QuadLat, p; call = stdcallback, use_auto = true, max = in
     x = Ref(h\(inv(hext(x[kk])))) .* x
     if e != 0
       x = Ref(1 + h\(hext((x[kk] - 1)//pi)) * pi) .* x
-      @assert valuation(x[kk] - 1, p) >= 2
+      @assert isone(x[kk]) || valuation(x[kk] - 1, p) >= 2
     end
 
     xF = matrix(F, 1, n, x) * form
@@ -1307,8 +1308,9 @@ function beli_correction!(L, G, JJ, steps, i, j, p)
   @assert length(steps[j]) in [1, 2]
   # if G[j] is two-dimensional, make sure that a norm generator is on the [1,1]
   # position:
-  if ncols(G[j]) == 2 && valuation(G[j][1, 1], p) > valuation(G[j][2, 2], p)
-    temp = JJ[steps[j][1]]
+  # (a diagonal entry may be zero, e.g. for a hyperbolic plane)
+  val_or_inf(x) = iszero(x) ? inf : valuation(x, p)
+  if ncols(G[j]) == 2 && val_or_inf(G[j][1, 1]) > val_or_inf(G[j][2, 2])
     swap_rows!(JJ, steps[j][1], steps[j][2])
     B = zero_matrix(base_ring(JJ), 2, ncols(JJ))
     for u in 1:ncols(JJ)
@@ -1351,7 +1353,7 @@ function beli_correction!(L, G, JJ, steps, i, j, p)
     # G[j][1,2] is always non-zero (or else the lattice would have been further
     # decomposed into two 1x1-lattices here)
 
-    @assert all(k -> valuation(w[k], p) >= 0, 1:ncols(w))
+    @assert all(k -> (iszero(w[k]) ? inf : valuation(w[k], p)) >= 0, 1:ncols(w))
     for u in 1:ncols(JJ)
       JJ[steps[j][1], u] = JJ[steps[j][1], u] + w[1] * JJ[steps[i][1],u] + w[2] * JJ[steps[i][2], u]
     end
@@ -1777,7 +1779,7 @@ function _genus_representatives_binary_quadratic_definite_helper(L::QuadLat; max
     end
   end
 
-  if max < inf && use_mass
+  if length(res) < max && use_mass
     @assert _mass == cur_mass
   end
 

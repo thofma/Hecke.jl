@@ -1191,3 +1191,185 @@ let
   G = genus_representatives(L)
   @test length(G) == 2
 end
+
+@testset "genus representatives: small ranks and options" begin
+  # rank one, binary lattices and the options max, use_mass and use_auto
+  K, _ = rationals_as_number_field()
+  L = quadratic_lattice(K, gram = K[3;])
+  @test length(genus_representatives(L)) == 1
+  @test_throws ArgumentError genus_representatives(L; max = 0)
+
+  # x^2 + 14y^2: class number 4, two genera of two classes each
+  L = quadratic_lattice(K, gram = K[1 0; 0 14])
+  R = genus_representatives(L)
+  @test length(R) == 2
+  @test all(M -> genus(M) == genus(L), R)
+  @test !is_isometric_with_isometry(R[1], R[2])[1]
+  @test length(genus_representatives(L; max = 1)) == 1
+  @test length(genus_representatives(L; max = 2)) == 2
+  @test length(genus_representatives(L; max = 3)) == 2
+  @test length(genus_representatives(L; use_mass = false)) == 2
+  # x^2 + 5y^2: class number 2, two genera of one class each
+  L = quadratic_lattice(K, gram = K[1 0; 0 5])
+  @test length(genus_representatives(L; max = 1)) == 1
+  @test length(genus_representatives(L; use_mass = false)) == 1
+
+  # x^2 + y^2 + 14z^2 has two classes in its genus
+  G = diagonal_matrix(ZZ.([1, 1, 14]))
+  L = quadratic_lattice(K, gram = change_base_ring(K, G))
+  n = length(genus_representatives(integer_lattice(; gram = G)))
+  @test n == 2
+  R = genus_representatives(L)
+  @test length(R) == n
+  @test all(M -> genus(M) == genus(L), R)
+  @test sum(1//automorphism_group_order(M) for M in R) == mass(L)
+  @test length(genus_representatives(L; use_mass = false)) == n
+  @test length(genus_representatives(L; use_auto = false)) == n
+  @test length(genus_representatives(L; max = 1)) == 1
+end
+
+@testset "genus representatives: comparison with integer lattices" begin
+  # the number of classes agrees with the one found for integer lattices
+  K, _ = rationals_as_number_field()
+  H = ZZ[0 1; 1 0]
+  # the indefinite genus of <1, -2, 64> consists of two spinor genera
+  for G in [diagonal_matrix(ZZ.([1, -2, 64])),
+            diagonal_matrix(ZZ.([1, 3, 9])), diagonal_matrix(ZZ.([1, 3, -9])),
+            diagonal_matrix(ZZ.([1, -7, 49])), ZZ[0 1 1; 1 0 1; 1 1 0],
+            diagonal_matrix(H, 2 * H), diagonal_matrix(ZZ[2 1; 1 2], ZZ[-4;])]
+    L = quadratic_lattice(K, gram = change_base_ring(K, G))
+    R = genus_representatives(L)
+    @test length(R) == length(genus_representatives(integer_lattice(; gram = G)))
+    @test all(M -> genus(M) == genus(L), R)
+  end
+end
+
+@testset "genus representatives: binary Jordan blocks at a ramified prime" begin
+  # indefinite lattices over QQ(sqrt(2)) with two binary dyadic Jordan blocks
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  H = K[0 1; 1 0]
+  B = K[a 1; 1 a]
+  for G in [diagonal_matrix(H, -B), diagonal_matrix(B, -H)]
+    L = quadratic_lattice(K, gram = G)
+    R = genus_representatives(L)
+    @test length(R) == 1
+    @test all(M -> genus(M) == genus(L), R)
+  end
+end
+
+@testset "neighbours" begin
+  # neighbours at dyadic and odd primes lie in the genus
+  Qx, x = polynomial_ring(QQ, "x")
+  K, _ = rationals_as_number_field()
+  OK = maximal_order(K)
+  p2 = prime_decomposition(OK, 2)[1][1]
+  p3 = prime_decomposition(OK, 3)[1][1]
+  A2 = K[2 1; 1 2]
+  lat(G) = quadratic_lattice(K, gram = G)
+  for (G, p, n) in [(diagonal_matrix(A2, A2), p2, 1),
+                    (2 * diagonal_matrix(A2, A2), p2, 1),
+                    (diagonal_matrix(A2, K[2 1; 1 4]), p2, 1),
+                    (3 * identity_matrix(K, 3), p3, 1),
+                    (diagonal_matrix(K.([1, 2, 7])), p3, 2)]
+    L = lat(G)
+    N = neighbours(L, p)
+    @test length(N) == n
+    @test all(M -> genus(M) == genus(L), N)
+    @test all(!is_isometric_with_isometry(N[i], N[j])[1]
+              for i in 1:n for j in 1:(i - 1))
+    @test length(neighbours(L, p; use_auto = false)) == n
+    @test length(neighbours(L, p; max = 1)) == 1
+  end
+  L = lat(identity_matrix(K, 3))
+  @test_throws ArgumentError neighbours(L, 6 * OK)
+  @test_throws ArgumentError neighbours(lat(diagonal_matrix(K.([1, 1, 3]))), p3)
+  @test_throws ArgumentError neighbours(lat(identity_matrix(K, 2)), p3)
+end
+
+@testset "absolute norms" begin
+  # absolute norms of fractional ideals of number fields and of algebras
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  OK = maximal_order(K)
+  @test absolute_norm(fractional_ideal(OK, K(3)//2)) == 9//4
+  @test absolute_norm(3 * maximal_order(quaternion_algebra(K, -1, -1))) == 3^8
+  @test absolute_norm(3 * maximal_order(quaternion_algebra(QQ, -1, -1))) == 3^4
+  # multiplying an ideal of an order by an ideal of the base ring
+  S, _ = StructureConstantAlgebra(quaternion_algebra(K, -1, -1))
+  I = 3 * maximal_order(S)
+  @test fractional_ideal(OK, K(3)//2) * I == (K(3)//2) * I
+end
+
+@testset "local multiplicative groups modulo squares" begin
+  # K_p^*/(K_p^*)^2 has order 8 for p = 2 and order 4 for odd p over QQ
+  K, _ = rationals_as_number_field()
+  OK = maximal_order(K)
+  els = K.([-1, 2, 3, 5, 6, -2, 7])
+  for (q, n) in [(2, 3), (3, 2)]
+    p = prime_decomposition(OK, q)[1][1]
+    V, g = Hecke.local_multiplicative_group_modulo_squares(p)
+    @test ngens(V) == n
+    @test all(a -> all(b -> g\(a * b) == g\(a) + g\(b), els), els)
+    @test all(a -> iszero(g\(a)) == is_local_square(a, p), els)
+    @test all(v -> g\(g(v)) == v, V)
+  end
+  p = prime_decomposition(OK, 2)[1][1]
+  V, g = Hecke.local_multiplicative_group_modulo_squares(p)
+  @test sprint(show, g) ==
+        "Map for local unit group modulo squares at the prime ideal <2>"
+  @test sprint(show, g; context = :supercompact => true) ==
+        "Map for local unit group modulo squares"
+  @test sprint(show, MIME"text/plain"(), g) ==
+        """Map for local unit group modulo squares
+          from (Z/2)^3
+          to number field of degree 1 over QQ
+        at the prime ideal <2>"""
+end
+
+@testset "genus representatives: hyperbolic planes at a ramified prime" begin
+  # Jordan blocks with a zero diagonal entry over QQ(sqrt(2)) (regression:
+  # the maximal norm splitting took the valuation of zero). The lattices
+  # contain a (scaled) hyperbolic plane at the prime over 2 and are
+  # unimodular at all odd primes, so their genus is a single class.
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  for G in [K[a 1 0 0; 1 0 0 0; 0 0 2 1; 0 0 1 0],
+            K[2 a 0 0; a 0 0 0; 0 0 2*a a; 0 0 a 0]]
+    L = quadratic_lattice(K, gram = G)
+    R = genus_representatives(L)
+    @test length(R) == 1
+    @test genus(R[1]) == genus(L)
+  end
+end
+
+@testset "spinor genera in a genus" begin
+  # x^2 + y^2 + 64z^2 and x^2 - 2y^2 + 64z^2 have two spinor genera in
+  # their genus, x^2 + 3y^2 + 9z^2 only one
+  K, _ = rationals_as_number_field()
+  OK = maximal_order(K)
+  for (D, n) in [([1, 1, 64], 2), ([1, -2, 64], 2), ([1, 3, 9], 1)]
+    L = quadratic_lattice(K, gram = diagonal_matrix(K.(D)))
+    S = Hecke.spinor_genera_in_genus(L, typeof(1 * OK)[])
+    @test length(S) == n
+    @test S[1] == L
+    @test all(M -> genus(M) == genus(L), S)
+    if is_definite(L)
+      @test all(!is_isometric_with_isometry(S[i], S[j])[1]
+                for i in 1:n for j in 1:(i - 1))
+    end
+  end
+end
+
+@testset "genus representatives: spinor norm equal to the units" begin
+  # the local spinor norm at the prime over 5 resp. 2 is the units
+  Qx, x = polynomial_ring(QQ, "x")
+  for (f, D, n) in [(x^2 - 5, [1, 3, 5], 6), (x^2 - 2, [1, 1, 2], 1)]
+    K, a = number_field(f, "a")
+    L = quadratic_lattice(K, gram = diagonal_matrix(K.(D)))
+    R = genus_representatives(L)
+    @test length(R) == n
+    @test all(M -> genus(M) == genus(L), R)
+    @test sum(1//automorphism_group_order(M) for M in R) == mass(L)
+  end
+end
