@@ -583,3 +583,49 @@ end
   @test Hecke.local_factor(L, p) == 30
   @test mass(L) == 135//16
 end
+
+@testset "Ramified dyadic mass in rank six" begin
+  # The missing factor q^(r - 1) - 1 is 3 here, with e - b odd.
+  K, s = quadratic_field(2)
+  D = diagonal_matrix([K[2+s 1; 1 4-2*s], identity_matrix(K, 4)])
+  L = quadratic_lattice(K; gram = D)
+  p, = only(prime_decomposition(base_ring(L), 2))
+  @test Hecke.local_factor(L, p) == 540
+  approx_mass = mass(L, 10)
+  @test contains(approx_mass, 253//768)
+  @test !contains(approx_mass, 253//2304)
+end
+
+@testset "Ramified dyadic mass with residue field of size four" begin
+  # Rank four already detects the missing factor when q = 4.
+  _, x = polynomial_ring(QQ, "x")
+  K, z = number_field(x^4 - 14*x^2 + 9, "z")
+  s = (z^3 - 11*z)/6
+  rho = (1 + z - s)/2
+  D = diagonal_matrix([K[1 1; 1 0], K[s 1; 1 4*rho/s]])
+  L = quadratic_lattice(K; gram = D)
+  p, = only(prime_decomposition(base_ring(L), 2))
+  @test Hecke.local_factor(L, p) == 2040
+end
+
+@testset "Ramified dyadic mass with even e - b" begin
+  # The chain gives local factor 240 for both types in each field (#2709).
+  _, x = polynomial_ring(QQ, "x")
+  K, t = number_field(x^3 + 2*x^2 - 2*x - 2, "t")
+  E, z = number_field(x^4 - 4*x^2 + 2, "z")
+  for (F, alpha, beta) in ((K, one(K), t), (E, z, z^2))
+    p, = only(prime_decomposition(maximal_order(F), 2))
+    for (u, v) in ((-4/alpha, zero(F)), (zero(F), 4/beta))
+      D = diagonal_matrix([F[alpha 1; 1 u], F[beta 1; 1 v]])
+      L = quadratic_lattice(F; gram = D)
+      @test Hecke.local_factor(L, p) == 240
+    end
+  end
+
+  u = 3 + t
+  D = diagonal_matrix([one(K), one(K), u, 5*u])
+  L = quadratic_lattice(K; gram = D)
+  p, = only(prime_decomposition(base_ring(L), 2))
+  @test mass(L) == 1215
+  @test Hecke.local_factor(rescale(L, t^2), p) == 240
+end
