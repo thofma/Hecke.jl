@@ -162,3 +162,111 @@ end
                             overstructure = D)
   @test Hecke._preimage(Hecke.id_hom(D), Z0) == Z0
 end
+
+# Test matrix-backed algebra maps with identity, twisted, and extended scalars.
+@testset "AlgAssHom" begin
+  @testset "Same base field" begin
+    _, t = polynomial_ring(QQ, "t")
+    A = associative_algebra(t^2)
+    B = associative_algebra(t^2)
+    M = QQ[1 0; 0 2]
+    S = inv(M)
+    f = Hecke.AlgAssHom(A, B, M; section_matrix = S)
+    @test domain(f) === A
+    @test codomain(f) === B
+    x, y = A(QQ.([3, -2])), B(QQ.([3, -4]))
+    @test (@inferred f(x)) == y
+    @test (@inferred image(f, x)) == y
+    @test (@inferred preimage(f, y)) == x
+    @test f(preimage(f, y)) == y
+    @test preimage(f, f(x)) == x
+    @test_throws ArgumentError f(one(B))
+    @test_throws ArgumentError preimage(f, one(A))
+
+    no_section = Hecke.AlgAssHom(A, B, M)
+    @test no_section(x) == y
+    @test_throws Hecke.AbstractAlgebra.NotImplementedError preimage(no_section, y)
+
+    @test_throws ArgumentError Hecke.AlgAssHom(A, B, 2*M)
+    bad = QQ[1 0; 1 1]
+    @test_throws ArgumentError Hecke.AlgAssHom(A, B, bad)
+    @test Hecke.AlgAssHom(A, B, bad; check = false)(one(A)) == one(B)
+
+    N = StructureConstantAlgebra(QQ, reshape(QQFieldElem[0], 1, 1, 1))
+    @test_throws ArgumentError Hecke.AlgAssHom(N, N, QQ[1;;]; check = false)
+    Z = zero_algebra(QQ)
+    T = zero_matrix(QQ, 0, 0)
+    z = Hecke.AlgAssHom(Z, Z, T; section_matrix = T)
+    @test z(zero(Z)) == zero(Z)
+    @test preimage(z, zero(Z)) == zero(Z)
+
+    G = group_algebra(QQ, abelian_group([2]); sparse = true, cached = false)
+    T = identity_matrix(QQ, 2)
+    g = Hecke.AlgAssHom(G, G, T; section_matrix = T)
+    @test g(zero(G)) == zero(G)
+    @test preimage(g, basis(G)[2]) == basis(G)[2]
+  end
+
+  @testset "Nonidentity embedding with the same field parent" begin
+    L, a = quadratic_field(2)
+    A = matrix_algebra(L, 2)
+    sigma = hom(L, L, -a)
+    ctx = Hecke.FieldExtensionContext(sigma)
+    M = identity_matrix(L, dim(A))
+    f = Hecke.AlgAssHom(A, A, ctx, M; section_matrix = M)
+    x = (1 + a)*basis(A)[2] + a*one(A)
+    y = (1 - a)*basis(A)[2] - a*one(A)
+    @test (@inferred f(x)) == y
+    @test (@inferred preimage(f, y)) == x
+    @test f(preimage(f, y)) == y
+    @test preimage(f, f(x)) == x
+  end
+
+  @testset "Projection onto a summand over an extension" begin
+    _, t = polynomial_ring(QQ, "t")
+    L, a = number_field(t^2 - 2, :a)
+    D = associative_algebra(t^2 - 2)
+    A = Hecke.direct_product(D, associative_algebra(t); task = :none)
+    B = matrix_algebra(L, 1)
+    ctx = Hecke.FieldExtensionContext(L, QQ)
+    M = matrix(L, 3, 1, [one(L), a, zero(L)])
+    S = QQ[1 0 0; 0 1 0]
+    f = Hecke.AlgAssHom(A, B, ctx, M; section_matrix = S)
+    y = (2 + 3*a)*one(B)
+    x = A(QQ.([2, 3, 5]))
+    e = basis(A)[1]
+    @test e^2 == e
+    @test e != one(A)
+    @test (@inferred f(x)) == y
+    @test preimage(f, one(B)) == e
+    @test f(preimage(f, y)) == y
+    @test preimage(f, f(x)) == e*x
+
+    @test_throws ArgumentError Hecke.AlgAssHom(A, B, M; check = false)
+    @test_throws ArgumentError Hecke.AlgAssHom(A, B, ctx, transpose(M);
+                                              check = false)
+    @test_throws ArgumentError Hecke.AlgAssHom(A, B, ctx, M;
+      section_matrix = transpose(S), check = false)
+    @test_throws ArgumentError Hecke.AlgAssHom(A, B, ctx, M;
+      section_matrix = L[1 0 0; 0 1 0], check = false)
+    @test_throws ArgumentError Hecke.AlgAssHom(A, B, ctx, M;
+      section_matrix = QQ[1 0 0; 0 0 0])
+    other_L, _ = number_field(t^2 - 2, :a; cached = false)
+    other_ctx = Hecke.FieldExtensionContext(other_L, QQ)
+    wrong_source = Hecke.FieldExtensionContext(L, L)
+    @test_throws ArgumentError Hecke.AlgAssHom(A, B, other_ctx, M; check = false)
+    @test_throws ArgumentError Hecke.AlgAssHom(A, B, wrong_source, M;
+                                              check = false)
+    @test_throws ArgumentError Hecke.AlgAssHom(A, B, ctx,
+      zero_matrix(other_L, 3, 1); check = false)
+
+    _, u = polynomial_ring(L, "u")
+    E = associative_algebra(u)
+    source = Hecke.direct_product(D, D; task = :none)
+    target = Hecke.direct_product(E, E; task = :none)
+    forward = L[1 0; a 0; 0 1; 0 a]
+    g = Hecke.AlgAssHom(source, target, ctx, forward;
+                        section_matrix = identity_matrix(QQ, 4))
+    @test preimage(g, target([1 + 3*a, 2 - a])) == source(QQ.([1, 3, 2, -1]))
+  end
+end
