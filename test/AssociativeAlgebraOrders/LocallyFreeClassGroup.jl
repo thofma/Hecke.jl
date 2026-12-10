@@ -33,12 +33,7 @@
   F, t = rational_function_field(GF(5), "t")
   AF = matrix_algebra(F, 1)
   OF = AlgebraOrders.order(AF, parent(numerator(t)), basis(AF))
-  err = try
-    locally_free_class_group(OF)
-  catch e
-    e
-  end
-  @test err isa MethodError && err.f === ray_class_group
+  @test is_trivial(locally_free_class_group(OF))
 end
 
 # Exponentiation produces locally free ideals from primes in each center component.

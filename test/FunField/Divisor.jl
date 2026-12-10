@@ -237,6 +237,25 @@ import Hecke: divisor
     check_not_principal(D)
   end
 
+  @testset "Principal divisors over an extended constant field" begin
+    # F = F_5(x)(sqrt(2)) = F_25(x).
+    k = GF(5)
+    kx, x = rational_function_field(k, :x; cached = false)
+    ky, y = polynomial_ring(kx, :y; cached = false)
+    F, _ = function_field(y^2 - 2; cached = false)
+
+    Dx = divisor(F(x))
+    @test !is_zero(Dx)
+    for D in (trivial_divisor(F), Dx)
+      @test degree(D) == 0
+      @test dimension(D) == 2
+      @test is_principal(D)
+      ok, f = @inferred is_principal_with_data(D)
+      @test ok
+      @test divisor(f) == D
+    end
+  end
+
     @testset "Algebraic function field over rationals (1)" begin
       kx, x = rational_function_field(QQ, :x; cached = false)
       ky, y = polynomial_ring(kx, :y; cached = false)

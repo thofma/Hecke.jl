@@ -494,7 +494,7 @@ end
 Return true if D is a principal divisor.
 """
 function is_principal(D::Divisor)
-  return degree(D) == 0 && dimension(D) == 1
+  return degree(D) == 0 && dimension(D) > 0
 end
 
 @doc raw"""
@@ -508,7 +508,7 @@ function is_principal_with_data(D::Divisor)
   degree(D) == 0 || return (false, one(F))
 
   RR = riemann_roch_space(D)
-  length(RR) == 1 || return (false, one(F))
+  isempty(RR) && return (false, one(F))
 
   return (true, inv(RR[1]))
 end

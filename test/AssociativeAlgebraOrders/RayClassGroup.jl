@@ -85,17 +85,23 @@ end
   for R in (parent(numerator(t)), localization(K, degree))
     O = maximal_order(AlgebraOrders.any_order(A, R))
     g = twosided_ideal(O, 1)
-    for compute in (() -> ray_class_group(g), () -> locally_free_class_group(O))
-      err = try
-        compute()
-      catch e
-        e
-      end
-      @test err isa MethodError && err.f === ray_class_group
-      if err isa MethodError && err.f === ray_class_group
-        P = order(only(err.args))
-        @test base_ring(P) === R
-        @test base_field(Hecke.field(P)) === K
+    D = Hecke.product_decomposition(O)
+    P = only(Hecke.components(D))
+    @test base_ring(P) === R
+    @test base_field(Hecke.field(P)) === K
+    if R isa PolyRing
+      G, m = ray_class_group(g)
+      @test is_trivial(G)
+      @test preimage(m, g) == zero(G)
+      @test is_trivial(locally_free_class_group(O))
+    else
+      for compute in (() -> ray_class_group(g), () -> locally_free_class_group(O))
+        err = try
+          compute()
+        catch e
+          e
+        end
+        @test err isa MethodError && err.f === ray_class_group
       end
     end
   end
