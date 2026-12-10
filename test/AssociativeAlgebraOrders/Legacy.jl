@@ -2,6 +2,7 @@
 @testset "Legacy order bridge over PIDs" begin
   for (R, K, p) in algebra_order_test_rings()
     A = matrix_algebra(K, 2)
+    @test Hecke.order_type(A, R) === Hecke.AlgAssAbsOrd{typeof(A), typeof(R)}
     C = lattice(A, R, basis(A))
     O = AlgebraOrders.order(C)
     f = Hecke.to_old_world(O)
