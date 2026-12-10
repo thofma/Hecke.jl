@@ -539,7 +539,7 @@ function root_sublattice(L::ZZLat; length::Vector{Int} = [1, 2], check::Bool=tru
   @req !check || is_integral(L) "L must be integral"
   @req !check || is_definite(L) "L must be definite"
   @req issubset(length, [1, 2]) "Root lengths must be in [1, 2]"
-  if is_negative_entry(gram_matrix(L),1,1)#is_negative_definite(L)
+  if rank(L) > 0 && is_negative_entry(gram_matrix(L),1,1)#is_negative_definite(L)
     L = rescale(L,-1; cached=false)
   end
   # it is a bit awkward, because short_vectors(L, lb, ub) is slower than
@@ -781,6 +781,7 @@ function _root_lattice_recognition_fundamental(L::ZZLat, fundamental_roots::Vect
   basis_matrices = ZZMatrix[]
   for c in comp
     g = c*G*transpose(c)
+    g[1,1] < 0 && (g = -g) # negative definite lattices
     g[1,1] > 2 && (g = divexact(2*g, g[1,1])) # roots of norm > 2
     ADE, perm = find_permutaton_and_ADE_type(g)
     push!(types, (ADE, nrows(c)))

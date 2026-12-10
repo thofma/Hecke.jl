@@ -71,3 +71,12 @@ end
   G = [matrix(K, 1, 1, [2])]
   @test line_orbits(G) == [([one(K)], 1)]
 end
+
+@testset "Line orbits corner cases" begin
+  # A single line over a non-prime field whose characteristic exceeds the
+  # UInt range, and the dimension limit over the field with two elements.
+  p = next_prime(ZZ(typemax(UInt)))
+  K, a = Native.finite_field(p, 2, "a")
+  @test line_orbits([matrix(K, 1, 1, [a])]) == [([one(K)], 1)]
+  @test_throws ErrorException line_orbits([identity_matrix(GF(2), 64)])
+end

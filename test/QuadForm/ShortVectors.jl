@@ -559,3 +559,256 @@ end
                                  reduce(vcat, vectors)))
   end
 end
+
+@testset "Short vectors corner cases" begin
+  # rank zero and negative definite lattices; the counts are compared with
+  # the theta series 1 + 6q + 6q^3 + 6q^4 + ... of A2
+  L0 = integer_lattice(; gram = zero_matrix(QQ, 0, 0))
+  @test kissing_number(L0) == 0
+  s, v = successive_minima_with_vectors(L0)
+  @test isempty(s) && isempty(v)
+  @test isempty(short_vectors(L0, 3))
+  @test isempty(collect(short_vectors_iterator(L0, 1, 3)))
+
+  A2m = rescale(root_lattice(:A, 2), -1)
+  G = gram_matrix(A2m)
+  for sv in (short_vectors(A2m, 8), collect(short_vectors_iterator(A2m, 8)),
+             short_vectors(A2m, 1, 8, Int))
+    @test [count(x -> x[2] == n, sv) for n in 2:2:8] == [3, 0, 3, 3]
+    @test all(sv) do (x, n)
+      w = matrix(QQ, 1, 2, x)
+      return (w * G * transpose(w))[1, 1] == -n
+    end
+  end
+
+  # all successive minima are attained by shortest vectors, but the basis
+  # 2e1 + e2, e1 of A2 does not consist of them
+  L = integer_lattice(; gram = ZZ[6 3; 3 2])
+  s, v = successive_minima_with_vectors(L)
+  @test s == [2, 2]
+  @test rank(matrix(ZZ, v)) == 2
+  @test all(x -> inner_product(ambient_space(L), QQ.(x), QQ.(x)) == 2, v)
+
+  # the face centered cubic packing has density pi/sqrt(18)
+  RR = real_field()
+  @test overlaps(density(root_lattice(:A, 3)), RR(pi) / sqrt(RR(18)))
+end
+
+@testset "Quadratic triples" begin
+  # the solutions of v*Q*v^T + 2*v*b + c <= 0 are compared with a brute
+  # force search, their distance to -Q^-1*b with a direct computation
+  Q = ZZ[2 1; 1 4]
+  b = ZZ[1; 3]
+  q(x, y) = 2 * x^2 + 2 * x * y + 4 * y^2 + 2 * (x + 3 * y)
+  QQQ = change_base_ring(QQ, Q)
+  p = -solve(QQQ, change_base_ring(QQ, b); side = :right)
+  function dist(v)
+    w = matrix(QQ, 2, 1, v) - p
+    return (transpose(w) * QQQ * w)[1, 1]
+  end
+  box = [(x, y) for x in -9:9 for y in -9:9]
+  for c in (-1, 2, 100)
+    sol = enumerate_quadratic_triples(Q, b, c)
+    @test issetequal(first.(sol),
+                     [ZZRingElem[x, y] for (x, y) in box if q(x, y) + c <= 0])
+    @test all(x -> x[2] == dist(x[1]), sol)
+    @test issetequal(sol, enumerate_quadratic_triples(
+                            QQQ, change_base_ring(QQ, b), QQ(c)))
+    sol = enumerate_quadratic_triples(Q, b, c; equal = true)
+    @test issetequal(first.(sol),
+                     [ZZRingElem[x, y] for (x, y) in box if q(x, y) + c == 0])
+  end
+  @test length(enumerate_quadratic_triples(Q, b, -1)) == 5
+  @test isempty(enumerate_quadratic_triples(Q, b, 100))
+  @test_throws ErrorException enumerate_quadratic_triples(Q, b, 1;
+                                                          algorithm = :foo)
+end
+
+@testset "Short vectors affine for Gram matrices" begin
+  # x = (a, b, c) in U + A1(-1) with x.v = a + b = 1 and x^2 = 2ab - 2c^2 = -2
+  # forces ab = c^2 - 1 <= 1/4, so c = +-1 and {a, b} = {0, 1}
+  G = ZZ[0 1 0; 1 0 0; 0 0 -2]
+  v = ZZ[1 1 0]
+  expected = [ZZ[1 0 1], ZZ[1 0 -1], ZZ[0 1 1], ZZ[0 1 -1]]
+  sol = short_vectors_affine(G, v, 1, -2)
+  @test issetequal(sol, expected)
+  @test issetequal(collect(short_vectors_affine_iterator(G, v, 1, -2)),
+                   expected)
+  GQ = change_base_ring(QQ, G)
+  vQ = change_base_ring(QQ, v)
+  @test issetequal(short_vectors_affine(GQ, vQ, 1, -2),
+                   [change_base_ring(QQ, x) for x in expected])
+  # 2(a + b) = 1 has no integral solution
+  @test isempty(short_vectors_affine(G, 2 * v, 1, -2))
+  @test isempty(short_vectors_affine(G, v, 1, -3))
+end
+
+@testset "Vectors of square and divisibility, brute force" begin
+  # compared with filtering the short vectors by their divisibility, also
+  # for non-integral squares and divisibilities and for negative squares
+  function brute(L, n, d)
+    res = Set{QQMatrix}[]
+    for (v, _) in short_vectors(L, QQ(abs(n)), QQ(abs(n)))
+      w = matrix(QQ, 1, rank(L), v)
+      if is_integral(divisibility(L, w * basis_matrix(L)) // d)
+        push!(res, Set([w, -w]))
+      end
+    end
+    return res
+  end
+  up_to_sign(l) = [Set([v[1], -v[1]]) for v in l]
+
+  L = integer_lattice(; gram = QQ[2 1; 1 4])
+  Lh = rescale(L, 1//2)
+  Lm = rescale(L, -1)
+  for (M, n, d) in [(L, 8, 2), (L, 8, 1), (L, 2, 1), (L, 2, 2),
+                    (Lh, 1//2, 1//2), (Lh, 1, 1//2), (Lh, 7//2, 1//2),
+                    (Lh, 4, 1), (Lh, 4, 1//2), (Lh, 2, 1//2), (Lm, -8, 2),
+                    (Lm, 8, 2), (Lm, -4, 1)]
+    l = vectors_of_square_and_divisibility(M, n, d)
+    @test issetequal(up_to_sign(l), brute(M, n, d))
+    @test all(x -> x[2] == abs(n), l)
+    GM = gram_matrix(ambient_space(M))
+    @test all(l) do (v, _, dv)
+      return abs((v * GM * transpose(v))[1, 1]) == abs(n) &&
+             dv == divisibility(M, v)
+    end
+    l2 = vectors_of_square_and_divisibility(M, Dict(d => [n]))
+    @test issetequal(up_to_sign(l2), brute(M, n, d))
+    @test all(x -> x[3] == divisibility(M, x[1] * basis_matrix(M)), l2)
+    l3 = vectors_of_square_and_divisibility(M, [(n, d)])
+    @test issetequal(up_to_sign(l3), up_to_sign(l2))
+  end
+  @test length(vectors_of_square_and_divisibility(L, 8, 2)) == 1
+  @test length(vectors_of_square_and_divisibility(Lh, 2, 1//2)) == 2
+  # the default divisibility is the scale
+  @test vectors_of_square_and_divisibility(Lh, 2) ==
+        vectors_of_square_and_divisibility(Lh, 2, 1//2)
+  l = vectors_of_square_and_divisibility(Lh, Dict(1//2 => [1, 2], 1 => [4]))
+  @test [(x[2], x[3]) for x in l] == [(1, 1//2), (2, 1//2), (2, 1//2), (4, 1)]
+
+  # a sublattice and the three coordinate systems
+  E6 = root_lattice(:E, 6)
+  A2 = lattice_in_same_ambient_space(E6, basis_matrix(E6)[1:2, :])
+  C = orthogonal_submodule(E6, A2)
+  lS = vectors_of_square_and_divisibility(E6, C, 12, 3)
+  lL = vectors_of_square_and_divisibility(E6, C, 12, 3;
+                                          coordinates_representation = :L)
+  la = vectors_of_square_and_divisibility(E6, C, 12, 3;
+                                          coordinates_representation = :ambient)
+  @test length(lS) == 9
+  @test all(x -> is_one(denominator(x[1])), lS)
+  @test [x[1] * basis_matrix(C) for x in lS] == first.(la) == first.(lL)
+  for (v, n, d) in la
+    @test (v * gram_matrix(E6) * transpose(v))[1, 1] == n == 12
+    @test divisibility(E6, v) == d == 3
+  end
+  for kw in [(; coordinates_representation = :S),
+             (; coordinates_representation = :L),
+             (; coordinates_representation = :ambient)]
+    l = vectors_of_square_and_divisibility(E6, C, Dict(3 => [12]); kw...)
+    @test l == vectors_of_square_and_divisibility(E6, C, 12, 3; kw...)
+  end
+
+  H = hyperbolic_plane_lattice()
+  A1 = root_lattice(:A, 1)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H, 2)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H, H, 2)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H, [(2, 1)])
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H, H, [(2, 1)])
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H,
+                                                                Dict(1 => [2]))
+  @test_throws ArgumentError vectors_of_square_and_divisibility(H, H,
+                                                                Dict(1 => [2]))
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L, A1, 2)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L, A1, [(2, 1)])
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L, A1,
+                                                                Dict(1 => [2]))
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L, 0)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L, 2, 0)
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L,
+                                                                Dict(0 => [2]))
+  @test_throws ArgumentError vectors_of_square_and_divisibility(L,
+                                                                Dict(1 => [0]))
+  @test_throws ErrorException vectors_of_square_and_divisibility(
+    L, 2; coordinates_representation = :foo)
+  @test_throws ErrorException vectors_of_square_and_divisibility(
+    L, Dict(1 => [2]); coordinates_representation = :foo)
+end
+
+@testset "Automorphisms and the targeted enumeration" begin
+  # O(A2 (x) E_n) has order |O(A2)| |O(E_n)| / 2, whatever the options of
+  # the enumeration of the vectors which look like basis vectors
+  A2 = gram_matrix(root_lattice(:A, 2))
+  options = [(;), (; search_invariant_subspace = true),
+             (; search_invariant_subspace = true, search_fixed_vectors = false)]
+  for (n, o) in [(6, 51840 * 2), (7, 2903040)]
+    G = kronecker_product(A2, gram_matrix(root_lattice(:E, n)))
+    for kw in options
+      L = integer_lattice(; gram = G, cached = false)
+      gens = automorphism_group_generators(L; kw...)
+      @test all(g -> g * G * transpose(g) == G, gens)
+      @test automorphism_group_order(L) == 6 * o
+    end
+  end
+
+  # Let M = A2 (x) E6, w of norm 33 and u = g + w/3 with g = omega (x) e in
+  # the dual of M, for a minimal vector omega of the dual of A2 and a root e.
+  # Then K = M + ZZ w + ZZ u has minimum 4 attained on M only, and O(K) is the
+  # stabilizer of the class of u in O(M) x O(ZZ w), which consists of the
+  # (a (x) b, +-1) with b(e) = +-e modulo sign, of order 12 * 2880 / 2.
+  # The vectors like u span an invariant plane in the sublattice N + M
+  # spanned by the minimal vectors of L = N + K, where N = [4 1; 1 4].
+  N = QQ[4 1; 1 4]
+  M = kronecker_product(A2, gram_matrix(root_lattice(:E, 6)))
+  B = identity_matrix(QQ, 15)
+  B[15, 3] = 2//3
+  B[15, 9] = 1//3
+  B[15, 15] = 1//3
+  G = B * block_diagonal_matrix([N, M, QQ[33;]]) * transpose(B)
+  @test minimum(integer_lattice(; gram = G)) == 4
+  for kw in options
+    L = integer_lattice(; gram = G, cached = false)
+    gens = automorphism_group_generators(L; kw...)
+    @test all(g -> g * G * transpose(g) == G, gens)
+    @test automorphism_group_order(L) == 4 * 17280
+  end
+
+  # A2 + A2(2) has the automorphism group O(A2) x O(A2)
+  G = ZZ[2 1 0 0; 1 2 0 0; 0 0 4 2; 0 0 2 4]
+  options = [(;), (; short_vectors_direct = true),
+             (; short_vectors_direct = true, search_fixed_vectors = false),
+             (; short_vectors_direct = true, search_invariant_subspace = true),
+             (; use_dual = true),
+             (; use_dual = true, search_fixed_vectors = false)]
+  for kw in options
+    L = integer_lattice(; gram = G, cached = false)
+    gens = automorphism_group_generators(L; kw...)
+    @test all(g -> g * G * transpose(g) == G, gens)
+    @test automorphism_group_order(L) == 144
+  end
+end
+
+@testset "Short vectors with condition, root part first" begin
+  # The vectors have the stated norms for all forms, the first form is the
+  # Gram matrix, and the basis vectors are among them up to sign.
+  for g in [ZZ[2 -1 0 0; -1 2 0 0; 0 0 2 1; 0 0 1 6],
+            ZZ[2 -1 0; -1 2 -1; 0 -1 4]]
+    L = integer_lattice(gram = g)
+    n = rank(L)
+    for sort in (:rank, :root), T in (Int, ZZRingElem)
+      V, grams, _ = Hecke.short_vectors_with_condition(T, L; sort)
+      @test grams[1] == g
+      @test all(V) do (v, nrms)
+        w = matrix(ZZ, 1, n, v)
+        all((w * grams[i] * transpose(w))[1, 1] == nrms[i]
+            for i in 1:length(grams))
+      end
+      for i in 1:n
+        e = zeros(T, n)
+        e[i] = 1
+        @test any(x -> x[1] == e || x[1] == -e, V)
+      end
+    end
+  end
+end

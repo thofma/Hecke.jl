@@ -212,6 +212,41 @@
       close_vectors_iterator(L, v, QQ(1); algorithm = :unknown))
   end
 
+  @testset "Algorithms and the zero lattice" begin
+    # all algorithms agree with a brute force search; the only vector of the
+    # zero lattice is at distance 0 from the empty target
+    L = root_lattice(:A, 2)
+    v = QQFieldElem[1//2, 0]
+    V = rational_span(L)
+    dist(x) = inner_product(V, QQFieldElem.(x) - v, QQFieldElem.(x) - v)
+    box = [ZZRingElem[a, b] for a in -4:4 for b in -4:4]
+    for (lb, ub) in [(0, 3//2), (1, 5//2)]
+      expected = [(x, dist(x)) for x in box if lb <= dist(x) <= ub]
+      for algorithm in (:default, :fincke_pohst, :embedding)
+        @test issetequal(close_vectors(L, v, lb, ub; algorithm), expected)
+        cv = [deepcopy(x) for x in
+              close_vectors_iterator(L, v, lb, ub; algorithm)]
+        @test issetequal(cv, expected)
+      end
+    end
+    @test length(close_vectors(L, v, 3//2; algorithm = :default)) == 4
+
+    L0 = integer_lattice(; gram = zero_matrix(QQ, 0, 0))
+    w = QQFieldElem[]
+    zero_vector = [(ZZRingElem[], QQ(0))]
+    for algorithm in (:default, :fincke_pohst, :embedding)
+      @test close_vectors(L0, w, 3; algorithm) == zero_vector
+      @test close_vectors(L0, w, 0, 3; algorithm) == zero_vector
+      @test isempty(close_vectors(L0, w, 1, 3; algorithm))
+      @test collect(close_vectors_iterator(L0, w, 3; algorithm)) == zero_vector
+      @test collect(close_vectors_iterator(L0, w, 0, 3; algorithm)) ==
+            zero_vector
+      @test isempty(collect(close_vectors_iterator(L0, w, 1, 3; algorithm)))
+    end
+    @test close_vectors(L0, w, 3, Int) == [(Int[], QQ(0))]
+    @test_throws ArgumentError close_vectors(L0, QQFieldElem[1], 3)
+  end
+
   # Test the legacy interface
 
   Q = matrix(QQ, 4,4,[1 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 1]);
@@ -220,4 +255,32 @@
   @test Hecke.closest_vectors(Q, L, c, sorting=true)[1] == [-2, -1, -1, -1]
   @test size(Hecke.closest_vectors(Q, L, c), 1) == 9
   @test Hecke.closest_vectors(Q, L, c, equal=true, sorting=true)[1] == [-2, -1, -1, -1]
+end
+
+@testset "Closest vectors, legacy interface" begin
+  # all lattice points within the given distance of a column vector,
+  # compared with a search in a box
+  L = integer_lattice(gram = QQ[2 1; 1 2])
+  G = gram_matrix(L)
+  v = QQ[1//3; 1//2]
+  for ub in QQ.([1//2, 1, 3])
+    cv = Hecke.closest_vectors(L, v, ub)
+    box = [ZZ.([x, y]) for x in -4:4 for y in -4:4]
+    near = filter(box) do w
+      d = matrix(QQ, 1, 2, w) - transpose(v)
+      return (d * G * transpose(d))[1, 1] <= ub
+    end
+    @test Set(cv) == Set(near)
+  end
+end
+
+@testset "Closest vectors in negative definite lattices" begin
+  # the closest vectors do not change when the form is negated: half of a
+  # root of A_2 lies between 0 and the root
+  v = QQFieldElem[1//2, 0]
+  for L in [root_lattice(:A, 2), rescale(root_lattice(:A, 2), -1)]
+    m, vs = Hecke._closest_vectors(L, v)
+    @test m == 1//2
+    @test issetequal(vs, [ZZ.([0, 0]), ZZ.([1, 0])])
+  end
 end

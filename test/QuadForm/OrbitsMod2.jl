@@ -59,3 +59,51 @@ end
 
 end
 
+
+@testset "Orbits mod 2: word types and stabilizers" begin
+  # integer matrices and the default word type: the swap of F_2^2
+  orbs = Hecke.orbmod2([[0 1; 1 0]])
+  @test sort(Int.(first.(orbs))) == [1, 1, 2]
+  @test sort(Int.(last.(orbs)))[[1, 3]] == [0, 3]
+
+  F = GF(2)
+  S4 = [F[0 1 0 0; 0 0 1 0; 0 0 0 1; 1 0 0 0],
+        F[0 1 0 0; 1 0 0 0; 0 0 1 0; 0 0 0 1]]
+  # planes in F_2^4 under S_4; there are 35 planes
+  @test sort(Int.(first.(Hecke.orbmod2_subspaces(S4, 2)))) ==
+        [3, 4, 4, 6, 6, 12]
+  res = Hecke.orbit_representatives_and_sizes_mod_2(S4, 2)
+  @test sort(last.(res)) == [3, 4, 4, 6, 6, 12]
+  @test all(r -> rref(r) == (2, r), first.(res))
+  # the zero subspace and the whole space are fixed by the whole group
+  for k in (0, 4), go in (nothing, 24)
+    res = Hecke.orbit_representatives_and_stabilizers_mod_2(S4, k;
+                                                            group_order = go)
+    @test length(res) == 1
+    rep, len, stab, ord = res[1]
+    @test len == 1 && ord == 24
+    @test rep == (k == 0 ? zero_matrix(F, 0, 4) : identity_matrix(F, 4))
+  end
+  # GL(3, 2) of order 168 is transitive on the 7 lines and the 7 planes
+  gl3 = [F[1 1 0; 0 1 0; 0 0 1], F[0 1 0; 0 0 1; 1 0 0]]
+  for k in 1:2
+    res = Hecke.orbit_representatives_and_stabilizers_mod_2(gl3, k)
+    @test length(res) == 1
+    rep, len, stab, ord = res[1]
+    @test len == 7 && ord == 24
+    @test all(s -> rref(rep * s)[2] == rep, stab)
+  end
+  # the word type is chosen by the dimension
+  for n in (16, 32)
+    @test Hecke.orbit_representatives_and_sizes_mod_2(
+            [identity_matrix(F, n)], 0) == [(zero_matrix(F, 0, n), 1)]
+  end
+  @test_throws ArgumentError Hecke.orbit_representatives_and_sizes_mod_2(
+    [identity_matrix(F, 64)], 0)
+  @test_throws ArgumentError Hecke.orbit_representatives_and_sizes_mod_2(
+    FqMatrix[], 1)
+  @test_throws ArgumentError Hecke.orbit_representatives_and_sizes_mod_2(
+    UInt16, FqMatrix[], 1)
+  @test_throws ArgumentError Hecke.orbit_representatives_and_sizes_mod_2(
+    [identity_matrix(GF(3), 2)], 1)
+end
