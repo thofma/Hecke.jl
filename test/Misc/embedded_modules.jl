@@ -6,4 +6,6 @@
   include("embedded_modules/Containment.jl")
   include("embedded_modules/Quotients.jl")
   include("embedded_modules/Map.jl")
+  include("embedded_modules/Local.jl")
+  include("embedded_modules/Adapters.jl")
 end

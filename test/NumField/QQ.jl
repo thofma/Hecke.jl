@@ -79,6 +79,14 @@ end
 
   check_primary_decomposition((2*3*5)^2*ZZ)
 
+  # Exact roots of integer ideals use the normalized generator.
+  @test root(J, 2) == 6*ZZ
+  @test root(J, 1) == J
+  @test root(0*ZZ, 2) == 0*ZZ
+  @test root(1*ZZ, 2) == 1*ZZ
+  @test_throws ArgumentError root(12*ZZ, 2)
+  @test_throws ArgumentError root(J, 0)
+
   I = QQ(1, 2)*ZZ
   @test I ==  ZZ * QQ(1, 2)
   J = 1//4 * ZZ

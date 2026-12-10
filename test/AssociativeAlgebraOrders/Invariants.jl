@@ -46,3 +46,53 @@
   @test normred(x) == ZZ(1)
   @test x*x == -one(O)
 end
+
+# Trace duals and denominators are computed in the coefficient lattice.
+@testset "Trace duals and denominators" begin
+  for (R, K, a) in (algebra_order_test_rings()...,
+      ((R, K, a) for (R, K, _, a) in algebra_order_dedekind_test_rings())...)
+    A = matrix_algebra(K, 2)
+    e11, e12 = A(K[1 0; 0 0]), A(K[0 1; 0 0])
+    e21, e22 = A(K[0 0; 1 0]), A(K[0 0; 0 1])
+    O = AlgebraOrders.order(A, R, [e11, e12, a*e21, e22])
+    D = Hecke.trace_dual(O)
+    @test base_ring(D) === O && is_left_ideal(D) && is_right_ideal(D)
+    @test Hecke.coefficient_lattice(D) == lattice(A, R, [e11, inv(a)*e12, e21, e22])
+    @test Hecke.denominator_ideal(D, O) == ideal(R, R(a))
+    @test Hecke.denominator_ideal(inv(a)*one(A), O) == ideal(R, R(a))
+    @test isone(Hecke.denominator_ideal(zero(A), O))
+  end
+
+  K, a = quadratic_field(-5)
+  R = maximal_order(K)
+  P = ideal(R, 2, R(1 + a))
+  C = fractional_ideal(P)
+  U = fractional_ideal(ideal(R, one(R)))
+  A = matrix_algebra(K, 2)
+  O = AlgebraOrders.order(lattice(A, R,
+    pseudo_matrix(R, identity_matrix(K, 4), [U, C, inv(C), U])))
+  @test !is_principal(P)
+  @test Hecke.denominator_ideal(basis(A)[2], O) == P
+  @test Hecke.coefficient_lattice(Hecke.trace_dual(O)) ==
+        AlgebraOrders.underlying_lattice(O)
+end
+
+
+# Dedekind discriminants are ideals and include both pseudo-basis coefficients.
+@testset "Dedekind order discriminants" begin
+  for (R, K, C, p) in algebra_order_dedekind_test_rings()
+    A = matrix_algebra(K, 2)
+    U = fractional_ideal(ideal(R, one(R)))
+    O = AlgebraOrders.order(lattice(A, R, pseudo_matrix(R,
+          identity_matrix(K, 4), [U, C, p*inv(C), U])))
+    @test (@inferred discriminant(O)) == ideal(R, R(p))^2
+    @test order(discriminant(O)) === R
+    S = AlgebraOrders.order(lattice(A, R, pseudo_matrix(R,
+          identity_matrix(K, 4), [U, C, inv(C), U])))
+    @test discriminant(S) == ideal(R, one(R))
+    @test discriminant(O) == Hecke.module_index(O, S)^2*discriminant(S)
+    if R isa Hecke.AbsNumFieldOrder
+      @test discriminant(O) == discriminant(codomain(Hecke.to_old_world(O)))
+    end
+  end
+end

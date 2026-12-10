@@ -227,6 +227,61 @@ end
   end
 end
 
+@testset "Field extension coordinates over finite fields" begin
+  # Check native prime bases, an embedded subfield, and a Frobenius twist.
+  K, a = finite_field(3, 2, :a; cached = false)
+  L, b = finite_field(3, 4, :b; cached = false)
+  sigma = Hecke.Nemo.embed(K, L)
+  native = Hecke.FieldExtensionContext(L, K)
+  embedded = Hecke.FieldExtensionContext(sigma)
+  @test basis(native) == basis(embedded) == [one(L), b]
+  @test image(native, sigma(a)*b) == [zero(K), a]
+  @test image(embedded, sigma(a)*b) == [zero(K), a]
+
+  frob(x) = x^3
+  frobenius = Hecke.Nemo.FinFieldMorphism(K, K, frob, frob)
+  twisted = Hecke.FieldExtensionContext(frobenius)
+  @test basis(twisted) == [one(K)]
+  @test image(twisted, a) == [frob(a)]
+  @test preimage(twisted, [a]) == frob(a)
+  @test image(Hecke.FieldExtensionContext(K, K), a) == [a]
+
+  P = Native.GF(3)
+  Px, x = P["x"]
+  relative = Hecke.RelFinField(x^2 + 1, :c)
+  @test_throws ArgumentError Hecke.FieldExtensionContext(relative, relative)
+
+  for (ctx, inclusion, v, t, w) in
+      ((native, sigma, [a, a + 1], a, b + 1),
+       (embedded, sigma, [a, a + 1], a, b + 1),
+       (twisted, frobenius, [a], a, a + 1))
+    u = preimage(ctx, v)
+    @test parent(u) === parent(w)
+    @test image(ctx, u) == v
+    coords = image(ctx, w)
+    @test all(s -> parent(s) === K, coords)
+    @test preimage(ctx, coords) == w
+    @test image(ctx, inclusion(t)*w + u) == [t*s for s in coords] + v
+    @test image(ctx, zero(w)) == fill(zero(K), length(v))
+  end
+
+  for (F, P) in ((Native.finite_field(3, 2)[1], Native.GF(3; cached = false)),
+                 (Native.finite_field(ZZ(3), 2)[1], Native.GF(ZZ(3))),
+                 (K, GF(3, 1, :p; cached = false)))
+    ctx = Hecke.FldToVecMor(F, P)
+    v = P.([2, 1])
+    w = gen(F) + 2
+    u = preimage(ctx, v)
+    @test u == w
+    @test parent(u) === F
+    coords = image(ctx, w)
+    @test coords == v
+    @test all(s -> parent(s) === P, coords)
+    @test preimage(ctx, coords) == w
+    @test image(ctx, F(2)*w) == [P(2)*s for s in coords]
+  end
+end
+
 @testset "SplittingField - FinField" begin
   k = GF(3)
   kt, t = k["t"]

@@ -980,6 +980,14 @@ end
     check_scaling(a*O, c)
   end
 
+  # A vector can generate a fractional ideal at finite places or at infinity.
+  u, v = a/F(x), inv(F(x + 1))
+  for O in (Ofin, Oinf)
+    @test fractional_ideal(O, [u, v, zero(F)]) == u*O + v*O
+    @test iszero(fractional_ideal(O, elem_type(F)[]))
+    @test_throws ArgumentError fractional_ideal(O, [zero(kx)])
+  end
+
   # check multiplication of "integral" ideal by the scalar in the base field
   I0 = ideal(Ofin, Ofin(x^2 + 1))
   @test @inferred(x*I0) isa Hecke.GenOrdFracIdl

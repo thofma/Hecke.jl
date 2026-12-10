@@ -31,6 +31,9 @@
       @test gcd(I, ideal(R, p^3)) == I
       @test I + ideal(R, p^3) == I
       @test intersect(I, ideal(R, p^3)) == ideal(R, p^3)
+      @test factor(I) == Dict(ideal(R, p) => 2)
+      @test isempty(factor(ideal(R, u)))
+      @test root(J, 2) == ideal(R, p)
     end
   end
 
@@ -39,6 +42,14 @@
 
     I = ideal(Kx, x)
     @test base_ring(I) === Kx
+    J = ideal(Kx, x + 1)
+    e, f = idempotents(I, J)
+    @test e + f == one(Kx)
+    @test iszero(rem(e, gen(I))) && iszero(rem(f, gen(J)))
+    @test idempotents([I, J]) == [f, e]
+    @test idempotents([I]) == [one(Kx)]
+    @test_throws ArgumentError idempotents(typeof(I)[])
+    @test_throws ArgumentError idempotents(I, I)
     @test I == ideal(Kx, x, x^2, 0)
     @test I == ideal(Kx, [x, x^2, 0])
     @test ideal(Kx, one(Kx)) == ideal(Kx, x, 1)
@@ -89,6 +100,17 @@
     @test is_one(I1)
     @test !is_maximal(I1)
     @test !is_prime(I1)
+    @test factor(I^2*ideal(Kx, x + 1)^3) == Dict(I => 2, ideal(Kx, x + 1) => 3)
+    @test isempty(factor(I1))
+    @test_throws ArgumentError factor(I0)
+
+    # Exact roots divide every prime exponent by the root degree.
+    P = I*ideal(Kx, x + 1)
+    @test root(P^3, 3) == P
+    @test root(I0, 2) == I0
+    @test root(I1, 2) == I1
+    @test_throws ArgumentError root(I^2*ideal(Kx, x + 1)^3, 2)
+    @test_throws ArgumentError root(I1, -1)
   end
 
   for K in [QQ, k, GF(2)]
@@ -136,6 +158,7 @@
     @test is_one(I)
     @test !is_maximal(I)
     @test !is_prime(I)
+    @test isempty(factor(I))
 
     # zero ideal
     @test is_zero(J)

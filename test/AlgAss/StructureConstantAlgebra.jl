@@ -44,6 +44,21 @@ function test_alg_morphism_char_p(A, B, AtoB)
   end
 end
 
+# Native function-field models retain their field maps, including inseparability.
+@testset "Function-field structure constant algebras" begin
+  F, t = rational_function_field(GF(3), "t")
+  _, x = polynomial_ring(F, "x")
+  L, _ = function_field(x^3 - t)
+  A, m = structure_constant_algebra(L)
+  @test base_ring(A) === F
+  @test dim(A) == degree(L)
+  @test m(one(A)) == one(L)
+  @test m(A[2]) == gen(L)
+  for a in basis(A)
+    @test preimage(m, m(a)) == a
+  end
+end
+
 @testset "Associative algebras" begin
 
   # creation

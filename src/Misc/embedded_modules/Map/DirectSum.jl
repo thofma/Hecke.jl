@@ -3,7 +3,7 @@ function _direct_sum_matrix(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PID})
 end
 
 function _direct_sum_matrix(M::EmbeddedModule{_DD}, N::EmbeddedModule{_DD})
-  B, C = basis_matrix(M), basis_matrix(N)
+  B, C = basis_pmatrix(M), basis_pmatrix(N)
   A = Hecke.block_diagonal_matrix([matrix(B), matrix(C)])
   I = vcat(Hecke.coefficient_ideals(B), Hecke.coefficient_ideals(C))
   return Hecke.pseudo_matrix(ring(M), A, I)

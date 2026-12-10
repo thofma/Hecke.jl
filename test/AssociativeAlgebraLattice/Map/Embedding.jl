@@ -68,7 +68,7 @@ end
   equal_inc = Hecke.inclusion_map(P, L)
   z = P((1 + a)*(B[1] + B[2]))
   @test is_bijective(equal_inc)
-  @test coordinates(equal_inc(z)) == elem_type(K)[1 + a, 1 + a]
+  @test pseudo_coordinates(equal_inc(z)) == elem_type(K)[1 + a, 1 + a]
   @test preimage(equal_inc, equal_inc(z)) == z
   @test_throws ArgumentError hom(L, L, [f(x)])
   @test_throws ArgumentError hom(L, L, [f(x) => f(x)])

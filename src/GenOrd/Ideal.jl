@@ -303,6 +303,8 @@ function Hecke.basis(A::GenOrdIdl; copy::Bool = true)
   end
 end
 
+Hecke.gens(A::GenOrdIdl) = basis(A)
+
 
 ###########################################################################################
 #
@@ -864,6 +866,17 @@ function Hecke.factor(A::GenOrdIdl{S, T}) where {S, T}
     end
   end
   return primes
+end
+
+@doc raw"""
+    root(I::GenOrdIdl, n::Int)
+
+Return the exact `n`-th root of `I` in its maximal order. Require `n > 0`
+and throw an `ArgumentError` if the root does not exist.
+"""
+function Hecke.root(I::GenOrdIdl, n::Int)
+  @req is_maximal(order(I)) "The coefficient order must be maximal"
+  return _root_from_ideal_factorization(I, n)
 end
 
 # For the Dedekind-Kummer criterion we need to consider the local (at p) defining polynomial f.

@@ -6,4 +6,12 @@
   include("AssociativeAlgebraOrders/Multipliers.jl")
   include("AssociativeAlgebraOrders/Invariants.jl")
   include("AssociativeAlgebraOrders/Ideals.jl")
+  include("AssociativeAlgebraOrders/Map.jl")
+  include("AssociativeAlgebraOrders/Quotients.jl")
+  include("AssociativeAlgebraOrders/MaximalOrder.jl")
+  include("AssociativeAlgebraOrders/Decompose.jl")
+  include("AssociativeAlgebraOrders/Local.jl")
+  include("AssociativeAlgebraOrders/Legacy.jl")
+  include("AssociativeAlgebraOrders/RayClassGroup.jl")
+  include("AssociativeAlgebraOrders/LocallyFreeClassGroup.jl")
 end

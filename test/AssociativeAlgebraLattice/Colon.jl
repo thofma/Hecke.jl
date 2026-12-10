@@ -90,10 +90,19 @@
   O = maximal_order(K)
   A = matrix_algebra(K, 2)
   L = Hecke.lattice(A, O, identity_matrix(K, dim(A)))
-  @test_throws ArgumentError colon(L, L)
+  @test colon(L, L) == L
+  @test colon(L, L; side = :right) == L
 
   A = StructureConstantAlgebra(QQ, reshape(QQFieldElem[0], 1, 1, 1))
   L = Hecke.lattice(A, ZZ, basis(A))
   @test !Hecke.has_one(A)
   @test_throws ArgumentError colon(L, L)
+  @test_throws ArgumentError is_invertible(L)
+  @test_throws ArgumentError inv(L)
+
+  A = matrix_algebra(QQ, 2)
+  V = Hecke.Amodule(A, matrix.(basis(A)))
+  L = Hecke.lattice(V, ZZ, identity_matrix(QQ, 2))
+  @test_throws ArgumentError is_invertible(L)
+  @test_throws ArgumentError inv(L)
 end

@@ -1,3 +1,13 @@
+# Relative integral closure over an explicit coefficient order is unsupported.
+@testset "Relative integral closure" begin
+  K, _ = quadratic_field(-5)
+  _, x = polynomial_ring(K, "x")
+  L, _ = number_field(x^2 - 2, "b")
+  for R in (maximal_order(K), maximal_order(Hecke.GenOrd(ZZ, K)))
+    @test_throws MethodError integral_closure(R, L)
+  end
+end
+
 @testset "NumFieldOrder" begin
   x = polynomial_ring(QQ, "x", cached = false)[2]
   K, a = number_field(x^2+1, check = false, cached = false)

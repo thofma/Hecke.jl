@@ -12,6 +12,35 @@
   @test unit(fac) * prod(p^e for (p, e) in fac) == f
   @test all(isone(degree(p)) for (p, _) in fac)
 
+  # In characteristic two, shifting by a alone leaves this norm repeated.
+  let
+    kt, t = rational_function_field(GF(2), :t)
+    K, a = function_field(t*polynomial(kt, [t^3 + t + 1, 1, 1]))
+    _, y = polynomial_ring(K, :y)
+    N = norm(y - a)
+    z = gen(parent(N))
+    @test N == z^2 + z + t^3 + t + 1
+    f = y*(y - 1)
+    N = norm(f)
+    z = gen(parent(N))
+    @test N == (z*(z - 1))^2
+    fac = factor(f)
+    @test evaluate(fac) == f
+    @test length(fac) == 2
+    @test all(isone(degree(p)) && isone(e) for (p, e) in fac)
+  end
+
+  # Characteristic five allows every division for a norm of degree four.
+  let
+    kt, t = rational_function_field(GF(5), :t)
+    _, x = polynomial_ring(kt, :x)
+    K, a = function_field(x^2 - t)
+    _, y = polynomial_ring(K, :y)
+    N = norm((y - a)*(y - 1))
+    z = gen(parent(N))
+    @test N == (z^2 - t)*(z - 1)^2
+  end
+
   # The factors of the norm need not be monic over a rational function field.
   Qt, = rational_function_field(QQ, :t)
   Qtx, x = Qt[:x]

@@ -212,6 +212,19 @@
     @test preimage(BtoA, x) == x
   end
 
+  # Restriction to a rational function field uses relative power coordinates.
+  let
+    kt, t = rational_function_field(GF(2), :t; cached = false)
+    K, a = function_field(polynomial(kt, [t^3 + t + 1, 1, 1]))
+    A = matrix_algebra(K, 2)
+    B, f = restrict_scalars(A, kt)
+    @test base_ring(B) === kt && dim(B) == 2*dim(A)
+    @test f(one(B)) == one(A)
+    x, y = A(K[a inv(K(t)); 1 0]), A(K[0 1; a 1])
+    @test f(preimage(f, x)) == x
+    @test preimage(f, x*y) == preimage(f, x)*preimage(f, y)
+  end
+
   G = small_group(5, 1);
   QG = QQ[G];
   idems = @inferred central_primitive_idempotents(QG)

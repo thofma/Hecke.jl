@@ -44,7 +44,13 @@ function _tmp_mat_overring(M::EmbeddedModule, r::Int = 1)
   end
 end
 
-generator_matrix(M::EmbeddedModule{_PID, RingType, OverringType}) where {RingType, OverringType} = M.generator_matrix
+function generator_matrix(M::EmbeddedModule{_PID, R, K}) where {R, K}
+  return M.generator_matrix::dense_matrix_type(K)
+end
+
+function generator_matrix(M::EmbeddedModule{_DD, R, K}) where {R, K}
+  return M.generator_matrix::Hecke.pseudo_matrix_type(R, K)
+end
 
 generator_matrix(M) = M.generator_matrix
 
@@ -74,9 +80,17 @@ end
 
 basis_matrix_components(M::EmbeddedModule{_PID, RingType, OverringType}) where {RingType, OverringType} = (basis_matrix_numerator(M), M.denominator)::Tuple{dense_matrix_type(RingType), elem_type(RingType)}
 
-function basis_matrix(M::EmbeddedModule{_DD, RingType, OverringType}) where {RingType, OverringType}
-  if isdefined(M, :basis_matrix)
-    return M.basis_matrix::Hecke.pseudo_matrix_type(RingType, OverringType)
+@doc raw"""
+    basis_pmatrix(M::EmbeddedModule{_DD})
+
+Return a pseudo-basis matrix of `M`. Its rows `b[i]` and coefficient ideals
+`I[i]` describe `M` as the direct sum of the modules `I[i]*b[i]`.
+The returned pseudo-matrix is shared with `M` and must not be modified.
+"""
+function basis_pmatrix(M::EmbeddedModule{_DD, RingType, OverringType}) where
+                       {RingType, OverringType}
+  if isdefined(M, :basis_pmatrix)
+    return M.basis_pmatrix::Hecke.pseudo_matrix_type(RingType, OverringType)
   end
   N = Hecke.pseudo_hnf(generator_matrix(M), :lowerleft)
   # trim myself :(
@@ -87,10 +101,21 @@ function basis_matrix(M::EmbeddedModule{_DD, RingType, OverringType}) where {Rin
   else
     N = sub(N, k:nrows(N), 1:ncols(N))
   end
-  M.basis_matrix = N
-  return N
+  M.basis_pmatrix = N
+  return M.basis_pmatrix::Hecke.pseudo_matrix_type(RingType, OverringType)
 end
 
+function basis_matrix(M::EmbeddedModule{_DD})
+  throw(ArgumentError("Use basis_pmatrix for Dedekind modules"))
+end
+
+@doc raw"""
+    basis_matrix(M::EmbeddedModule{_PID})
+
+Return the matrix over `overring(M)` whose rows form a basis of `M` over
+`ring(M)`. The returned matrix is shared with `M` and must not be modified.
+Throw an error for Dedekind modules; use `basis_pmatrix` instead.
+"""
 function basis_matrix(M::EmbeddedModule{_PID, RingType, OverringType}) where {RingType, OverringType}
   if isdefined(M, :basis_matrix)
     return M.basis_matrix::dense_matrix_type(OverringType)
@@ -126,17 +151,40 @@ function basis(M::EmbeddedModule{_PID}; copy::Bool = true)
   return copy ? deepcopy(b) : b
 end
 
+Hecke.gens(M::EmbeddedModule{_PID}) = basis(M)
+
+function Hecke.gens(M::EmbeddedModule{_DD})
+  P = basis_pmatrix(M)
+  K = overring(M)
+  result = elem_type(M)[]
+  for (i, I) in enumerate(Hecke.coefficient_ideals(P))
+    for a in _coefficient_ideal_generators(I)
+      c = zeros_array(K, rank(M))
+      c[i] = K(a)
+      push!(result, _element_from_coordinates(M, c; check = false))
+    end
+  end
+  return result
+end
+
+_coefficient_ideal_generators(I) = Hecke.gens(I)
+_coefficient_ideal_generators(I::Hecke.GenOrdFracIdl) = basis(I)
+
 function _basis_coordinates_in_generators(A::MatElem)
   # TODO: Improve this by using a normal form with a transformation matrix.
   R = base_ring(A)
   return can_solve_with_solution(A, Hecke.identity_matrix(R, ncols(A)); side = :left)
 end
 
-function basis_matrix_inverse(N)
+function basis_matrix_inverse(N::EmbeddedModule{_PID})
   if !isdefined(N, :basis_matrix_inverse)
     N.basis_matrix_inverse = inv(basis_matrix(N))
   end
   return N.basis_matrix_inverse::dense_matrix_type(overring(N))
+end
+
+function basis_matrix_inverse(M::EmbeddedModule{_DD})
+  throw(ArgumentError("Use inv(matrix(basis_pmatrix(M))) for Dedekind modules"))
 end
 
 function set_basis_matrix_inverse(N, M)
@@ -145,17 +193,28 @@ function set_basis_matrix_inverse(N, M)
   return N.basis_matrix_inverse::dense_matrix_type(overring(N))
 end
 
-function set_basis_matrix(N, M)
+function set_basis_matrix(N::EmbeddedModule{_PID}, M)
   @assert !isdefined(N, :basis_matrix)
   N.basis_matrix = M
   return N.basis_matrix::dense_matrix_type(overring(N))
 end
 
-function set_basis_matrix(N::EmbeddedModule{_DD, RingType, OverringType}, M::PMat) where {RingType, OverringType}
-  @assert !isdefined(N, :basis_matrix)
-  N.basis_matrix = M
-  return N.basis_matrix::Hecke.pseudo_matrix_type(RingType, OverringType)
+function set_basis_matrix(N::EmbeddedModule{_DD}, M)
+  throw(ArgumentError("Use set_basis_pmatrix for Dedekind modules"))
 end
+
+function set_basis_pmatrix(N::EmbeddedModule{_DD, R, K}, B::PMat) where {R, K}
+  @assert !isdefined(N, :basis_pmatrix)
+  N.basis_pmatrix = B
+  return N.basis_pmatrix::Hecke.pseudo_matrix_type(R, K)
+end
+
+# Backend algorithms retain the complete presentation, including row ideals.
+_basis_data(M::EmbeddedModule{_PID}) = basis_matrix(M)
+_basis_data(M::EmbeddedModule{_DD}) = basis_pmatrix(M)
+
+_set_basis_data(M::EmbeddedModule{_PID}, B) = set_basis_matrix(M, B)
+_set_basis_data(M::EmbeddedModule{_DD}, B) = set_basis_pmatrix(M, B)
 
 function set_basis_matrix_components(M::EmbeddedModule, B, d)
   M.basis_matrix_numerator = B
@@ -195,7 +254,7 @@ end
 
 function rank(M::EmbeddedModule{_DD})
   if M.rank == -1
-    M.rank = nrows(basis_matrix(M))
+    M.rank = nrows(basis_pmatrix(M))
   end
   return M.rank
 end
@@ -217,6 +276,10 @@ function embedded_module(R::Ring, S::Ring, M#=::MatrixElem or PMat=#; overstruct
     B = base_ring(M) === S ? M : change_base_ring(S, M)
     C = [Hecke.fractional_ideal(ideal(R, one(R))) for _ in 1:nrows(B)]
     M = Hecke.pseudo_matrix(R, B, C)
+  elseif M isa MatElem && _ring_type(R) === _PID &&
+         !(M isa dense_matrix_type(S))
+    # Materialize views before caching the generating or basis matrix.
+    M = matrix(S, M)
   end
 
   if base_ring(M) === S || _ring_type(R) === _DD
@@ -226,7 +289,7 @@ function embedded_module(R::Ring, S::Ring, M#=::MatrixElem or PMat=#; overstruct
   end
 
   if is_basis_matrix
-    set_basis_matrix(N, M)
+    _set_basis_data(N, M)
   end
 
   if inverse !== nothing
@@ -249,6 +312,8 @@ function _check_compatible(M::EmbeddedModule, N::EmbeddedModule)
 end
 
 is_known(::typeof(basis_matrix), M::EmbeddedModule) = isdefined(M, :basis_matrix)
+is_known(::typeof(basis_pmatrix), M::EmbeddedModule) =
+  isdefined(M, :basis_pmatrix)
 
 is_known(::typeof(index_multiple), M::EmbeddedModule) = isdefined(M, :index_multiple)
 
@@ -257,8 +322,8 @@ is_known(::typeof(index_multiple), M::EmbeddedModule) = isdefined(M, :index_mult
 has_full_rank(M::EmbeddedModule) = rank(M) == ambient_rank(M)
 
 function _short_generator_matrix(M::EmbeddedModule)
-  if is_known(basis_matrix, M)
-    return basis_matrix(M)
+  if is_known(basis_matrix, M) || is_known(basis_pmatrix, M)
+    return _basis_data(M)
   else
     return generator_matrix(M)
   end

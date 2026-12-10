@@ -61,7 +61,7 @@
       y = V([c, one(F)])
       x = preimage(f, y)
       @test parent(x) === M
-      @test all(i -> coordinates(x)[i] in ideals[i], 1:2)
+      @test all(i -> pseudo_coordinates(x)[i] in ideals[i], 1:2)
       @test Hecke.ambient_coordinates(x) in M
       @test f(x) == y
     end
@@ -229,7 +229,7 @@ end
   @test_throws ArgumentError Hecke.quotient_vector_space(M, p2)
 
   line = Hecke.embedded_module(O, K, K[1 0])
-  higher = Hecke.embedded_module(O, K, p^2 * Hecke.basis_matrix(M))
+  higher = Hecke.embedded_module(O, K, p^2 * Hecke.basis_pmatrix(M))
   larger = Hecke.embedded_module(O, K, K[1//2 0; 0 1])
   incompatible = Hecke.embedded_module(O, K, identity_matrix(K, 3))
   for N in (line, higher, larger, incompatible)
@@ -296,7 +296,7 @@ end
         y = U([c for _ in 1:dim(U)])
         x = preimage(h, y)
         @test parent(x) === M
-        @test all(t -> t in J, coordinates(x))
+        @test all(t -> t in J, pseudo_coordinates(x))
         @test Hecke.ambient_coordinates(x) in M
         @test h(x) == y
       end

@@ -1,3 +1,38 @@
+# Choose actual lattice elements spanning its fraction-field span. For a
+# pseudo-basis, one nonzero element of each coefficient ideal suffices.
+function _lattice_spanning_elements(L::AssociativeAlgebraLattice)
+  if _ring_type(coefficient_ring(L)) === _PID
+    return basis(L)
+  end
+  B = elem_type(ambient_space(L))[]
+  for p in pseudo_basis(L)
+    I = fractional_ideal(p)
+    C = I isa NumFieldOrderFractionalIdeal ? absolute_basis(I) : basis(I)
+    push!(B, first(C)*element(p))
+  end
+  return B
+end
+
+function _check_lattice_map_action(L::AssociativeAlgebraLattice,
+                                   N::AssociativeAlgebraLattice,
+                                   f::EmbeddedModuleMap)
+  O = base_ring(L)
+  O === coefficient_ring(L) && return nothing
+  C, D = coefficient_lattice(L), coefficient_lattice(N)
+  g = AssociativeAlgebraLatticeMap(C, D, f; check = false)
+  B = C.(_lattice_spanning_elements(C))
+  sides = L.side === :twosided ? (:left, :right) : (L.side,)
+  # Coefficient-linear maps extend to the fraction field, so commutation on
+  # spanning elements of the order and source lattice suffices.
+  P = AssociativeAlgebraOrders.underlying_lattice(O)
+  for side in sides, a in _lattice_spanning_elements(P)
+    h = compose(multiplication_map(C, a; side), g)
+    k = compose(g, multiplication_map(D, a; side))
+    @req all(x -> h(x) == k(x), B) "The map does not respect the order action"
+  end
+  return nothing
+end
+
 domain(f::AssociativeAlgebraLatticeMap) = f.domain
 
 codomain(f::AssociativeAlgebraLatticeMap) = f.codomain
@@ -38,14 +73,14 @@ end
 
 function kernel(f::AssociativeAlgebraLatticeMap)
   L = domain(f)
-  return lattice(algebra(L), base_ring(L), kernel(underlying_map(f)))
+  return _lattice_like(L, kernel(underlying_map(f)))
 end
 
 image(f::AssociativeAlgebraLatticeMap) = image(underlying_map(f))
 
 function image(f::AssociativeAlgebraLatticeMap{<:AssociativeAlgebraLattice, <:AssociativeAlgebraLattice})
   N = codomain(f)
-  return lattice(algebra(N), base_ring(N), image(underlying_map(f)))
+  return _lattice_like(N, image(underlying_map(f)))
 end
 
 is_injective(f::AssociativeAlgebraLatticeMap) = is_injective(underlying_map(f))
@@ -65,7 +100,7 @@ end
 
 function AbstractAlgebra.show_map_data(io::IO, f::AssociativeAlgebraLatticeMap)
   L = domain(f)
-  _ring_type(base_ring(L)) === _PID || return nothing
+  _ring_type(coefficient_ring(L)) === _PID || return nothing
   B = basis(L; copy = false)
   isempty(B) && return nothing
   io = pretty(io)
