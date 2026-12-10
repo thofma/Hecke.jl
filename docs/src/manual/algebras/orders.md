@@ -6,6 +6,11 @@ DocTestSetup = Hecke.doctestsetup()
 
 # [Orders in associative algebras](@id associative-algebra-orders)
 
+!!! warning "Experimental API"
+    The entire associative algebra order interface described here is
+    experimental, including the lattice and ideal operations. Function
+    signatures, return types, and behavior may change in future releases.
+
 The following operations apply to `AssociativeAlgebraOrder`.
 
 ## Construction

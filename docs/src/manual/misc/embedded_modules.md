@@ -30,6 +30,10 @@ basis elements of the embedded module.
 
 ## Associative algebra lattices
 
+!!! warning "Experimental API"
+    `AssociativeAlgebraLattice` and the associated order and ideal interfaces
+    are experimental. Their APIs may change in future releases.
+
 `AssociativeAlgebraLattice{RingType, AmbientType}` represents a coefficient
 lattice in an associative algebra or a `ModAlgAss`, optionally equipped with
 an action of an associative algebra order. Its embedded module stores all
