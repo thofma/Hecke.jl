@@ -340,7 +340,7 @@ end
   @test length(enumerate(O, 2)) == 24
 end
 
-@testset "Fincke-Pohst entry points as used by LatticeBenchmark" begin
+@testset "Fincke-Pohst entry points" begin
   # rank 0, with and without target, and a pseudo-Cholesky denominator
   # which needs Int64 (both diagonal entries are the prime 4099)
   G0 = zero_matrix(ZZ, 0, 0)
