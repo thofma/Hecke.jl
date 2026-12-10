@@ -87,11 +87,12 @@ end
 
 is_unit(x::AssociativeAlgebraOrderQuotientElem) = first(is_invertible(x))
 
-function ^(x::AssociativeAlgebraOrderQuotientElem, n::IntegerUnion)
-  if n < 0
-    return inv(x)^(n isa Integer ? -widen(n) : -n)
+# avoid ambiguities
+for T in [Integer, ZZRingElem]
+  @eval function ^(x::AssociativeAlgebraOrderQuotientElem, n::$T)
+    Q = parent(x)
+    return Q(powermod(_quotient_lift(x), n, ideal(Q)))
   end
-  return Base.power_by_squaring(x, n isa Integer ? n : BigInt(n))
 end
 
 ==(x::AssociativeAlgebraOrderQuotientElem, y::AssociativeAlgebraOrderQuotientElem) =

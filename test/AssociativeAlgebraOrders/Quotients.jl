@@ -314,12 +314,17 @@ end
     @test inv(f(x)) == f(one(O) - O(basis(A)[2]))
     @test is_unit(f(x)) && !is_unit(zero(Q))
     @test f(x)^(-2) == inv(f(x))*inv(f(x))
+    large = ZZ(2)^80 + 1
+    for n in (ZZ(0), ZZ(2), ZZ(-2), large, -large, typemin(Int))
+      @test f(x)^n == f(one(O) + O(K(n)*basis(A)[2]))
+    end
     @test_throws ArgumentError inv(zero(Q))
     J = left_ideal(O, O(basis(A)[1]))
     @test_throws ArgumentError quo(O, J)
     @test_throws ArgumentError Hecke.quotient_order(O, J)
     @test_throws ArgumentError Hecke.quotient_order(O, twosided_ideal(O, m))
     if R === ZZ
+      @test f(O(3))^ZZ(-1) == f(O(3))
       test_general_quotient(O, twosided_ideal(O, 12), x, y)
       test_general_quotient(O, zero(I), x, y)
       test_general_quotient(O, one(I), x, y)
