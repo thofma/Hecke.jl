@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # Elements
 Elements in a finitely generated abelian group are of type `FinGenAbGroupElem`
 and are always given as a linear combination of the generators.

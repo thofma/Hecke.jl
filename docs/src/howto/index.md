@@ -1,7 +1,3 @@
-```@meta
-CurrentModule = Hecke
-DocTestSetup = Hecke.doctestsetup()
-```
 # How-to Guides
 
 The guides provided here are for users that would like to rapidly start using Hecke.jl in their workflow. We also provide [Tutorials](../tutorials/index.md), which go into more depth for particular topics. For users looking for specific information regarding what exactly is provided by Hecke, we recommend looking in the [Manual](../manual/index.md).

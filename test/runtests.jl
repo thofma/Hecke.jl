@@ -232,7 +232,7 @@ else
     Distributed.remotecall_eval(Main, doctest_pid, quote
       using Documenter
       DocMeta.setdocmeta!(Hecke, :DocTestSetup, Hecke.doctestsetup(); recursive=true)
-      doctest(Hecke)
+      doctest(Hecke; meta=Hecke.docmeta())
       nothing
     end)
   else

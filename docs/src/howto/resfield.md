@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-DocTestSetup = Hecke.doctestsetup()
-```
-
 # Construct a residue field
 
 ```jldoctest 1

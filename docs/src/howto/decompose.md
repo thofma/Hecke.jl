@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-DocTestSetup = Hecke.doctestsetup()
-```
-
 # Decompose a prime in the ring of integers
 
 ```jldoctest 1
