@@ -449,3 +449,58 @@ end
   D, B = Hecke.padic_normal_form(QQ[4 0; 0 7], 7)
   @test D == QQ[1 0; 0 7]
 end
+
+@testset "padic_normal_form: equivalence and idempotence" begin
+  # D = B*G*B' modulo p^prec with B invertible, and D is its own normal form
+  for (G, p) in [(QQ[2 1 0; 1 2 0; 0 0 6], 2), (QQ[2 1 0; 1 2 0; 0 0 6], 3),
+                 (QQ[4 2 0; 2 4 0; 0 0 0], 2), (QQ[4 2 0; 2 4 0; 0 0 0], 3),
+                 (QQ[1 0 0; 0 3 0; 0 0 12], 2)]
+    D, B = Hecke.padic_normal_form(G, p; prec = 10)
+    @test all(x -> iszero(x) || valuation(x, p) >= 10, D - B*G*transpose(B))
+    @test valuation(det(B), p) == 0
+    @test Hecke.padic_normal_form(D, p; prec = 10)[1] == D
+  end
+  D, _ = Hecke.padic_normal_form(QQ[2 1 0; 1 2 0; 0 0 6], 3; prec = 10)
+  @test D == QQ[2 0 0; 0 3 0; 0 0 3]
+  D, _ = Hecke.padic_normal_form(QQ[4 2 0; 2 4 0; 0 0 0], 3; prec = 10)
+  @test D == QQ[1 0 0; 0 3 0; 0 0 0]
+end
+
+@testset "roots modulo prime powers over small residue rings" begin
+  # roots of polynomials over ZZ/p^e ZZ with machine size modulus
+  R = residue_ring(ZZ, 27)[1]
+  Rx, x = polynomial_ring(R, "x")
+  for (f, r) in [(x^2 - 4, [2, 25]), (x^2 - 9, [3, 6, 12, 15, 21, 24]),
+                 (x^2 - 2, Int[])]
+    rts = roots(f, ZZ(3), 3)
+    @test all(a -> iszero(f(a[1])), rts)
+    @test sort!([Int(lift(a[1])) for a in rts]) == r
+  end
+end
+
+@testset "Jordan decompositions and nonsquares as used by Oscar" begin
+  # p-adic Jordan decompositions modulo p^k (examples of Sage) and minimal
+  # nonsquares modulo p
+  for (p, k) in [(3, 2), (2, 3), (3, 5)], R in [residue_ring(ZZ, p^k)[1],
+                                               residue_ring(ZZ, ZZ(p)^k)[1]]
+    A4 = matrix(R, 4, 4, [2, -1, 0, 0, -1, 2, -1, 0,
+                          0, -1, 2, -1, 0, 0, -1, 2])
+    if p == 2
+      D, B = Hecke._jordan_2_adic(A4)
+      @test D == matrix(R, 4, 4, [2, 7, 0, 0, 7, 2, 0, 0,
+                                  0, 0, 4, 7, 0, 0, 7, 2])
+    else
+      D, B = Hecke._jordan_odd_adic(A4, p)
+      @test is_diagonal(D)
+      k == 2 && @test diagonal(D) == R.([2, 2, 1, 8])
+    end
+    @test D == B * A4 * transpose(B)
+    @test is_unit(det(B))
+  end
+  for p in [3, 5, 7, 11, 17, 23]
+    u = Hecke._min_nonsquare(p)
+    F = GF(p)
+    @test !is_square(F(u)) && all(i -> is_square(F(i)), 1:u-1)
+  end
+  @test Hecke._min_nonsquare(7) == 3 && Hecke._min_nonsquare(23) == 5
+end
