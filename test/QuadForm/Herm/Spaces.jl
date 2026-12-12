@@ -208,3 +208,75 @@ end
   @test all(hilbert_symbol(a,b, p) == -1 for p in P)
   #@test all(v(a)< 0 && v(b)<0  for v in embedding.(I)) # .. doesnt work because domain complex
 end
+
+@testset "Hermitian spaces: printing, conversion and small ranks" begin
+  # Printing, failing conversion of Gram matrices, caching, ranks 0 and 1
+  K, a = rationals_as_number_field()
+  Kt, t = K["t"]
+  E, b = number_field(t^2 + 1, "b")
+  OK = maximal_order(K)
+  p3 = prime_decomposition(OK, 3)[1][1]
+  p5 = prime_decomposition(OK, 5)[1][1]
+
+  @test_throws ErrorException hermitian_space(E, identity_matrix(GF(2), 2))
+  F, = quadratic_field(2)
+  @test_throws ErrorException hermitian_space(E, identity_matrix(F, 2))
+
+  V = hermitian_space(E, E[1 b; -b 3])
+  @test gram_matrix(hermitian_space(E, ZZ[1 0; 0 3])) == E[1 0; 0 3]
+  s = sprint(show, MIME"text/plain"(), V)
+  @test startswith(s, "Hermitian space of dimension 2\n")
+  @test occursin("with gram matrix\n[ 1   b]\n[-b   3]", s)
+  @test sprint(show, V) == "Hermitian space of dimension 2"
+  @test sprint(show, V; context = :supercompact => true) == "Hermitian space"
+
+  Eabs, EabsToE = absolute_simple_field(V)
+  @test absolute_simple_field(V) === (Eabs, EabsToE)
+  @test degree(Eabs) == 2 && codomain(EabsToE) === E
+
+  # Equal Gram matrices are isometric everywhere, different ranks are not.
+  W = hermitian_space(E, E[1 b; -b 3]; cached = false)
+  @test W !== V
+  @test is_isometric(V, W, p5)
+  @test !is_isometric(V, hermitian_space(E, 3))
+  # det(V) = 2 = N(1 + b) is a norm
+  @test is_isometric(V, hermitian_space(E, 2))
+
+  # No isotropic vectors in rank 0 and 1; in rank 2 the space is isotropic
+  # at p if and only if -det is a local norm: -1 is not a norm at 2.
+  p2 = prime_decomposition(OK, 2)[1][1]
+  @test !is_isotropic(hermitian_space(E, 0), p3)
+  @test !is_isotropic(hermitian_space(E, 1), p3)
+  @test is_isotropic(hermitian_space(E, 2), p5)
+  @test is_isotropic(hermitian_space(E, 2), p3)
+  @test !is_isotropic(hermitian_space(E, 2), p2)
+  @test is_isotropic(hermitian_space(E, 3), p2)
+  # a prime of E stands for the prime of K below it
+  P2 = prime_decomposition(maximal_order(E), 2)[1][1]
+  P5 = prime_decomposition(maximal_order(E), 5)[1][1]
+  @test !is_isotropic(hermitian_space(E, 2), P2)
+  @test is_isotropic(hermitian_space(E, 2), P5)
+end
+
+@testset "Inner product of hermitian spaces with integer entries" begin
+  # Entries are coerced into E; linear in the first and semilinear in the
+  # second argument, as for the Gram matrix
+  K, a = rationals_as_number_field()
+  Kt, t = K["t"]
+  E, b = number_field(t^2 + 1, "b")
+  V = hermitian_space(E, E[1 b; -b 3])
+  @test inner_product(V, [1, 0], [0, 1]) == b
+  @test inner_product(V, [0, 1], [1, 0]) == -b
+  @test inner_product(V, [1, 2], [3, 4]) == 27 - 2*b
+  @test inner_product(V, E.([1, 2]), E.([3, 4])) == 27 - 2*b
+  @test inner_product(V, [QQ(1), ZZ(2)], [K(3), 4]) == 27 - 2*b
+  # <b*e1, e2> = b * b and <e2, b*e1> = -b * conj(b)
+  @test inner_product(V, [b, 0], [0, 1]) == -1
+  @test inner_product(V, [0, 1], [b, 0]) == -1
+  v = [b, 1]
+  w = [1, b]
+  vm = matrix(E, 1, 2, v)
+  wm = matrix(E, 1, 2, w)
+  @test inner_product(V, v, w) == inner_product(V, vm, wm)[1, 1]
+  @test inner_product(V, w, v) == involution(V)(inner_product(V, v, w))
+end
