@@ -53,27 +53,27 @@ end
   # for the order the search finds and for orders of each kind of
   # presentation and of conductor; at level 61, the properties of Cox,
   # Theorem 11.18, and isogenies.
-  for l in (3, 5, 7, 11, 13, 17)
-    phi = classical_modular_polynomial(l)
-    c = [coeff(phi, [a, b]) for a in 0:(l + 1) for b in 0:a]
-    ord = Hecke._modular_polynomial_order(l)
-    ps = Hecke._modular_polynomial_crt_primes(l, ord.D)
-    @test Hecke._modular_polynomial_coefficients(l, ord, ps) == c
-    for m in (2, 3, l, 6, 61 * 7, 1000003, next_prime(ZZ(2)^64), ZZ(2)^70)
-      @test Hecke._modular_polynomial_coefficients_mod(l, ord, ps, ZZ(m)) ==
+  for ell in (3, 5, 7, 11, 13, 17)
+    phi = classical_modular_polynomial(ell)
+    c = [coeff(phi, [a, b]) for a in 0:(ell + 1) for b in 0:a]
+    ord = Hecke._modular_polynomial_order(ell)
+    ps = Hecke._modular_polynomial_crt_primes(ell, ord.D)
+    @test Hecke._modular_polynomial_coefficients(ell, ord, ps) == c
+    for m in (2, 3, ell, 6, 61 * 7, 1000003, next_prime(ZZ(2)^64), ZZ(2)^70)
+      @test Hecke._modular_polynomial_coefficients_mod(ell, ord, ps, ZZ(m)) ==
             mod.(c, m)
     end
     for R in (GF(1000003), GF(7, 2), residue_ring(ZZ, 6)[1],
               residue_ring(ZZ, 1)[1])
       S, _ = polynomial_ring(R, [:x, :y])
-      @test Hecke._classical_modular_polynomial_crt(S, l) ==
-            classical_modular_polynomial(S, l)
+      @test Hecke._classical_modular_polynomial_crt(S, ell) ==
+            classical_modular_polynomial(S, ell)
     end
   end
 
-  # (l, D0, u, h, cl(O) split, cl(R) split): conductors 1, a prime ramified,
+  # (ell, D0, u, h, cl(O) split, cl(R) split): conductors 1, a prime ramified,
   # inert or split in K, and its square or cube (descents of depth 1 to 3)
-  for (l, D0, u, h, sO, sR) in ((3, -95, 1, 8, false, true),
+  for (ell, D0, u, h, sO, sR) in ((3, -95, 1, 8, false, true),
                                 (3, -119, 1, 10, true, true),
                                 (5, -39, 3, 12, false, true),
                                 (7, -31, 3, 12, false, true),
@@ -82,22 +82,23 @@ end
                                 (7, -31, 25, 60, false, true),
                                 (11, -7, 49, 49, false, false),
                                 (11, -7, 27, 36, false, true))
-    phi = classical_modular_polynomial(l)
-    c = [coeff(phi, [a, b]) for a in 0:(l + 1) for b in 0:a]
-    ord = Hecke._modular_polynomial_order_presentation(l, D0, u, h)
+    phi = classical_modular_polynomial(ell)
+    c = [coeff(phi, [a, b]) for a in 0:(ell + 1) for b in 0:a]
+    ord = Hecke._modular_polynomial_order_presentation(ell, D0, u, h)
     @test (ord.PO.g1 !== nothing, ord.PR.g1 !== nothing) == (sO, sR)
-    ps = Hecke._modular_polynomial_crt_primes(l, ord.D)
-    @test Hecke._modular_polynomial_coefficients(l, ord, ps) == c
-    @test Hecke._modular_polynomial_coefficients_mod(l, ord, ps, ZZ(1000003)) ==
+    ps = Hecke._modular_polynomial_crt_primes(ell, ord.D)
+    @test Hecke._modular_polynomial_coefficients(ell, ord, ps) == c
+    @test Hecke._modular_polynomial_coefficients_mod(ell, ord, ps,
+                                                     ZZ(1000003)) ==
           mod.(c, 1000003)
   end
 
   # the descent from a root of H_{O_K} gives a root of H_O, also for
   # conductors with two primes, which no order above has
   Zx, _ = ZZ["x"]
-  for (l, D0, u) in ((7, -31, 15), (7, -31, 45), (11, -39, 35))
+  for (ell, D0, u) in ((7, -31, 15), (7, -31, 45), (11, -39, 35))
     D = u^2 * D0
-    p, _ = first(Hecke._modular_polynomial_crt_primes(l, D))
+    p, _ = first(Hecke._modular_polynomial_crt_primes(ell, D))
     F = Native.GF(p)
     Fx, _ = polynomial_ring(F, :X)
     T = Dict(q => change_base_ring(F, Hecke._modular_polynomial_table(q))
@@ -108,7 +109,7 @@ end
     @test iszero(HO(j))
   end
 
-  # the primes use several v in 4p = t^2 - v^2 l^2 D
+  # the primes use several v in 4p = t^2 - v^2 ell^2 D
   ord = Hecke._modular_polynomial_order(13)
   ps = Hecke._modular_polynomial_crt_primes(13, ord.D)
   vs = [isqrt(div(t^2 - 4 * p, 13^2 * ord.D)) for (p, t) in ps]
@@ -117,15 +118,15 @@ end
   # the height bound holds for the database, and the primes stop at the
   # first sum of logarithms above the bound plus 2 log 2 (at 383, one prime
   # before B + log 4 + 1 does)
-  for l in (3, 13, 59, 383)
-    B = Hecke._modular_polynomial_height_bound(l)
+  for ell in (3, 13, 59, 383)
+    B = Hecke._modular_polynomial_height_bound(ell)
     R = parent(B)
-    if l <= 59
-      phi = classical_modular_polynomial(l)
+    if ell <= 59
+      phi = classical_modular_polynomial(ell)
       @test all(log(R(abs(c))) < B for c in coefficients(phi))
     end
-    D = Hecke._modular_polynomial_order(l).D
-    ps = Hecke._modular_polynomial_crt_primes(l, D)
+    D = Hecke._modular_polynomial_order(ell).D
+    ps = Hecke._modular_polynomial_crt_primes(ell, D)
     s = [log(R(p)) for (p, _) in ps]
     @test sum(s) > B + log(R(4)) && !(sum(s[1:(end - 1)]) > B + log(R(4)))
   end
@@ -133,9 +134,9 @@ end
   # the order of least h(O), then least |D|, of the family of BLS12,
   # Section 6.6, as found independently with PARI's qfbclassno
   ord = Hecke._modular_polynomial_order(61)
-  @test (ord.h, ord.D0, ord.u, ord.l1) == (70, -119, 7, 17)
+  @test (ord.h, ord.D0, ord.u, ord.ell1) == (70, -119, 7, 17)
 
-  # no order with h(O) >= l + 2 and l^2 |D| in the word size
+  # no order with h(O) >= ell + 2 and ell^2 |D| in the word size
   @test_throws ArgumentError Hecke._modular_polynomial_order(6810301)
 
   F = Native.GF(1009)
@@ -154,46 +155,46 @@ end
     @test B[:, k] == [UInt(lift(coeff(f, b))) for b in 0:8]
   end
 
-  l = 61
-  f = @inferred classical_modular_polynomial(l)
+  ell = 61
+  f = @inferred classical_modular_polynomial(ell)
   @test parent(f) === Hecke.Globals.Zxy
-  @test classical_modular_polynomial(l) === f
+  @test classical_modular_polynomial(ell) === f
   x, y = gens(parent(f))
   @test f == evaluate(f, [y, x])
-  @test degree(f, 1) == l + 1 && coeff(f, [l + 1, 0]) == 1
-  @test total_degree(f) == 2 * l
+  @test degree(f, 1) == ell + 1 && coeff(f, [ell + 1, 0]) == 1
+  @test total_degree(f) == 2 * ell
   Zt, t = ZZ["t"]
   @test abs(leading_coefficient(evaluate(f, [t, t]))) == 1
-  Fl = GF(l)
+  Fl = GF(ell)
   Sl, (u, v) = polynomial_ring(Fl, [:x, :y])
-  @test map_coefficients(Fl, f; parent = Sl) == (u^l - v) * (u - v^l)
+  @test map_coefficients(Fl, f; parent = Sl) == (u^ell - v) * (u - v^ell)
 
   F = GF(1009)
   S, _ = polynomial_ring(F, [:x, :y])
-  g = @inferred classical_modular_polynomial(S, l)
+  g = @inferred classical_modular_polynomial(S, ell)
   @test parent(g) === S
-  @test classical_modular_polynomial(S, l) === g
+  @test classical_modular_polynomial(S, ell) === g
   @test g == map_coefficients(F, f; parent = S)
   Random.seed!(1)
-  @test Hecke._classical_modular_polynomial_crt(S, l) == g
+  @test Hecke._classical_modular_polynomial_crt(S, ell) == g
   SQ, _ = polynomial_ring(QQ, [:x, :y])
-  @test classical_modular_polynomial(SQ, l) ==
+  @test classical_modular_polynomial(SQ, ell) ==
         map_coefficients(QQ, f; parent = SQ)
 
-  # an l-isogeny over F_1009, by Kohel's formulas and by Velu's of BLS12;
+  # an ell-isogeny over F_1009, by Kohel's formulas and by Velu's of BLS12;
   # E has 976 = 16 * 61 points
   E = elliptic_curve(F, [1, 4])
   P = 16 * rand(E)
   while is_infinite(P)
     P = 16 * rand(E)
   end
-  @test is_infinite(l * P)
+  @test is_infinite(ell * P)
   Fz, z = F["z"]
-  psi = prod(z - (k * P)[1] for k in 1:div(l - 1, 2))
+  psi = prod(z - (k * P)[1] for k in 1:div(ell - 1, 2))
   EE = codomain(isogeny_from_kernel(E, psi))
   @test iszero(evaluate(g, [j_invariant(E), j_invariant(EE)]))
   A, B = a_invariants(E)[4], a_invariants(E)[5]
-  A1, B1 = Hecke._velu_codomain(A, B, P, l)
+  A1, B1 = Hecke._velu_codomain(A, B, P, ell)
   @test Hecke._short_weierstrass_j_invariant(A1, B1) == j_invariant(EE)
 
   # no prime of the CRT fits the word size
