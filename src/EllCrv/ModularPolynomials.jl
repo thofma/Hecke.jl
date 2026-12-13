@@ -10,7 +10,9 @@ a bivariate polynomial ring $R$ is supplied, return the polynomial in $R$ with
 coefficients mapped to its base ring.
 
 Levels $1 \le n \le 59$ are available from a database. For $n > 59$, only
-prime levels are supported, using the isogeny volcano method of [BLS12](@cite).
+prime levels are supported, using the isogeny volcano method of [BLS12](@cite);
+an `ArgumentError` is raised where it finds no suitable order or needs primes
+above `typemax(Int)`.
 """
 classical_modular_polynomial
 
@@ -88,6 +90,60 @@ end
 #
 ################################################################################
 
+# References
+#
+# [BLS12] R. Broker, K. Lauter, A. V. Sutherland, "Modular polynomials via
+#   isogeny volcanoes", Math. Comp. 81 (2012), 1201-1231.
+# [BS10] R. Broker, A. V. Sutherland, "An explicit height bound for the
+#   classical modular polynomial", Ramanujan J. 22 (2010), 293-313.
+# [Sut11] A. V. Sutherland, "Computing Hilbert class polynomials with the
+#   Chinese remainder theorem", Math. Comp. 80 (2011), 501-538.
+# [Wat04] M. Watkins, "Class numbers of imaginary quadratic fields",
+#   Math. Comp. 73 (2004), 907-938.
+#
+# Overview
+#
+# For a prime level ell > 59, Phi_ell is computed by Algorithm 6.1 of
+# [BLS12]. An imaginary quadratic order O is chosen
+# (_modular_polynomial_order), then a set of primes p
+# (_modular_polynomial_crt_primes). For each p, Phi_ell mod p comes from
+# isogeny volcanoes over F_p (Algorithm 2.1, _modular_polynomial_mod_p): from
+# a root of a Hilbert class polynomial, the curves with endomorphism ring O
+# (the surface) and those with endomorphism ring R = Z + ell O (the floor)
+# are enumerated by the action of class groups; for ell + 2 curves j_i of the
+# surface, Phi_ell(X, j_i) is the product of X - j over the ell + 1 curves j
+# ell-isogenous to j_i, and Phi_ell mod p follows by interpolation in Y. The
+# results for all p are combined by the Chinese remainder theorem (CRT), over
+# Z or, by the explicit CRT, modulo m.
+#
+# Notation
+#
+# ell the level; O an order of discriminant D = u^2 d_K < -4, with d_K the
+# discriminant of the maximal order O_K and u the conductor; R = Z + ell O,
+# of discriminant ell^2 D; h(O) and cl(O) the class number and class group of
+# O, and likewise for R and O_K, with classes represented by reduced binary
+# quadratic forms; H_O the Hilbert class polynomial of O, whose roots mod p
+# are the j-invariants of the surface; ell0 and ell1 the norms of the prime
+# ideals whose classes generate the subgroups H of cl(O) and H_R of cl(R)
+# that the walks enumerate; [L] the class of a prime above ell; kappa the
+# exponents of a generator of the kernel of cl(R) -> cl(O); b the bound of
+# [BLS12], Section 6.6, on h(O_K), on the primes of u and on ell1. The
+# ell-volcano of a curve over F_p is its graph of ell-isogenies; its surface
+# and floor are the curves with endomorphism ring O and R ([BLS12], Section
+# 2; [Sut11], Section 4). cl(O) acts on the surface, a class sending a curve
+# to the codomain of an isogeny whose kernel is cut out by an ideal of the
+# class (the CM action, [BLS12], Section 5.3); the CM torsor of a subgroup is
+# its orbit of a surface curve, and likewise for cl(R) on the floor. The
+# floor curves ell-isogenous to a surface curve are its children; the
+# children of one curve are siblings.
+#
+# Phi_ell is symmetric in X and Y, so its coefficients are kept as one
+# vector, the coefficient vector: the coefficient of X^a Y^b, for
+# 0 <= b <= a <= ell + 1, at the index _triangle_index(a, b); the others
+# follow by symmetry. The explicit CRT computes c mod m from the residues of
+# an integer c modulo primes whose product exceeds 4|c|, without computing c
+# itself ([Sut11], Section 6).
+
 # Phi_ell for a prime ell > 59 by Algorithm 6.1 of [BLS12]: Phi_ell modulo
 # primes p from isogeny volcanoes over F_p (Algorithm 2.1), then the Chinese
 # remainder theorem. The output is always correct; random choices affect the
@@ -97,8 +153,10 @@ function _classical_modular_polynomial_crt(R::MPolyRing, ell::Int)
   isone(m) && return zero(R)
   ord = _modular_polynomial_order(ell)
   ps = _modular_polynomial_crt_primes(ell, ord.D)
-  # For m = 0, and for m beyond the product of the primes, the coefficients
-  # over Z are needed; they are computed once, in Zxy, and mapped.
+  # Section 6.2: the explicit CRT modulo m for small m, the coefficients over
+  # Z for large m. Here the explicit CRT whenever m is at most the product of
+  # the primes; for m = 0, and for m beyond it, the coefficients over Z are
+  # computed once, in Zxy, and mapped.
   if iszero(m) || m > prod(ZZ(p) for (p, _) in ps)
     if R !== Globals.Zxy
       return _map_symmetric(R, classical_modular_polynomial(Globals.Zxy, ell))
@@ -119,10 +177,12 @@ function _map_symmetric(R::MPolyRing, f::ZZMPolyRingElem)
   return finish(C)
 end
 
-# The coefficients of a symmetric polynomial of degree ell + 1 in each variable
-# are stored as the triangle of x^a y^b with a >= b, in the order of
-# _triangle_index.
+# The index of the coefficient of x^a y^b, a >= b, in the coefficient vector
+# of a polynomial symmetric in x and y (Notation, above): the coefficients
+# are listed by a, then b, the pairs (a, b) with b <= a forming a triangle.
 _triangle_index(a::Int, b::Int) = div(a * (a + 1), 2) + b + 1
+
+# Phi_ell in R from its coefficient vector c.
 
 function _symmetric_from_triangle(R::MPolyRing, ell::Int, c::Vector{ZZRingElem})
   C = MPolyBuildCtx(R)
@@ -193,33 +253,52 @@ end
 
 _prime_form_class(d::ZZRingElem, q::Int) = reduction(prime_form(d, ZZ(q)))
 
-# A presentation, in the sense of [BLS12], Sections 5.1 and 6.6, of the class
-# group of discriminant d < -4, of order N, by prime forms: cyclic, generated
-# by the class g0 of a prime form of norm ell0 (n = N, g1 = nothing); or split,
-# g0 of order n = N/2 and the class g1 of a prime form of norm ell1, a prime
-# dividing d, not a power of g0. As ell1 ramifies, g1 has order 2, so the group
-# is <g0> x <g1>. Nothing if neither holds (ell1 = 0: no second generator).
-function _class_group_presentation(d::ZZRingElem, N::Int, ell0::Int, ell1::Int)
+# The order of the class of f in the class group of its discriminant, of
+# order N: from N, divided by each prime q of N while the power stays the
+# identity, as _point_order_from_multiple does for points. Ends: at most the
+# number of prime factors of N, with multiplicity, divisions.
+function _class_group_order(f::QuadBin{ZZRingElem}, N::Int)
+  e = _class_group_one(discriminant(f))
+  n = N
+  for (q, k) in factor(N)
+    for _ in 1:k
+      _class_group_pow(f, div(n, Int(q))) == e || break
+      n = div(n, Int(q))
+    end
+  end
+  return n
+end
+
+# A presentation, in the sense of [BLS12], Sections 5.1 and 6.6, of the
+# subgroup H of the class group of discriminant d < -4, of order N, generated
+# by prime forms: the class g0 of a prime form of norm ell0, of order n; and,
+# if ell1 > 0, the class g1 of a prime form of norm ell1, a prime dividing d,
+# when it is not a power of g0. As ell1 ramifies, g1 has order 2, so H is
+# <g0> x <g1> of order 2n (split), or <g0> of order n (cyclic, g1 = nothing).
+function _class_group_presentation(d::ZZRingElem, N::Int, ell0::Int,
+                                   ell1::Int)
   g0 = _prime_form_class(d, ell0)
-  _class_group_has_order(g0, N) && return (g0 = g0, n = N, g1 = nothing)
-  (ell1 == 0 || isodd(N)) && return nothing
-  n = div(N, 2)
-  _class_group_has_order(g0, n) || return nothing
+  n = _class_group_order(g0, N)
+  ell1 == 0 && return (g0 = g0, n = n, g1 = nothing)
   g1 = _prime_form_class(d, ell1)
   @assert _class_group_mul(g1, g1) == _class_group_one(d)
-  _class_group_dlog(g0, g1, n) === nothing || return nothing
+  _class_group_dlog(g0, g1, n) === nothing || return (g0 = g0, n = n,
+                                                     g1 = nothing)
   return (g0 = g0, n = n, g1 = g1)
 end
 
+# The order of the subgroup H of the presentation P.
+_class_group_subgroup_order(P) = P.g1 === nothing ? P.n : 2 * P.n
+
 # The exponents (x0, x1) with [x] = g0^x0 g1^x1 in the presentation P
-# (x1 = 0 if P is cyclic): every class of the group has them.
+# (x1 = 0 if P is cyclic), or nothing if [x] is not in its subgroup H.
 function _class_group_exponents(P, x::QuadBin{ZZRingElem})
   k = _class_group_dlog(P.g0, x, P.n)
   k === nothing || return (k, 0)
-  @assert P.g1 !== nothing
+  P.g1 === nothing && return nothing
   # x g1 = g0^k, so x = g0^k g1, as g1 = g1^-1
   k = _class_group_dlog(P.g0, _class_group_mul(x, P.g1), P.n)
-  @assert k !== nothing
+  k === nothing && return nothing
   return (k, 1)
 end
 
@@ -247,9 +326,13 @@ function _class_group_kernel_generator(D::ZZRingElem, ell::Int)
   error("no generator of the kernel found")
 end
 
+# The bound b of [BLS12], Section 6.6, on h(O_K), on the primes of the
+# conductor u and on ell1: 59, so that every auxiliary Phi_q, q <= b, is in
+# the database.
+const _modular_polynomial_aux_bound = 59
+
 # The largest |d_K| of an imaginary quadratic field of class number at most
-# 59: 615883, of class number 57 (Watkins's classification of the fields of
-# class number at most 100, Math. Comp. 73 (2004), Table 4).
+# b = 59: 615883, of class number 57 ([Wat04], Table 4).
 const _class_number_at_most_59_max_disc = 615883
 
 # h[d] for every d <= N with -d = 1 mod 8 a fundamental discriminant: the
@@ -273,27 +356,48 @@ end
 # prime ell0 = 2 ("typically ell0 = 2") and the bound b = 59, so that every
 # Phi_q used, q <= b, is in the database. The discriminant of O is
 # D = u^2 d_K, with (1) d_K < -4 fundamental, (d_K/ell) = 1, h(d_K) <= b and
-# u b-smooth, and h(O) >= ell + 2, so that a root of H_O comes from one of
-# H_{O_K}
+# u b-smooth, so that a root of H_O comes from one of H_{O_K}
 # (_descend_to_order); here also (d_K/2) = 1 and u odd (2 splits in O, O is
-# maximal at 2), and ell^2 |D| + 4 <= 4 typemax(Int), else no prime of the CRT
-# fits an Int; (2) cl(O) and cl(R), R = Z + ell O, generated by the class of an
-# ideal of norm 2 or by it and that of a ramified prime ell1 <= b
-# (_class_group_presentation). As Section 6.6 does, for each d_K the
-# conductors u at which h(u^2 d_K) is "slightly greater than ell + 2" are
-# tested by (2), and of those that pass the order of least h(O), then least
-# |D|. The candidates are those of _modular_polynomial_conductors for each
-# d_K up to _class_number_at_most_59_max_disc, each tested once; if none
-# passes, an ArgumentError.
+# maximal at 2), and ell^2 |D| + 4 <= 4 typemax(Int), else no prime of the
+# CRT fits an Int.
+#
+# Condition (2) of Section 6.6 asks that cl(O) and cl(R), R = Z + ell O, be
+# generated by the class of an ideal of norm ell0, or by it and that of a
+# ramified prime ell1 <= b. Algorithm 2.1 and the proof of Theorem 1 need
+# less: ell + 2 distinct curves on the surface, each with its ell + 1
+# ell-isogenous neighbours. So the walk enumerates only the subgroups those
+# classes generate, which suffices when they contain every neighbour:
+# - on the surface, the subgroup H of cl(O) has at least ell + 2 elements and
+#   contains the class [L] of a prime above ell; the two surface neighbours
+#   of the curve at x in H are those at x [L] and x [L]^-1, in H;
+# - on the floor, the subgroup H_R of cl(R) generated by the same norms maps
+#   into H, so it lies in the preimage of H under phi: cl(R) -> cl(O), which
+#   has (ell - 1)|H| elements, as phi is onto with kernel of order ell - 1
+#   ([BLS12], (3) and Lemma 3.2); if H_R has (ell - 1)|H| elements it is this
+#   preimage, so it contains the kernel, and with every child of a curve of
+#   the H-orbit all its siblings (a coset of the kernel).
+# The conditions are tested by _modular_polynomial_order_presentation.
+#
+# Among the orders that qualify, the one of least h(O), then least |D|
+# ("we also wish to minimize h(O) >= ell + 2"): the candidates are tested in
+# that order and the first that qualifies is taken. Taking instead the order
+# of least |H|, the group the walk enumerates, needs every candidate tested:
+# measured on 2026-12-13 at ell = 61, 101, 211, 401 and 521, it found the same
+# |H| or one up to 22% smaller (at 401), for a search of 2.6 to 58 s instead
+# of 0.1 to 3.8 s. The candidates are those of
+# _modular_polynomial_conductors for each d_K up to
+# _class_number_at_most_59_max_disc, each tested once; if none qualifies, an
+# ArgumentError.
 function _modular_polynomial_order(ell::Int)
+  b = _modular_polynomial_aux_bound
   dmax = div(4 * Int128(typemax(Int)) - 4, Int128(ell)^2)
-  primes_u = [r for r in 3:59 if is_prime(r) && r != ell]
+  primes_u = [r for r in 3:b if is_prime(r) && r != ell]
   N = Int(min(_class_number_at_most_59_max_disc, dmax))
   hs = _class_numbers_1_mod_8(N)
   # (h(O), |D|, d, u)
   cands = Tuple{Int, Int, Int, Int}[]
   for d in 7:8:N
-    (hs[d] <= 59 && is_fundamental_discriminant(-d) &&
+    (hs[d] <= b && is_fundamental_discriminant(-d) &&
      kronecker_symbol(-d, ell) == 1) || continue
     for (h, u) in _modular_polynomial_conductors(ell, d, Int(hs[d]), primes_u,
                                                  dmax)
@@ -305,13 +409,16 @@ function _modular_polynomial_order(ell::Int)
     ord = _modular_polynomial_order_presentation(ell, -d, u, h)
     ord === nothing || return ord
   end
-  throw(ArgumentError("No order of Broker-Lauter-Sutherland's family for " *
-                      "level $ell fits the word size"))
+  throw(ArgumentError("The order search for level $ell exhausted its " *
+                      "candidates" *
+                      (N < _class_number_at_most_59_max_disc ?
+                       " with |D| <= $N (primes up to typemax(Int))" : "")))
 end
 
 # The conductors u for d_K = -d with h(d_K) = h0 at which h(u^2 d_K) first
-# reaches ell + 2, as (h(u^2 d_K), u): u is built from the primes in primes_u
-# in increasing order, each u once, by
+# reaches ell + 2, as (h(u^2 d_K), u): Section 6.6 takes the u "for which
+# h(u^2 d_K) is slightly greater than ell + 2". u is built from the primes in
+# primes_u in increasing order, each u once, by
 # h(u^2 d_K) = h0 u prod_{r | u} (1 - (d_K/r)/r) ([BLS12], (5)), and is not
 # extended once h(u^2 d_K) >= ell + 2 (h only grows with u). Ends: u grows by
 # a factor r >= 3 at each step, and u^2 d <= dmax.
@@ -336,27 +443,37 @@ function _modular_polynomial_conductors(ell::Int, d::Int, h0::Int,
 end
 
 # The data of _modular_polynomial_order for the candidate D0 = d_K, u, h, or
-# nothing: ell1 = 0 (no second generator) or a prime ell1 <= 59 dividing D0, not
-# dividing u ell (ramified in O), tried in this order; the presentations of
-# cl(O) and cl(R); e, the exponents of the class of an ideal of norm ell in
-# cl(O); kappa, those of a generator of the kernel of cl(R) -> cl(O).
+# nothing: ell1 = 0 (no second generator) or a prime ell1 <= b dividing D0,
+# not dividing u ell (ramified in O; 6.6: "two ideals with norms ell0 and
+# ell1, where ell1 <= b is ramified"), tried in this order, the first for
+# which the subgroups H of cl(O) and H_R of cl(R) meet the conditions of
+# _modular_polynomial_order; their presentations PO and PR; e, the exponents
+# of [L] in PO; kappa, those of a generator of the kernel of cl(R) -> cl(O)
+# in PR.
 function _modular_polynomial_order_presentation(ell::Int, D0::Int, u::Int,
                                                 h::Int)
   D = ZZ(u)^2 * D0
   dR = ZZ(ell)^2 * D
   # h(R) = (ell - 1) h, as ell splits and O* = R* = {1, -1}
   hR = (ell - 1) * h
-  ram = [q for q in 3:59 if is_prime(q) && q != ell &&
-                            is_divisible_by(D0, q) && !is_divisible_by(u, q)]
+  # ell0 = 2 ("typically ell0 = 2"); the 2-isogeny walk of _isogeny_cycle,
+  # u odd and d_K = 1 mod 8 rely on it
+  ell0 = 2
+  ram = [q for q in 3:_modular_polynomial_aux_bound
+         if is_prime(q) && q != ell && is_divisible_by(D0, q) &&
+            !is_divisible_by(u, q)]
   for ell1 in (0, ram...)
-    PO = _class_group_presentation(D, h, 2, ell1)
-    PO === nothing && continue
-    PR = _class_group_presentation(dR, hR, 2, ell1)
-    PR === nothing && continue
+    PO = _class_group_presentation(D, h, ell0, ell1)
+    s = _class_group_subgroup_order(PO)
+    s >= ell + 2 || continue
+    e = _class_group_exponents(PO, _prime_form_class(D, ell))
+    e === nothing && continue
+    PR = _class_group_presentation(dR, hR, ell0, ell1)
+    _class_group_subgroup_order(PR) == (ell - 1) * s || continue
+    kappa = _class_group_exponents(PR, _class_group_kernel_generator(D, ell))
+    @assert kappa !== nothing
     return (D = Int(D), D0 = D0, u = u, h = h, ell1 = ell1, PO = PO, PR = PR,
-            e = _class_group_exponents(PO, _prime_form_class(D, ell)),
-            kappa = _class_group_exponents(
-              PR, _class_group_kernel_generator(D, ell)))
+            e = e, kappa = kappa)
   end
   return nothing
 end
@@ -368,20 +485,22 @@ function _modular_polynomial_height_bound(ell::Int)
   return 6 * x * log(x) + min(18 * x, 16 * x + 14 * sqrt(x) * log(x))
 end
 
-# The CRT primes of [BLS12], (12): p = (t^2 - v^2 ell^2 D)/4 with t = 2 mod ell,
-# v >= 1 and ell not dividing v, which split completely in the ray class field
-# of conductor ell of O and not in the ring class field of Z + ell^2 O
-# (Theorem 4.1). Also gcd(v, D) = 1, so that ell1 and the primes q | u, which
-# divide D, do not divide v: the ell1-volcanoes have depth 0 (Section 4.3) and
-# the q-volcanoes depth v_q(u) (_descend_to_order); v is even, as D = 1 mod 8,
-# and not divisible by 4, so that the 2-volcanoes have depth 1; ell^3 does not
-# divide p + 1 - t, so that the ell-Sylow subgroup of the curves of
-# Algorithm 2.1 is E[ell]. With t and v varying such primes have
-# positive density (Theorem 4.4); the smallest are taken, until the sum of
-# their logarithms exceeds B + 2 log 2, B the height bound (Algorithm 6.2,
-# Step 3d), so that their product exceeds 4 exp(B), as the explicit CRT needs
-# (Section 6.2). The bound Y on p doubles up to typemax(Int), so the loop
-# ends; beyond it, an ArgumentError.
+# The CRT primes of [BLS12], (12): p = (t^2 - v^2 ell^2 D)/4 with
+# t = 2 mod ell, v >= 1 and ell not dividing v, which split completely in the
+# ray class field of conductor ell of O and not in the ring class field of
+# Z + ell^2 O (Theorem 4.1). Also gcd(v, D) = 1, so that ell1 and the primes
+# q | u, which divide D, do not divide v: the ell1-volcanoes have depth 0
+# (Section 4.3) and the q-volcanoes depth v_q(u) (_descend_to_order); v is
+# even, as D = 1 mod 8, and not divisible by 4, so that the 2-volcanoes have
+# depth 1; ell^3 does not divide p + 1 - t, so that the ell-Sylow subgroup of
+# the curves of Algorithm 2.1 is E[ell]. Section 6.1 fixes v ("If D = 1 mod 8,
+# fix v = 2 ... for increasing t = 2 mod ell"), but "we cannot guarantee we will
+# find any primes with a fixed value of v"; so t and v both vary, as in
+# Algorithm 6.2, and such primes have positive density (Theorem 4.4). The
+# smallest are taken, until the sum of their logarithms exceeds B + 2 log 2,
+# B the height bound (Algorithm 6.2, Step 3d), so that their product exceeds
+# 4 exp(B), as the explicit CRT needs (Section 6.2). The bound Y on p doubles
+# up to typemax(Int), so the loop ends; beyond it, an ArgumentError.
 function _modular_polynomial_crt_primes(ell::Int, D::Int)
   B = _modular_polynomial_height_bound(ell)
   R = parent(B)
@@ -398,8 +517,7 @@ function _modular_polynomial_crt_primes(ell::Int, D::Int)
       # true only if it holds for every point of the two balls
       s > target && return ps[1:k]
     end
-    @req Y < W "Level $ell is too large: the primes of the Chinese remainder " *
-               "theorem exceed the word size"
+    @req Y < W "Level $ell needs CRT primes above typemax(Int)"
     Y = 2 * Y
   end
 end
@@ -509,15 +627,17 @@ end
 
 _short_weierstrass_j_invariant(A, B) = 6912 * A^3 // (4 * A^3 + 27 * B^2)
 
-# Step 4 of Algorithm 2.1: an ell-isogenous curve of j with endomorphism ring R,
-# that is, whose j-invariant is not on the surface. The curve
+# Step 4 of Algorithm 2.1: a child of the surface curve j, an ell-isogenous
+# curve with endomorphism ring R, that is, whose j-invariant is not on the
+# surface. The curve
 # y^2 = x^3 + 3k x + 2k with k = j/(1728 - j) has j-invariant j; it or its
 # quadratic twist by the non-square c has trace t, and Section 6.3 tells
 # which by generating a point of order ell: on the curve of trace t the
 # ell-Sylow subgroup is E[ell] (Theorem 4.1; ell^3 does not divide
 # N = p + 1 - t), so P = (N/ell^2) Q is a uniform point of E[ell] (Section 6.3
-# prints n = (p + 1 - t)/ell, which gives P = 0), while the twist has
-# p + 1 + t = 4 mod ell points and no point of order ell.
+# prints the multiplier (p + 1 - t)/ell instead; it kills E[ell], so P would
+# always be 0), while the twist has p + 1 + t = 4 mod ell points and no point
+# of order ell.
 function _floor_isogenous_j_invariant(F, j, p::Int, t::Int, ell::Int, c,
                                       surface)
   k = j // (1728 - j)
@@ -566,7 +686,8 @@ end
 # A j-invariant with endomorphism ring O from a root j of H_{O_K} in F_p, as
 # condition (1) of [BLS12], Section 6.6 allows: for each prime q | u, the
 # floor of the q-volcano of j, whose depth is v_q(u), as the conductor of
-# Z[pi] is u ell v and q divides neither ell nor v. A walk in a q-volcano
+# Z[pi], pi the Frobenius endomorphism, is u ell v and q divides neither ell
+# nor v. A walk in a q-volcano
 # changes only the q-part of the conductor of the endomorphism ring ([Sut11],
 # Proposition 2), so H_O itself is never needed.
 function _descend_to_order(Fx::fpPolyRing, T::Dict{Int, fpMatrix},
@@ -631,14 +752,19 @@ function _interpolate_columns(F::fpField, nodes::Vector{fpFieldElem},
   return C
 end
 
-# Algorithm 2.1 of [BLS12]: the triangle of Phi_ell mod p, for a prime p of
-# _modular_polynomial_crt_primes with trace t. The surface Ell_O(F_p) is the
-# CM torsor of cl(O), the ell-neighbours of the curve at x on it are at x +- e;
-# the floor Ell_R(F_p) is that of cl(R), and the floor ell-neighbours of a
-# surface curve are the coset y + <kappa> of one of them, y, under the kernel
-# of cl(R) -> cl(O), of order ell - 1 (Lemmas 3.1 and 3.2). Phi_ell(X, j) is the
-# product over the ell + 1 neighbours, for ell + 2 of the surface curves; then
-# interpolation in Y.
+# Algorithm 2.1 of [BLS12]: the coefficient vector of Phi_ell mod p, for a
+# prime p of _modular_polynomial_crt_primes with trace t. The surface curves
+# walked are the orbit of one of them under the subgroup H of cl(O) of
+# _modular_polynomial_order (the CM torsor of H), each kept with the
+# exponents x of its class in the presentation PO; the two ell-neighbours of
+# the curve at x on the surface are the curves at x + e and x - e. The floor
+# curves walked are the orbit of a child of the first surface curve under
+# H_R, each kept with its exponents y in PR; the ell - 1 children of a
+# surface curve are the curves at the coset y + <kappa> of one of them, y,
+# as they are a coset of the kernel of cl(R) -> cl(O) (Lemmas 3.1 and 3.2),
+# which lies in H_R. For ell + 2 surface curves j, Phi_ell(X, j) is the
+# product of X - j' over these ell + 1 neighbours j'; then interpolation in
+# Y.
 function _modular_polynomial_mod_p(ell::Int, ord, HK::ZZPolyRingElem,
                     tables::Dict{Int, ZZMatrix}, p::Int, t::Int)
   F = Native.GF(p; cached = false)
@@ -656,13 +782,14 @@ function _modular_polynomial_mod_p(ell::Int, ord, HK::ZZPolyRingElem,
   jK = first(roots(map_coefficients(F, HK; parent = Fx)))
   J = _cm_torsor(Fx, T1, _descend_to_order(Fx, T, jK, ord.u), PO)
   surface = Dict(at(J, x) => x for x in points(PO, J))
-  @assert length(surface) == ord.h
+  sH = _class_group_subgroup_order(PO)
+  @assert length(surface) == sH
   nodes = [at(J, x) for x in points(PO, J)][1:(ell + 2)]
   children = [_floor_isogenous_j_invariant(F, j, p, t, ell, c, surface)
               for j in nodes]
   JR = _cm_torsor(Fx, T1, children[1], PR)
   floor = Dict(at(JR, y) => y for y in points(PR, JR))
-  @assert length(floor) == (ell - 1) * ord.h
+  @assert length(floor) == (ell - 1) * sH
   A = Matrix{UInt}(undef, ell + 2, ell + 2)
   for i in 1:(ell + 2)
     x = surface[nodes[i]]
@@ -695,9 +822,9 @@ function _modular_polynomial_crt_setup(ord)
   return HK, Dict(q => _modular_polynomial_table(q) for q in qs)
 end
 
-# The triangle of Phi_ell over Z: the residues of every prime, then the CRT with
-# symmetric residues, the product of the primes exceeding twice every
-# coefficient ([BLS12], Section 6.2).
+# The coefficient vector of Phi_ell over Z: the residues modulo every prime,
+# then the CRT with symmetric residues, the product of the primes exceeding
+# twice every coefficient ([BLS12], Section 6.2).
 function _modular_polynomial_coefficients(ell::Int, ord,
                                           ps::Vector{Tuple{Int, Int}})
   HK, tables = _modular_polynomial_crt_setup(ord)
@@ -718,11 +845,11 @@ function _modular_polynomial_coefficients(ell::Int, ord,
   return c
 end
 
-# The triangle of Phi_ell mod m by the explicit CRT ([BLS12], Section 6.2;
-# [Sut11], Section 6): with M the product of the primes p_i, M_i = M/p_i and
-# a_i = 1/M_i mod p_i, every coefficient c of Phi_ell satisfies
-# c = sum_i d_i M_i - r M with d_i = c a_i mod p_i, where r is the integer
-# closest to s = sum_i d_i/p_i, as M > 4|c| (Bernstein). Only C = sum d_i M_i
+# The coefficient vector of Phi_ell mod m by the explicit CRT ([BLS12],
+# Section 6.2; [Sut11], Section 6): with M the product of the primes p_i,
+# M_i = M/p_i and a_i = 1/M_i mod p_i, every coefficient c of Phi_ell
+# satisfies c = sum_i d_i M_i - r M with d_i = c a_i mod p_i, where r is the
+# integer closest to s = sum_i d_i/p_i, as M > 4|c|. Only C = sum d_i M_i
 # mod m and s are kept, so the memory is that of Phi_ell mod m. In double
 # precision each summand of s has error below 3 * 2^-53, and the sum of n
 # summands below n (n + 3) 2^-53, under the 1/4 that rounding to r tolerates
