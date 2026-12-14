@@ -90,7 +90,7 @@ end
 
 # this is used internally to accelerate computations by passing to an absolute
 # field
-@attr Tuple{AbsSimpleNumField, morphism_type(AbsSimpleNumField, RelSimpleNumField{AbsSimpleNumFieldElem})} function absolute_simple_field(V::HermSpace)
+@attr Tuple{AbsSimpleNumField, morphism_type(AbsSimpleNumField, S)} function absolute_simple_field(V::HermSpace{S}) where S
   return absolute_simple_field(base_ring(V))
 end
 
