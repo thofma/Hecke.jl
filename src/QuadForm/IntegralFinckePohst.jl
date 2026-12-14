@@ -548,51 +548,6 @@ function _canonicalize_finckepohstint!(v::Vector, l::Int = length(v))
   return v
 end
 
-# High-level interface matching the existing _short_vectors_gram pattern.
-# Enumerates vectors v with lb <= v*G*v^t <= ub using integer-only arithmetic.
-# G must be integral and positive definite with denominator already cleared.
-function _short_vectors_gram_finckepohstint(G::ZZMatrix, lb::Int, ub::Int;
-                                      transform::Union{Nothing, ZZMatrix} = nothing, normtype = Int)
-  n = nrows(G)
-  if n == 0
-    return Tuple{Vector{Int}, Int}[]
-  end
-
-  success, raw = _finckepohstint(G, ub)
-  if !success
-    error("Asds")
-    return Tuple{Vector{Int}, normtype}[]
-  end
-
-  # Filter by lower bound and apply transform
-  result = Tuple{Vector{Int}, normtype}[]
-  for (v, norm) in raw
-    norm >= lb || continue
-    _norm = (normtype === Int ? norm : normtype(norm))::normtype
-    if transform !== nothing && !isone(transform)
-      w = Vector{Int}(undef, n)
-      @inbounds for i in 1:n
-        s = 0
-        for j in 1:n
-          s += v[j] * Int(transform[j, i])
-        end
-        w[i] = s
-      end
-      _canonicalize_finckepohstint!(w)
-      push!(result, (w, _norm))
-    else
-      push!(result, (v, _norm))
-    end
-  end
-  return result
-end
-
-function __enumerate_gram_fp(T, Gi::ZZMatrix, mi, ma, a, b, c, ::Type{Int})
-  @assert a === QQFieldElem
-  @assert b === c === identity
-  return _short_vectors_gram_finckepohstint(Gi, Int(mi), Int(ma); normtype = ZZRingElem)
-end
-
 struct _FPCallback{S, T, U, V, W, X, Z}
   result::S
   per::T
