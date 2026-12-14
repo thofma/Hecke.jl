@@ -489,7 +489,7 @@ function image(f::NumFieldHom, I::RelNumFieldOrderIdeal{T, S}) where {T, S}
   if I.is_prime == 1
     lp = prime_decomposition(O, minimum(I))
     for (Q, e) in lp
-      if I.splitting_type[2] == e
+      if I.splitting_type[1] == e
         if all(b -> f(b) in Q, B)
           return Q
         end
