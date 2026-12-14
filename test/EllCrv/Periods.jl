@@ -1,5 +1,41 @@
 @testset "Periods of elliptic curves" begin
 
+  @testset "Real Period" begin
+    C = AcbField(10)
+    R = ArbField(10)
+
+    # 37.a1: real period and faltings height are taked from LMFDB
+    E = elliptic_curve([0, 0, 1, -1, 0])
+    w1 = @inferred real_period(E, 10)
+    @test overlaps(2*w1, R("5.9869172924639192596640199589"))
+    fh = @inferred faltings_height(E, 10)
+    @test overlaps(fh, R("-0.99654220763736714794656344357"))
+    sfh = @inferred stable_faltings_height(E, 10)
+    @test overlaps(sfh, R("-0.99654220763736714794656344357"))
+
+    # 25350.a1: real period and faltings height are taked from LMFDB
+    E = elliptic_curve([1, 1, 0, 40050, 7557750])
+    w1 = @inferred real_period(E, 10)
+    @test overlaps(w1, R("0.26634516849221928087563054745"))
+    fh = @inferred faltings_height(E, 10)
+    @test overlaps(fh, R("1.8405758892082154457444586921"))
+    sfh = @inferred stable_faltings_height(E, 10)
+    @test overlaps(sfh, R("-1.0764687834250509925751024355"))
+
+    # 32.a3: real period and faltings height are taked from LMFDB
+    E = elliptic_curve([0, 0, 0, -1, 0])
+    w1 = @inferred real_period(E, 10)
+    @test overlaps(2*w1, R("5.2441151085842396209296791798"))
+    fh = @inferred faltings_height(E, 10)
+    @test overlaps(fh, R("-0.96395933563153686354365902258"))
+    sfh = @inferred stable_faltings_height(E, 10)
+    @test overlaps(sfh, R("-1.3105329259115095182522750833"))
+    # has CM by Z[i]
+    L = @inferred periods(E, 10)
+    @test overlaps(2*L[1][1], C("5.2441151085842396209296791798", "0"))
+    @test overlaps(2*L[1][2], C("0", "5.2441151085842396209296791798"))
+  end
+
   @testset "Periods" begin
     K, a = quadratic_field(-5)
     E = elliptic_curve(K, [1-a, a-4, 1, 0, 2])

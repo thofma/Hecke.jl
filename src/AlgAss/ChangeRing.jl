@@ -30,6 +30,18 @@ function restrict_scalars(A::AbstractAssociativeAlgebra{FqFieldElem}, Fp::FqFiel
   return _restrict_scalars(A, Fp)
 end
 
+@doc raw"""
+    restrict_scalars(A::AbstractAssociativeAlgebra, K::Generic.RationalFunctionField)
+
+Restrict an algebra over a simple function-field extension to its underlying
+rational function field `K`. Return the resulting algebra and its map to `A`.
+"""
+function restrict_scalars(
+    A::AbstractAssociativeAlgebra{<:Generic.AbsSimpleFunctionFieldElem},
+    K::Generic.RationalFunctionField)
+  return _restrict_scalars(A, K)
+end
+
 #function restrict_scalars(A::AbstractAssociativeAlgebra{fpFieldElem}, Fp::fpField)
 #  function AtoA(x::AssociativeAlgebraElem)
 #    return x

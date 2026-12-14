@@ -11,8 +11,10 @@
     @test parent(x) === O
     @test parent(AlgebraOrders.elem_in_lattice(x)) === AlgebraOrders.underlying_lattice(O)
     @test parent(Hecke.elem_in_module(x)) === Hecke.underlying_module(O)
+    @test (@inferred Hecke.elem_in_module(x, R)) === Hecke.elem_in_module(x)
+    @test_throws ArgumentError Hecke.elem_in_module(x, QQ)
     @test (@inferred Hecke.elem_in_algebra(x)) == a
-    @test isdefined(AlgebraOrders.elem_in_lattice(x), :elem_in_algebra)
+    @test isdefined(AlgebraOrders.elem_in_lattice(x), :elem_in_ambient)
     @test Hecke.elem_in_algebra(x; copy = false) !== a
     @test Hecke.elem_in_algebra(x; copy = false) === Hecke.elem_in_algebra(x; copy = false)
     @test O(coordinates(x)) == x

@@ -147,6 +147,7 @@ export FiniteRing
 export FiniteRingElem
 export FiniteRingHom
 export FiniteRingMap
+export K1_generators
 export additive_generators
 export decompose_into_indecomposable_rings
 export decompose_into_p_rings
@@ -154,6 +155,7 @@ export finite_ring
 export is_indecomposable
 export maximal_p_quotient_ring
 export number_of_additive_generators
+export unit_group_generators
 
 end
 

@@ -132,16 +132,30 @@ end
   x = Hecke._element_from_ambient_coordinates(M, v)
   y = Hecke._element_from_coordinates(M, c)
 
-  @test coordinates(x) == c
+  @test pseudo_coordinates(x) == c
+  @test_throws ArgumentError coordinates(x)
+  @test_throws ArgumentError coordinates(y; copy = false)
+  @test (@inferred pseudo_coordinates(x)) == c
+  @test pseudo_coordinates(x; copy = false) ===
+        pseudo_coordinates(x; copy = false)
+  copied = pseudo_coordinates(x)
+  copied[1] = zero(K)
+  @test pseudo_coordinates(x) == c
+  @test pseudo_coordinates(x)*matrix(basis_pmatrix(M)) ==
+        Hecke.ambient_coordinates(x)
   @test Hecke.ambient_coordinates(y) == v
   @test elem_type(typeof(M)) === typeof(x)
   @test v in M
   @test_throws ArgumentError Hecke._element_from_coordinates(M, elem_type(K)[K(0), K(1)])
   @test_throws ArgumentError Hecke._element_from_ambient_coordinates(M, elem_type(K)[K(0), K(1), K(0)])
   @test_throws ArgumentError Hecke._element_from_ambient_coordinates(M, elem_type(K)[K(0), K(0), K(1)])
-  @test coordinates(Hecke._element_from_ambient_coordinates(M, v; check = false)) == c
-  @test_throws ErrorException coordinates(Hecke._element_from_ambient_coordinates(M, elem_type(K)[K(0), K(1), K(0)]; check = false))
-  @test coordinates(Hecke._element_from_coordinates_and_ambient_coordinates(M, c, v)) == c
+  @test pseudo_coordinates(Hecke._element_from_ambient_coordinates(M, v;
+                            check = false)) == c
+  invalid = Hecke._element_from_ambient_coordinates(M,
+              elem_type(K)[K(0), K(1), K(0)]; check = false)
+  @test_throws ErrorException pseudo_coordinates(invalid)
+  both = Hecke._element_from_coordinates_and_ambient_coordinates(M, c, v)
+  @test pseudo_coordinates(both) == c
 
   V = matrix(K, 2, 3, [v; 2*v])
   fl, C = Hecke._in(V, M, Val(true))
@@ -155,7 +169,10 @@ end
   Z = Hecke.zero_embedded_module(O, K, 3)
   z = Hecke._element_from_coordinates(Z, elem_type(K)[])
   @test Hecke.ambient_coordinates(z) == elem_type(K)[K(0), K(0), K(0)]
-  @test coordinates(Hecke._element_from_ambient_coordinates(Z, elem_type(K)[K(0), K(0), K(0)])) == elem_type(K)[]
+  zambient = Hecke._element_from_ambient_coordinates(Z,
+               elem_type(K)[K(0), K(0), K(0)])
+  @test pseudo_coordinates(zambient) == elem_type(K)[]
+  @test_throws ArgumentError coordinates(zero(Z))
 end
 
 @testset "pseudo elements and Dedekind domains" begin
@@ -179,11 +196,11 @@ end
   w = elem_type(K)[K(1)//2, K(0)]
 
   @test Hecke.ambient_rank(M) == 2
-  @test nrows(matrix(basis_matrix(M))) == 2
+  @test nrows(matrix(basis_pmatrix(M))) == 2
   @test Hecke._pseudo_element(v, O) in M
   @test !(Hecke._pseudo_element(w, O) in M)
 
-  N = Hecke.embedded_module(O, K, 2*basis_matrix(M))
+  N = Hecke.embedded_module(O, K, 2*basis_pmatrix(M))
   @test M + N == M
   @test intersect(M, N) == N
 

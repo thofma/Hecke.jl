@@ -30,6 +30,61 @@
     @test is_isomorphic(S1, S5)
   end
 
+  @testset "Field extension coordinates" begin
+    # Check native tower coordinates and coordinates along explicit embeddings.
+    Qx, x = QQ["x"]
+    K, a = number_field(x^2 - 2, :a)
+    Ky, y = K["y"]
+    E, b = number_field(y^2 - 3, :b)
+    Ez, z = E["z"]
+    L, c = number_field(z^2 - 5, :c)
+
+    native = Hecke.FieldExtensionContext(L, E)
+    @test basis(native) == [one(L), c]
+    E_other, _ = number_field(y^2 - 3, :b; cached = false)
+    @test_throws ArgumentError Hecke.FieldExtensionContext(L, E_other)
+
+    tower = Hecke.FieldExtensionContext(L, K)
+    tower_inclusion(t) = L(E(t))
+    @test length(basis(tower)) == 4
+    @test image(tower, tower_inclusion(a)) == [a, zero(K), zero(K), zero(K)]
+
+    sigma = hom(K, E, -E(a))
+    embedded = Hecke.FieldExtensionContext(sigma)
+    @test length(basis(embedded)) == 2
+    @test image(embedded, sigma(a)) == [a, zero(K)]
+
+    S, StoE = absolute_simple_field(E)
+    EtoS = inv(StoE)
+    from_relative = Hecke.FieldExtensionContext(EtoS)
+    @test basis(from_relative) == [one(S)]
+
+    conjugation = hom(K, K, -a)
+    twisted = Hecke.FieldExtensionContext(conjugation)
+    @test basis(twisted) == [one(K)]
+    @test image(twisted, a) == [-a]
+    @test preimage(twisted, [a]) == -a
+
+    for (ctx, inclusion, v, t, w) in
+        ((native, L, [b, b + 1], b, c + 2),
+         (tower, tower_inclusion, [a, 1 - a, one(K), zero(K)], a, L(b) + c),
+         (embedded, sigma, [a, 1 - a], a, E(a)*b + 2),
+         (from_relative, EtoS, [b], b, gen(S) + 2),
+         (twisted, conjugation, [a], a, a + 1),
+         (Hecke.FieldExtensionContext(E, QQ), E, QQ.([0, 1, 2, 3]),
+          QQ(2), E(a) + b),
+         (Hecke.FieldExtensionContext(K, K), identity, [a], a, a + 2))
+      u = preimage(ctx, v)
+      @test parent(u) === parent(w)
+      @test image(ctx, u) == v
+      coords = image(ctx, w)
+      @test all(s -> parent(s) === parent(t), coords)
+      @test preimage(ctx, coords) == w
+      @test image(ctx, inclusion(t)*w + u) == [t*s for s in coords] + v
+      @test image(ctx, zero(w)) == fill(zero(t), length(v))
+    end
+  end
+
   @testset "is_subfield" begin
     Qx, x = QQ["x"]
     K, a = number_field(x^2 + 1, "a")

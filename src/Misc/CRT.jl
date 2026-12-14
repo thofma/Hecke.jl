@@ -1,5 +1,27 @@
 import Nemo.crt, Nemo.zero, Nemo.iszero, Nemo.isone, Nemo.sub!
 
+@doc raw"""
+    idempotents(ideals::Vector)
+
+Given a nonempty list of pairwise comaximal ideals $I_1,\ldots,I_n$ in a
+commutative ring $R$, return $e_1,\ldots,e_n\in R$ satisfying
+
+```math
+e_i \equiv \delta_{ij} \pmod{I_j} \quad (1\leq i,j\leq n),
+\qquad \sum_{i=1}^n e_i = 1.
+```
+"""
+function idempotents(ideals::Vector)
+  @req !isempty(ideals) "At least one ideal is required"
+  R = order(first(ideals))
+  length(ideals) == 1 && return [one(R)]
+  complements = _compute_products_for_make_coprime(ideals)
+  weights = [last(idempotents(I, J)) for (I, J) in zip(ideals, complements)]
+  # The correction belongs to every modulus.
+  weights[end] += one(R) - sum(weights)
+  return weights
+end
+
 mutable struct crt_env{T}
   pr::Vector{T}
   id::Vector{T}

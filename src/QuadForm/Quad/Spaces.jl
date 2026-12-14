@@ -395,7 +395,7 @@ end
 ################################################################################
 
 function _quadratic_form_invariants(M::QQMatrix; minimal = true)
-  G, _ = _gram_schmidt(M, identity)
+  G, _ = _gram_schmidt(M, identity, false)
   ker = count(iszero, diagonal(G))
   D = [d for d in diagonal(G) if d!=0]
   sup = ZZRingElem[]
@@ -416,7 +416,7 @@ function _quadratic_form_invariants(M::QQMatrix; minimal = true)
   F = Dict{ZZRingElem, Int}()
   for p in sup
     e = _hasse_invariant(D, p)
-    if e == -1 | !minimal
+    if e == -1 || !minimal
       F[p] = e
     end
   end
@@ -431,7 +431,7 @@ function _quadratic_form_invariants(M; minimal = true)
 end
 
 function _quadratic_form_invariants(M, O; minimal = true)
-  G, _ = _gram_schmidt(M, identity)
+  G, _ = _gram_schmidt(M, identity, false)
   ker = count(iszero, diagonal(G))
   D = [d for d in diagonal(G) if d!=0]
 
@@ -517,10 +517,8 @@ function _quadratic_form_with_invariants(dim::Int, det::ZZRingElem,
     ok = all(p -> !is_local_square(-det, p), finite)
 
     if !ok
-      #q = ZZRingElem[p for p in finite if is_local_square(-det, p)][1]
-      if is_local_square(-det, q)
-        error("A binary form with determinant $det must have Hasse invariant +1 at the prime $q")
-      end
+      q = ZZRingElem[p for p in finite if is_local_square(-det, p)][1]
+      error("A binary form with determinant $det must have Hasse invariant +1 at the prime $q")
     end
   end
 
@@ -2027,7 +2025,7 @@ function is_isometric_with_isometry(V::QuadSpace{F,M}, W::QuadSpace{F,M}) where 
   @req base_ring(V) == base_ring(W) "base rings do not agree"
   GV = gram_matrix(V)
   GW = gram_matrix(W)
-  if rank(V) > 2 || rank(W) > 2 || iszero(discriminant(V)) || iszero(discriminant(W))
+  if rank(V) != 2 || rank(W) != 2 || iszero(discriminant(V)) || iszero(discriminant(W))
     return _isisometric_with_isometry(GV, GW)
   else
     return _isisometric_with_isometry_rank_2(V, W)
@@ -2823,7 +2821,7 @@ function representative(g::QuadSpaceCls{QQField,ZZIdl,QQFieldElem})
   k = dim_radical(g)
   n = dim(g)
   d = det_ndeg(g)  # not det(g)
-  d = numerator(d)*denominator(d)^2
+  d = numerator(d)*denominator(d)
   lgs = local_symbols(g)
   finite = [gen(p) for p in keys(lgs) if hasse_invariant(lgs[p])==-1]
   negative = signature_tuple(g)[3]

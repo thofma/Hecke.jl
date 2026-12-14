@@ -170,3 +170,39 @@ end
     @test length(central_primitive_idempotents(R)) == 1
   end
 end
+
+# Test semisimple generators, doubled radical layers, and product lifts.
+@testset "Unit and K1 generators of finite rings" begin
+  function generated_group(R, gs)
+    elements = [one(R)]
+    seen = Set(elements)
+    for x in elements, g in gs
+      y = x*g
+      if !(y in seen)
+        push!(elements, y)
+        push!(seen, y)
+      end
+    end
+    return seen
+  end
+
+  R, _ = finite_ring(matrix_algebra(GF(2), 2))
+  units = unit_group_generators(R)
+  @test all(x -> parent(x) === R && is_unit(x), units)
+  @test length(generated_group(R, units)) == 6
+  @test all(x -> parent(x) === R && is_one(x), K1_generators(R))
+
+  S = finite_ring([16], [ZZ[1;;]])
+  T = finite_ring([16, 3], [ZZ[1 0; 0 0], ZZ[0 0; 0 1]])
+  for (A, n) in ((S, 8), (T, 16))
+    units, k1 = unit_group_generators(A), K1_generators(A)
+    @test all(x -> parent(x) === A && is_unit(x), units)
+    @test all(x -> parent(x) === A && is_unit(x), k1)
+    G = generated_group(A, units)
+    @test length(G) == n
+    @test G == generated_group(A, k1)
+  end
+
+  Z = finite_ring([1], [ZZ[0;;]])
+  @test unit_group_generators(Z) == K1_generators(Z) == FiniteRingElem[]
+end

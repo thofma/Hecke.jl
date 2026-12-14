@@ -701,3 +701,322 @@ end
   @test F*G*transpose(F) == G
   @test rref(B1*F) == rref(B2)
 end
+
+@testset "construction, predicates and printing" begin
+  # constructor errors, is_quadratic/is_hermitian and show of quadratic spaces
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  @test_throws ErrorException quadratic_space(QQ, matrix(GF(3), 1, 1, [1]))
+  @test_throws ErrorException quadratic_space(QQ, matrix(K, 1, 1, [a]))
+  @test_throws ArgumentError quadratic_space(QQ, -1)
+  @test_throws ArgumentError quadratic_space(K, K[1 a; 0 1])
+  V = quadratic_space(K, K[1 a; a 3])
+  @test is_quadratic(V)
+  @test !is_hermitian(V)
+  @test sprint(show, MIME"text/plain"(), V) ==
+        """Quadratic space of dimension 2
+          over number field of degree 2 over QQ
+        with gram matrix
+        [1   a]
+        [a   3]"""
+  @test sprint(show, V) == "Quadratic space of dimension 2"
+  @test sprint(show, V; context = :supercompact => true) == "Quadratic space"
+
+  # inner product of vectors whose entries are not all in the base field
+  E, b = cyclotomic_field_as_cm_extension(3)
+  H = hermitian_space(E, 2)
+  @test inner_product(H, [1, 2], [b, b]) == 3 * involution(H)(b)
+end
+
+@testset "Witt invariant and local isometry at infinite places" begin
+  # the Witt invariant does not change when adding a hyperbolic plane
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  rp = real_places(K)
+  p7 = prime_decomposition(maximal_order(K), 7)[1][1]
+  D = K.([-1, a, -3, 7, -a - 5, -1, a + 1])
+  Hyp = matrix(K, 2, 2, [0, 1, 1, 0])
+  for n in 1:7
+    G = diagonal_matrix(D[1:n])
+    V = quadratic_space(K, G)
+    W = quadratic_space(K, diagonal_matrix(G, Hyp))
+    for p in vcat(rp, [p7])
+      @test witt_invariant(V, p) == witt_invariant(W, p)
+    end
+  end
+  # negative definite planes have Witt invariant -1 at the real places
+  V = quadratic_space(K, diagonal_matrix(K.([-1, -1])))
+  @test all(p -> witt_invariant(V, p) == -1, rp)
+  @test all(p -> witt_invariant(quadratic_space(K, 2), p) == 1, rp)
+
+  # complex places: only the rank matters
+  Kc, i = number_field(x^2 + 1, "i")
+  cp = only(infinite_places(Kc))
+  V = quadratic_space(Kc, 3)
+  @test witt_invariant(V, cp) == 1
+  @test !is_isometric(V, quadratic_space(Kc, 2), cp)
+  @test is_isometric(V, quadratic_space(Kc, diagonal_matrix(Kc.([1, 2, i]))), cp)
+  # degenerate spaces: the dimension of the radical is an invariant
+  V = quadratic_space(K, K[1 0; 0 0])
+  @test !is_isometric(V, quadratic_space(K, K[1;]), rp[1])
+  @test !is_isometric(V, quadratic_space(K, diagonal_matrix(K.([1, 0, 0]))), rp[1])
+  @test is_isometric(V, quadratic_space(K, K[0 0; 0 3]), rp[1])
+  @test !is_isometric(V, quadratic_space(K, K[0 0; 0 -3]), rp[1])
+end
+
+@testset "local isotropy in small rank" begin
+  # rank 0, 1, 2 and degenerate spaces at finite and infinite places
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  OK = maximal_order(K)
+  p7 = prime_decomposition(OK, 7)[1][1]
+  @test is_isotropic(quadratic_space(QQ, QQ[1 0; 0 -1]), inf)
+  @test !is_isotropic(quadratic_space(QQ, QQ[1 0; 0 1]), inf)
+  @test is_isotropic(quadratic_space(QQ, QQ[1 0; 0 0]), inf)
+  @test !is_isotropic(quadratic_space(QQ, QQ[1;]), inf)
+  @test is_isotropic(quadratic_space(K, K[1 0; 0 0]), p7)
+  @test !is_isotropic(quadratic_space(K, K[1;]), p7)
+  @test !is_isotropic(quadratic_space(K, 0), p7)
+  # <1, -d> is isotropic at p if and only if d is a local square
+  @test is_local_square(K(2), p7)
+  @test is_isotropic(quadratic_space(K, K[1 0; 0 -2]), p7)
+  @test !is_local_square(K(3), p7)
+  @test !is_isotropic(quadratic_space(K, K[1 0; 0 -3]), p7)
+  @test_throws ArgumentError is_isotropic(quadratic_space(K, 2), 7 * OK)
+  @test is_isotropic(quadratic_space(K, 5), p7)
+  # local isometry: <1, 1> and <d, d> are isometric, <1, 1> and <1, 3> are not
+  @test is_isometric(quadratic_space(K, 2), quadratic_space(K, K[3 0; 0 3]), p7)
+  @test !is_isometric(quadratic_space(K, 2), quadratic_space(K, K[1 0; 0 3]), p7)
+  # global isotropy
+  @test is_isotropic(quadratic_space(K, K[1 0; 0 0]))
+  @test !is_isotropic(quadratic_space(K, K[1;]))
+  @test !is_isotropic(quadratic_space(QQ, QQ[1;]))
+end
+
+@testset "representations of spaces" begin
+  # a ternary space represents -det if and only if it is isotropic
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  OK = maximal_order(K)
+  p7 = prime_decomposition(OK, 7)[1][1]
+  V = quadratic_space(K, diagonal_matrix(K.([1, -3, 7])))
+  U = quadratic_space(K, K[21;])
+  @test !is_isotropic(V, p7)
+  @test !is_locally_represented_by(U, V, p7)
+  @test !is_represented_by(U, V)
+  @test !represents(V, U)
+  @test !represents(V, 21)
+  W = quadratic_space(K, diagonal_matrix(K.([1, -1, 7])))
+  U = quadratic_space(K, K[7;])
+  @test is_locally_represented_by(U, W, p7)
+  @test is_represented_by(U, W)
+  @test represents(W, U)
+  # every element is represented by a universal quaternary space
+  W = quadratic_space(K, diagonal_matrix(K.([1, -1, 3, 7])))
+  @test all(u -> is_locally_represented_by(quadratic_space(K, K[u;]), W, p7),
+            K.([1, 3, 7, 21]))
+  # binary subspaces of the anisotropic ternary space V and signatures
+  @test is_locally_represented_by(quadratic_space(K, K[1 0; 0 -3]), V, p7)
+  @test is_represented_by(quadratic_space(K, K[1 0; 0 -3]), V)
+  @test !is_locally_represented_by(quadratic_space(K, K[1 0; 0 -1]), V, p7)
+  @test !is_represented_by(quadratic_space(K, K[1 0; 0 -1]), V)
+  @test !is_represented_by(quadratic_space(K, K[a;]), quadratic_space(K, 3))
+  # equal rank and larger rank
+  U = quadratic_space(K, K[1;])
+  @test is_represented_by(U, quadratic_space(K, K[2;]))
+  @test !is_represented_by(U, quadratic_space(K, K[3;]))
+  @test !is_represented_by(quadratic_space(K, 2), U)
+  # degenerate spaces
+  R = quadratic_space(K, K[1 0; 0 0])
+  @test_throws ErrorException is_locally_represented_by(R, U, p7)
+  @test_throws ErrorException is_represented_by(R, U)
+  @test_throws ErrorException is_represented_by(U, R)
+  @test represents(R, 0)
+  @test represents(R, 1)
+  @test !represents(R, a)
+  @test represents(R, quadratic_space(K, K[2;]))
+  @test_throws ArgumentError represents(R, quadratic_space(K, K[0;]))
+end
+
+@testset "isometries in rank at most two" begin
+  # is_isometric_with_isometry for spaces of rank 0, 1, 2 and degenerate ones
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  for (A, B) in [(K[1;], K[2;]), (K[a;], K[2*a;]),
+                 (zero_matrix(K, 0, 0), zero_matrix(K, 0, 0)),
+                 (K[0;], K[0;]), (K[1 0; 0 0], K[0 0; 0 2]),
+                 (K[0 1; 1 0], K[1 0; 0 -1]), (K[1 0; 0 1], K[3 a; a 1])]
+    V = quadratic_space(K, A)
+    W = quadratic_space(K, B)
+    fl, T = is_isometric_with_isometry(V, W)
+    @test fl
+    @test T * B * transpose(T) == A
+  end
+  for (A, B) in [(K[1;], K[3;]), (K[1;], K[a;]), (K[1;], K[0;]),
+                 (K[1 0; 0 1], K[1 0; 0 3]), (K[1 0; 0 1], K[1;]),
+                 (K[0 1; 1 0], K[1 0; 0 -3]), (K[1 0; 0 0], K[3 0; 0 0]),
+                 (identity_matrix(K, 3), identity_matrix(K, 4)),
+                 (diagonal_matrix(K.([1, 1, 0])), diagonal_matrix(K.([1, 0, 0]))),
+                 (identity_matrix(K, 3), diagonal_matrix(K.([1, 1, 3])))]
+    V = quadratic_space(K, A)
+    W = quadratic_space(K, B)
+    @test !is_isometric(V, W)
+    @test !is_isometric_with_isometry(V, W)[1]
+  end
+  for (A, B) in [(QQ[1;], QQ[4;]), (QQ[0;], QQ[0;]), (QQ[1 0; 0 0], QQ[0 0; 0 4])]
+    V = quadratic_space(QQ, A)
+    W = quadratic_space(QQ, B)
+    fl, T = is_isometric_with_isometry(V, W)
+    @test fl
+    @test T * B * transpose(T) == A
+  end
+  @test !is_isometric_with_isometry(quadratic_space(QQ, QQ[1;]),
+                                    quadratic_space(QQ, QQ[3;]))[1]
+end
+
+@testset "isotropic vectors over number fields" begin
+  # is_isotropic_with_vector: degenerate, anisotropic and isotropic spaces
+  Qx, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 2, "a")
+  rp = real_places(K)
+  p7 = prime_decomposition(maximal_order(K), 7)[1][1]
+  isotropic = [[1, 0], [1, 1, -3, -3], [1, 3, -5, -7], [1, 3, 5, -7],
+               [1, 1, 1, 1, -7], [1//3, 1//2, 1, 7, -a - 3],
+               [1, 2, 5, 11, -3 * a - 5, 3], [-1, -1, 1, 1, a + 1],
+               [3, 5, 1, 1, -7], [1//2, 1//3, 3, 7, -21], [1, 1, 7, 7, -3],
+               [1//3, 1//5, 3, 5, -a - 2], [1//9, 1//25, 3, 5, -a - 2],
+               [3, 5, 1, -2], [1, 1, 1//3, 1, -7], [1, 1, 1//4, 1, -7]]
+  for D in isotropic
+    V = quadratic_space(K, diagonal_matrix(K.(D)))
+    fl, v = is_isotropic_with_vector(V)
+    @test fl
+    @test !iszero(v)
+    @test iszero(inner_product(V, v, v))
+  end
+  # anisotropic at a real place
+  for D in [[1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 7, -a],
+            [a, a, a + 1, a + 1, a + 1]]
+    V = quadratic_space(K, diagonal_matrix(K.(D)))
+    @test any(p -> !is_isotropic(V, p), rp)
+    @test !is_isotropic_with_vector(V)[1]
+  end
+  # indefinite, but anisotropic at a prime above 7
+  V = quadratic_space(K, diagonal_matrix(K.([1, -3, -7, 21])))
+  @test all(p -> is_isotropic(V, p), rp)
+  @test !is_isotropic(V, p7)
+  @test !is_isotropic_with_vector(V)[1]
+  V = quadratic_space(K, diagonal_matrix(K.([1, -3, 7])))
+  @test !is_isotropic_with_vector(V)[1]
+end
+
+@testset "degenerate spaces with non-diagonal Gram matrix" begin
+  # x^2 + 2xy + 2xz = (x + y + z)^2 - (y + z)^2 has a radical of dimension 1
+  for F in [QQ, quadratic_field(2)[1]]
+    V = quadratic_space(F, F[1 1 1; 1 0 0; 1 0 0])
+    W = quadratic_space(F, diagonal_matrix(F.([1, -1, 0])))
+    n, k, d, H, I = invariants(V)
+    @test (n, k) == (3, 1)
+    @test is_square_with_sqrt(-d)[1]
+    @test isempty(H)
+    @test is_isometric(V, W)
+    @test !is_isometric(V, quadratic_space(F, diagonal_matrix(F.([1, 1, 0]))))
+    @test is_isotropic(V)
+    fl, v = is_isotropic_with_vector(V)
+    @test fl
+    @test !iszero(v)
+    @test iszero(inner_product(V, v, v))
+    fl, T = is_isometric_with_isometry(V, W)
+    @test fl
+    @test T * gram_matrix(W) * transpose(T) == gram_matrix(V)
+  end
+end
+
+@testset "isometry classes of quadratic spaces" begin
+  # representatives, printing and comparison of (local) isometry classes
+  # representatives over QQ, also for non-square denominators of the
+  # determinant (regression)
+  for G in [QQ[1//2;;], QQ[1 0; 0 3], QQ[2 0 0; 0 -3//5 0; 0 0 7],
+            QQ[1//3 0; 0 -5//2], QQ[0 1; 1 0], QQ[1//4 0; 0 -1//6]]
+    V = quadratic_space(QQ, G)
+    @test is_isometric(V, representative(Hecke.isometry_class(V)))
+  end
+  L = integer_lattice(gram = QQ[1//2;;])
+  c = Hecke.rational_isometry_class(genus(L))
+  @test is_isometric(rational_span(L), representative(c))
+
+  K, _ = rationals_as_number_field()
+  OK = maximal_order(K)
+  p2 = prime_decomposition(OK, 2)[1][1]
+  p3 = prime_decomposition(OK, 3)[1][1]
+  U = quadratic_space(K, diagonal_matrix(K.([1, 1])))
+  W = quadratic_space(K, diagonal_matrix(K.([-1, -1])))
+  # <3, 5> has Hasse invariant -1 exactly at 3 and 5
+  T = quadratic_space(K, diagonal_matrix(K.([3, 5])))
+  cU = Hecke.isometry_class(U)
+  @test sprint(show, cU; context = :supercompact => true) ==
+        "Isometry class of quadratic space"
+  s = sprint(show, MIME"text/plain"(), cU)
+  @test occursin("Signature tuple: [(2, 0, 0)]", s)
+  @test !occursin("Hasse", s)
+  @test base_ring_type(typeof(cU)) == typeof(K)
+  @test base_ring_type(typeof(Hecke.isometry_class(U, p2))) == typeof(K)
+  s = sprint(show, MIME"text/plain"(), Hecke.isometry_class(W))
+  @test hasse_invariant(W, p2) == -1
+  @test occursin("Signature tuple: [(0, 0, 2)]", s)
+  @test occursin("Negative Hasse invariants at: <2>", s)
+  s = sprint(show, MIME"text/plain"(), Hecke.isometry_class(T))
+  @test occursin("Negative Hasse invariants at: <", s)
+  @test occursin(">, <", s)
+  @test cU == cU
+  @test cU != Hecke.isometry_class(W)
+  @test cU != Hecke.isometry_class(quadratic_space(K, diagonal_matrix(K.([1, 3]))))
+  @test cU != Hecke.isometry_class(quadratic_space(K, 3))
+  F, a = number_field(polynomial_ring(QQ, "x")[2]^2 - 2, "a")
+  V = quadratic_space(F, diagonal_matrix(F.([-1, -1, a])))
+  s = sprint(show, MIME"text/plain"(), Hecke.isometry_class(V))
+  @test occursin("Signature tuples: ", s)
+  @test_throws ArgumentError cU == Hecke.isometry_class(V)
+  # <3, 5, a> has Hasse invariant -1 at the primes over 2 and 5
+  V35 = quadratic_space(F, diagonal_matrix(F.([3, 5, a])))
+  s = sprint(show, MIME"text/plain"(), Hecke.isometry_class(V35))
+  @test occursin("Signature tuples: ", s)
+  @test occursin("Negative Hasse invariants at: <", s)
+
+  # local classes
+  cU2 = Hecke.isometry_class(U, p2)
+  cW2 = Hecke.isometry_class(W, p2)
+  s = sprint(show, MIME"text/plain"(), Hecke.isometry_class(U, p3))
+  @test occursin("Prime ideal: <3>", s)
+  @test occursin("Hasse invariant: 1", s)
+  @test sprint(show, cU2; context = :supercompact => true) ==
+        "Local isometry class of quadratic space"
+  @test cU2 == cU2
+  @test cU2 != cW2
+  @test hasse_invariant(cW2) == -1
+  H = quadratic_space(K, diagonal_matrix(K.([1, 1, -1, -1])))
+  @test direct_sum(cU2, cW2) == Hecke.isometry_class(H, p2)
+  @test_throws ErrorException cU2 == Hecke.isometry_class(U, p3)
+  q2 = prime_decomposition(maximal_order(F), 2)[1][1]
+  @test_throws ErrorException cU2 == Hecke.isometry_class(V, q2)
+  # degenerate spaces have determinant zero and differ from regular ones
+  R = quadratic_space(K, diagonal_matrix(K.([1, 1, 0])))
+  @test iszero(det(Hecke.isometry_class(R)))
+  @test iszero(det(Hecke.isometry_class(R, p2)))
+  @test Hecke.isometry_class(R, p2) !=
+        Hecke.isometry_class(quadratic_space(K, 3), p2)
+  @test !is_isotropic(Hecke.isometry_class(quadratic_space(K, 1), p2))
+end
+
+@testset "isotropic vectors in dimension five over number fields" begin
+  # diagonal forms whose ternary part is anisotropic at 3
+  K, _ = rationals_as_number_field()
+  for D in [[1, 1, 1, -3, 3], [3, 3, 1, -2, 3], [3, -6, 1, -2, 3],
+            [1, -2, 3, 3, 3], [-1, -1, -1, 3, 3], [1, 1, 3, -3, -3],
+            [3, 6, 1, -2, 3]]
+    V = quadratic_space(K, diagonal_matrix(K.(D)))
+    fl, v = is_isotropic_with_vector(V)
+    @test fl
+    @test !iszero(v)
+    @test iszero(inner_product(V, v, v))
+  end
+end

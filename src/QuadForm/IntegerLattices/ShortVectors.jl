@@ -587,9 +587,9 @@ end
                               -> Vector{Tuple{Vector{ZZRingElem}, QQFieldElem}}
 
 Given the Gram matrix ``Q`` of a positive definite quadratic form, return
-the list of pairs ``(v, d)`` so that ``v`` satisfies $v*Q*v^T + 2*v*Q*b^T + c \leq 0$
-where ``b`` is seen as a row vector and ``c`` is a rational number.
-Moreover ``d`` is so that $(v-b)*Q*(v-b)^T = d$.
+the list of pairs ``(v, d)`` so that ``v`` satisfies $v*Q*v^T + 2*v*b + c \leq 0$
+where ``b`` is a column vector and ``c`` is a rational number.
+Moreover ``d`` is so that $(v-p)*Q*(v-p)^T = d$ where $p = -(Q^{-1}*b)^T$.
 
 For the moment, only the algorithm `:short_vectors` is available. The function
 uses the data required for the closest vector problem for the quadratic triple
@@ -606,7 +606,7 @@ function enumerate_quadratic_triples(
     algorithm::Symbol=:short_vectors,
     equal::Bool=false
   ) where T <: Union{ZZRingElem, QQFieldElem}
-  return [deepcopy(i) for i in enumerate_quadratic_triples_iterator(Q,b,c,algorithm,equal)]
+  return [deepcopy(i) for i in enumerate_quadratic_triples_iterator(Q, b, c; algorithm, equal)]
 end
 
 function enumerate_quadratic_triples_iterator(
@@ -1041,12 +1041,15 @@ function vectors_of_square_and_divisibility(
   @req d > 0 "Divisibility ($d) must be positive"
   @req !iszero(n) "Square ($n) must be nonzero"
   nQQ = abs(QQ(n))
+  n = nQQ
   de = denominator(n)
+  L0 = L
   if de > 1
+    # the form is multiplied by de: so are the squares and the divisibilities
     L = rescale(L, de; cached=false)
     S = lattice_in_same_ambient_space(L, basis_matrix(S))
-    n = n*de^2
-    d = d*de
+    n = n*de
+    d = QQ(d)*de
   end
   Sd = intersect(d*dual(L), S)
   BSd = basis_matrix(Sd)
@@ -1063,7 +1066,7 @@ function vectors_of_square_and_divisibility(
   out = Tuple{QQMatrix, QQFieldElem, QQFieldElem}[]
   for a in l
     v = matrix(QQ, 1, rank(Sd), a[1])
-    dv = divisibility(L, v*BSd)
+    dv = divisibility(L0, v*BSd)
     v = v*B
     push!(out, (v, nQQ, dv))
   end
@@ -1135,7 +1138,7 @@ function vectors_of_square_and_divisibility(
     if de > 1
       _L = rescale(L, de; cached=false)
       _S = lattice_in_same_ambient_space(_L, basis_matrix(S))
-      _d = d*de
+      _d = QQ(d)*de
     else
       _L = L
       _S = S
@@ -1145,11 +1148,8 @@ function vectors_of_square_and_divisibility(
     BSd = basis_matrix(Sd)
     for n in vector_type[d]
       nQQ = abs(QQ(n))
-      if de > 1
-        _n = n*de^2
-      else
-        _n = n
-      end
+      # the form of _L is the one of L multiplied by de
+      _n = nQQ*de
       l = short_vectors(Sd, _n, _n)
       if coordinates_representation == :S
         B = solve(basis_matrix(_S), basis_matrix(Sd); side=:left)

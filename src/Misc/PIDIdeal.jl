@@ -7,6 +7,8 @@ end
 
 base_ring(x::PIDIdeal) = parent(x.gen)
 
+order(x::PIDIdeal) = base_ring(x)
+
 base_ring_type(::Type{PIDIdeal{T}}) where {T} = parent_type(T)
 
 _can_canonicalize(::Type{ZZRingElem}) = true
@@ -127,6 +129,57 @@ lcm(x::PIDIdeal, y::PIDIdeal) = intersect(x, y)
 ^(x::PIDIdeal, n::ZZRingElem) = PIDIdeal(x.gen ^ n)
 
 intersect(x::PIDIdeal, y::PIDIdeal) = PIDIdeal(lcm(x.gen, y.gen))
+
+@doc raw"""
+    idempotents(I::PIDIdeal, J::PIDIdeal)
+
+Return `e in I` and `f in J` with `e + f == 1`. Require coprime ideals
+of the same ring.
+"""
+function idempotents(I::PIDIdeal, J::PIDIdeal)
+  @req base_ring(I) === base_ring(J) "Ideals must belong to the same ring"
+  a, b = gen(I), gen(J)
+  d, _, v = gcdx(a, b)
+  @req is_unit(d) "Ideals must be coprime"
+  f = divexact(v*b, d)
+  return one(f) - f, f
+end
+
+@doc raw"""
+    factor(I::PIDIdeal)
+
+Return the prime ideal factorization of the nonzero ideal `I` as a
+dictionary of prime ideals and their exponents.
+"""
+function factor(I::PIDIdeal)
+  @req !is_zero(I) "The ideal must be nonzero"
+  result = Dict{typeof(I), Int}()
+  is_one(I) && return result
+  for (p, e) in factor(gen(I))
+    result[PIDIdeal(p)] = e
+  end
+  return result
+end
+
+@doc raw"""
+    root(I::PIDIdeal, n::Int)
+
+Return the exact `n`-th root of `I` in the same coefficient ring. Require
+`n > 0` and throw an `ArgumentError` if the root does not exist.
+"""
+root(I::PIDIdeal, n::Int) = _root_from_ideal_factorization(I, n)
+
+function _root_from_ideal_factorization(I, n::Int)
+  @req n > 0 "The root degree must be positive"
+  (n == 1 || iszero(I) || isone(I)) && return I
+  J = I^0
+  for (P, e) in factor(I)
+    q, r = divrem(e, n)
+    @req iszero(r) "The ideal has no exact $n-th root"
+    J *= P^q
+  end
+  return J
+end
 
 # Predicates
 

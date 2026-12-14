@@ -15,7 +15,7 @@
     z = @inferred preimage(f, y)
     @test f(z) == y
     @test Hecke.ambient_coordinates(z) in M
-    @test coordinates(z)[1] in J && coordinates(z)[2] in U
+    @test pseudo_coordinates(z)[1] in J && pseudo_coordinates(z)[2] in U
     @test f(x + z) == f(x) + y
     @test f(R(c)*x) == R(c)*f(x)
     A = K[c^2 c^2 0; 1 - scalar*c^2 1 - scalar*c^2 0; 0 0 0]

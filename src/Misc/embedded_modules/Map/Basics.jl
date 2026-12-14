@@ -10,6 +10,41 @@ image(f::EmbeddedModuleMap, x::EmbeddedModuleElem) = image(data(f), x)::elem_typ
 
 preimage(f::EmbeddedModuleMap, y) = preimage(data(f), y)::elem_type(domain(f))
 
+function _reduced_coordinates(f::EmbeddedModuleMap, x::EmbeddedModuleElem)
+  F = base_ring(codomain(f))
+  return _reduced_coordinates(data(f), x)::Vector{elem_type(F)}
+end
+
+@doc raw"""
+    preimage(f::EmbeddedModuleMap, B::MatElem)
+
+For a residue-vector-space projection `f`, return the submodule of
+`domain(f)` mapping into the row space of `B`. Require `B` to be over the
+residue field with one column per coordinate of `codomain(f)`. Support
+PID and maximal Dedekind coefficient rings.
+"""
+function preimage(f::EmbeddedModuleMap{<:EmbeddedModule,
+                                      <:Hecke.Generic.FreeModule}, B::MatElem)
+  return _preimage_residue_subspace(data(f), B)::typeof(domain(f))
+end
+
+function _preimage_residue_subspace(
+    f::Union{EmbeddedModuleDataPIDReduction, EmbeddedModuleDataDDReduction},
+    B::MatElem)
+  M, V = domain(f), codomain(f)
+  @req base_ring(B) === base_ring(V) "The subspace has a different residue field"
+  @req ncols(B) == Hecke.dim(V) "The subspace has the wrong ambient dimension"
+  A = zero_matrix(overring(M), nrows(B), ambient_rank(M))
+  for i in 1:nrows(B)
+    A[i, :] = ambient_coordinates(preimage(f, V(B[i, :])); copy = false)
+  end
+  # Surjectivity of the coefficient-ring reduction lets us lift each
+  # residue coefficient. Adding the kernel gives the full preimage.
+  N = embedded_module(ring(M), overring(M), A;
+                       overstructure = overstructure(M))
+  return kernel(f) + N
+end
+
 @doc raw"""
     preimage(f::EmbeddedModuleMap, N::EmbeddedModule)
 

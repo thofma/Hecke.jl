@@ -6,4 +6,5 @@
   include("AssociativeAlgebraLattice/Orders.jl")
   include("AssociativeAlgebraLattice/Quotients.jl")
   include("AssociativeAlgebraLattice/Map.jl")
+  include("AssociativeAlgebraLattice/Local.jl")
 end

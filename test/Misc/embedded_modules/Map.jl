@@ -3,6 +3,7 @@
   include("Map/Embedding.jl")
   include("Map/PID.jl")
   include("Map/DD.jl")
+  include("Map/Assignments.jl")
   include("Map/DirectSum.jl")
   include("Map/PIDQuotient.jl")
   include("Map/QuotientEmbeddedModule.jl")

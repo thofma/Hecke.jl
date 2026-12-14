@@ -90,9 +90,17 @@ function _local_factor_unimodular(L::QuadLat, p)
         lf = QQFieldElem(q^((c - e - a -1) * (r -1)))
       end
     else # a + b odd
+      # Relative factors from the table in Theorem 4.4.10.
       if c == a + b
+        # c = a + b.
         lf = QQFieldElem(1)
       elseif c >= 2 * e
+        if b < e && c == 2 * e && iseven(e - b)
+          # The table selects the wrong c' row here (point 2 of #2709).
+          # Let local_factor use the lattice chain for this case.
+          return nothing
+        end
+
         # We first compute the Hilbert symbol hs of (alpha, 1+gamma).
         hs = (c isa PosInf || iseven(a)) ? 1 : -1
         # Compute c'
@@ -103,25 +111,34 @@ function _local_factor_unimodular(L::QuadLat, p)
         end
 
         if e == b && cc isa PosInf
+          # b = e and c' = inf.
           ee = _get_eps(c)
           lf = QQFieldElem(q^(Int((e - a - 1) * (r - 1//2))) * (q^r - ee) * (q^(r - 1) + ee), 2)
         elseif e == b
+          # b = e and c' = 2e.
           lf = QQFieldElem(q^(Int((e - a - 1) * (r - 1//2))) * (q + 1))
         elseif cc isa PosInf && c == cc
+          # b < e and c = c' = inf.
           ee = _get_eps(c)
           lf = QQFieldElem(q^(Int((2 * e - b - a - 3) * (r - 1//2) + r)) * (q^r - ee) * (q^(2*r - 2) - ee), 2)
         elseif cc isa PosInf
+          # b < e and c != c' = inf (so c = 2e).
+          # The proof supplies the missing factor q^(r - 1) - 1.
           exponent = Int((2 * e - b - a - 3) * (r - 1//2) + r)
-          lf = QQFieldElem(q^exponent * (q + 1))
+          lf = QQFieldElem(q^exponent * (q^(r - 1) - 1) * (q + 1))
         elseif c == cc
+          # b < e and c = c' = 2e.
           ee = _get_eps(c)
           lf = QQFieldElem(q^(Int((2 * e - b - a - 3) * (r - 1//2) + r)) * (q^(r - 1) + 1) * (q^r - ee) * (q^(r - 1) + ee), 2)
         else
+          # b < e and c != c' = 2e (so c = inf).
           lf = QQFieldElem(q^(Int((2 * e - b - a - 3) * (r - 1//2) + r)) * (q^(r - 1) + 1) * (q + 1))
         end
       elseif b == e
+        # a + b < c < 2b = 2e.
         lf = QQFieldElem(2 * q^(Int((c - e - a) * (r - 1//2))))
       else
+        # The remaining row has b < e and a + b < c < 2e.
         lf = QQFieldElem(q^(2 *r - 2) - 1) * q^(Int((c - a - b - 2) * (r - 1//2) + 1))
       end
     end
@@ -323,52 +340,58 @@ function local_factor(L::QuadLat, p)
       return _local_factor_maximal(rescale(L, ss;cached=false), p)
     elseif is_modular(L, p)[1]
       ss = elem_in_nf(uniformizer(p))^(-valuation(scale(L), p))
-      return _local_factor_unimodular(rescale(L, ss;cached=false), p)
-    else
-      a = _isdefinite(rational_span(L))
-      def = !iszero(a)
-      ss = elem_in_nf(uniformizer(p))^(-valuation(norm(L), p))
-      if def
-        R = base_ring(L)
-        rlp = real_places(K)
-        A::FinGenAbGroup, _exp, _log = sign_map(R, _embedding.(rlp), p)
-        sa = ss * a
-        t = (1 + _exp(A(Int[ sign(sa, _embedding(rlp[j])) == 1 ? 0 : 1 for j in 1:length(rlp)]))::elem_type(R))
-        @assert t - 1 in p
-        @assert all(Bool[sign(t, _embedding(rlp[i])) == sign(sa, _embedding(rlp[i])) for i in 1:length(rlp)])
-        ss = ss * t
+      lf = _local_factor_unimodular(rescale(L, ss;cached=false), p)
+      # Some unimodular cases lack a reliable formula in Theorem 4.4.10.
+      # Use the lattice chain below when the routine returns nothing.
+      if lf !== nothing
+        return lf
       end
-      L = rescale(L, ss;cached=false)
-      chain = typeof(L)[L]
-      ok, LL = is_maximal_integral(L, p)
-      while !ok
-        push!(chain, LL)
-        ok, LL = is_maximal_integral(LL, p)
-      end
-      f = _local_factor_maximal(L, p)
-
-      for i in 1:(length(chain) - 1)
-        M, E = maximal_sublattices(chain[i + 1], p, use_auto = false)# should be use_auto = def)
-        _f = 0
-        for j in 1:length(M)
-          if is_locally_isometric(chain[i], M[j], p)
-            _f += E[j]
-          end
-        end
-        f = f * _f
-        #f = f * sum(Int[E[j] for j in 1:length(M) if is_locally_isometric(chain[i], M[j], p)])
-        M, E = minimal_superlattices(chain[i], p, use_auto = false)# should be use_auto = def)
-        _f = 0
-        for j in 1:length(M)
-          if is_locally_isometric(chain[i + 1], M[j], p)
-            _f += E[j]
-          end
-        end
-        f = divexact(f, _f)
-        #f = divexact(f, sum(Int[E[j] for j in 1:length(M) if is_locally_isometric(chain[i + 1], M[j], p)]))
-      end
-      return f
     end
+
+    # Count inclusions along a chain to a maximal integral lattice.
+    a = _isdefinite(rational_span(L))
+    def = !iszero(a)
+    ss = elem_in_nf(uniformizer(p))^(-valuation(norm(L), p))
+    if def
+      R = base_ring(L)
+      rlp = real_places(K)
+      A::FinGenAbGroup, _exp, _log = sign_map(R, _embedding.(rlp), p)
+      sa = ss * a
+      t = (1 + _exp(A(Int[ sign(sa, _embedding(rlp[j])) == 1 ? 0 : 1 for j in 1:length(rlp)]))::elem_type(R))
+      @assert t - 1 in p
+      @assert all(Bool[sign(t, _embedding(rlp[i])) == sign(sa, _embedding(rlp[i])) for i in 1:length(rlp)])
+      ss = ss * t
+    end
+    L = rescale(L, ss;cached=false)
+    chain = typeof(L)[L]
+    ok, LL = is_maximal_integral(L, p)
+    while !ok
+      push!(chain, LL)
+      ok, LL = is_maximal_integral(LL, p)
+    end
+    f = _local_factor_maximal(L, p)
+
+    for i in 1:(length(chain) - 1)
+      M, E = maximal_sublattices(chain[i + 1], p, use_auto = false)# should be use_auto = def)
+      _f = 0
+      for j in 1:length(M)
+        if is_locally_isometric(chain[i], M[j], p)
+          _f += E[j]
+        end
+      end
+      f = f * _f
+      #f = f * sum(Int[E[j] for j in 1:length(M) if is_locally_isometric(chain[i], M[j], p)])
+      M, E = minimal_superlattices(chain[i], p, use_auto = false)# should be use_auto = def)
+      _f = 0
+      for j in 1:length(M)
+        if is_locally_isometric(chain[i + 1], M[j], p)
+          _f += E[j]
+        end
+      end
+      f = divexact(f, _f)
+      #f = divexact(f, sum(Int[E[j] for j in 1:length(M) if is_locally_isometric(chain[i + 1], M[j], p)]))
+    end
+    return f
   end
 
   # The odd primes

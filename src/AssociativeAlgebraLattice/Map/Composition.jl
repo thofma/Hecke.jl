@@ -10,5 +10,5 @@ function compose(f::AssociativeAlgebraLatticeMap, g::AssociativeAlgebraLatticeMa
     return invoke(compose, Tuple{Map, Map}, f, g)
   end
   h = compose(underlying_map(f), underlying_map(g))
-  return AssociativeAlgebraLatticeMap(domain(f), codomain(g), h)
+  return AssociativeAlgebraLatticeMap(domain(f), codomain(g), h; check = false)
 end

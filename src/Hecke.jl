@@ -721,6 +721,7 @@ place_type(T::DataType) = throw(MethodError(place_type, (T,)))
 order_type(x) = order_type(typeof(x))
 order_type(x, y) = order_type(typeof(x), typeof(y))
 order_type(T::DataType) = throw(MethodError(order_type, (T,)))
+order_type(T::DataType, U::DataType) = throw(MethodError(order_type, (T, U)))
 
 embedding_type(x) = embedding_type(typeof(x))
 embedding_type(T::DataType) = throw(MethodError(embedding_type, (T,)))
@@ -775,6 +776,12 @@ include("../examples/NFDB.jl")
 include("FiniteRings/FiniteRings.jl")
 include("AssociativeAlgebraLattice.jl")
 include("AssociativeAlgebraOrders.jl")
+using .AssociativeAlgebraOrders: AssociativeAlgebraOrder,
+  AssociativeAlgebraOrderMap,
+  AssociativeAlgebraOrderElem, AssociativeAlgebraOrderIdeal, to_old_world,
+  central_conductor, is_locally_free_with_data,
+  is_locally_principal, is_locally_principal_with_data,
+  locally_free_class_group_with_map
 
 const _RealRings = _RealRing[_RealRing()]
 

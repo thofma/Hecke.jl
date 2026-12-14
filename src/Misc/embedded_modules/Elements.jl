@@ -67,7 +67,7 @@ function _element_from_coordinates(M::EmbeddedModule{S, RingType, OverringType},
   if check
     @req all(c -> parent(c) === C, x) "The coordinates have the wrong base ring"
     if S === _DD
-      I = Hecke.coefficient_ideals(basis_matrix(M))
+      I = Hecke.coefficient_ideals(basis_pmatrix(M))
       @req all(i -> x[i] in I[i], eachindex(x)) "The coordinates do not belong to the coefficient ideals"
     end
   end
@@ -102,7 +102,7 @@ function zero(M::EmbeddedModule{S, RingType, OverringType}) where {S, RingType, 
   return _element_from_ambient_coordinates(M, zeros_array(overring(M), ambient_rank(M)); check = false)
 end
 
-function coordinates(x::EmbeddedModuleElem; copy::Bool = true)
+function _coordinates(x::EmbeddedModuleElem; copy::Bool = true)
   if !isdefined(x, :coords)
     fl, c = _in(x.ambientcoords, x.mod, Val(true))
     !fl && error("internal error: element not in module")
@@ -112,14 +112,39 @@ function coordinates(x::EmbeddedModuleElem; copy::Bool = true)
   return copy ? deepcopy(r) : r
 end
 
+@doc raw"""
+    coordinates(x::EmbeddedModuleElem; copy = true)
+
+Return the coordinates of `x` in the coefficient-ring basis of its PID module.
+Throw an error for Dedekind modules; use `pseudo_coordinates` instead.
+Return a copy unless `copy` is `false`.
+"""
+coordinates(x::EmbeddedModuleElem{<:EmbeddedModule{_PID}}; copy::Bool = true) =
+  _coordinates(x; copy)
+
+function coordinates(x::EmbeddedModuleElem{<:EmbeddedModule{_DD}};
+                     copy::Bool = true)
+  throw(ArgumentError("Use pseudo_coordinates for Dedekind module elements"))
+end
+
+@doc raw"""
+    pseudo_coordinates(x::EmbeddedModuleElem; copy = true)
+
+Return the coordinates of `x` in the pseudo-basis of its Dedekind module `M`.
+The entries lie in `overring(M)` and in the respective coefficient ideals of
+`basis_pmatrix(M)`. If `c` is the result, then `c*matrix(basis_pmatrix(M))`
+is the vector of ambient coordinates of `x`.
+Return a copy unless `copy` is `false`.
+"""
+pseudo_coordinates(x::EmbeddedModuleElem{<:EmbeddedModule{_DD}};
+                   copy::Bool = true) = _coordinates(x; copy)
+
 function ambient_coordinates(x::EmbeddedModuleElem{<:Any, RingType, OverringType}; copy::Bool = true) where {RingType, OverringType}
   if !isdefined(x, :ambientcoords)
     M = parent(x)
-    B = basis_matrix(M)
-    if _ring_type(M) === _DD
-      B = matrix(B)
-    end
-    c = elem_type(OverringType)[image(fraction_map(M), a) for a in coordinates(x; copy = false)]
+    B = matrix(_basis_data(M))
+    c = elem_type(OverringType)[image(fraction_map(M), a)
+                               for a in _coordinates(x; copy = false)]
     x.ambientcoords = c * B
   end
   r = x.ambientcoords::Vector{elem_type(OverringType)}

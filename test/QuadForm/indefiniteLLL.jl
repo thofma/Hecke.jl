@@ -202,3 +202,42 @@ end
   @test_throws ArgumentError Hecke.lll_gram_indef_ternary_hyperbolic(ZZ[1 0 0; 0 1 0; 0 0 1]; check = true)
   @test_throws ArgumentError Hecke.lll_gram_indef_ternary_hyperbolic(ZZ[2 1 0; 1 2 0; 0 0 -1]; check = true)
 end
+
+@testset "Isotropic vectors and input checks" begin
+  # the vector which is returned is isotropic, also if it comes from a
+  # hyperbolic plane <1, -1> or from a degenerate leading principal minor,
+  # and the base change has it as first row
+  for G in [ZZ[0 1; 1 0], ZZ[1 0; 0 -1], ZZ[3 0 0; 0 1 0; 0 0 -1],
+            ZZ[1 2 0; 2 4 1; 0 1 1], ZZ[2 2 0 0; 2 3 1 0; 0 1 1 1; 0 0 1 -3]]
+    n = nrows(G)
+    _, _, v = lll_gram_indef_isotropic(G)
+    @test size(v) == (1, n) && !is_zero(v)
+    @test is_zero(v * G * transpose(v))
+    G2, U, w = lll_gram_indef_isotropic(G; base = true)
+    @test abs(det(U)) == 1
+    @test U * G * transpose(U) == G2
+    @test U[1:1, :] == w
+    @test is_zero(w * G * transpose(w)) && is_zero(G2[1, 1])
+    H, T = lll_gram_indef_with_transform(G; check = true)
+    @test abs(det(T)) == 1
+    @test T * G * transpose(T) == H
+  end
+
+  # definite, degenerate or non-symmetric input
+  for G in [ZZ[1 0; 0 1], ZZ[-2 1; 1 -2], ZZ[1 2; 2 4], ZZ[0 1; 2 0]]
+    @test_throws ArgumentError lll_gram_indef_with_transform(G; check = true)
+  end
+end
+
+@testset "Complete to basis: square input and reduction" begin
+  # a primitive vector is completed to a basis; with redflag the
+  # completing rows are LLL reduced
+  v = ZZ[1 2 3 4]
+  x = Hecke._complete_to_basis(v)
+  @test x[end:end, :] == v && abs(det(x)) == 1
+  v = ZZ[1 2 3 4; 0 1 5 7]
+  x = Hecke._complete_to_basis(v, true)
+  @test x[3:4, :] == v && abs(det(x)) == 1
+  @test lll(x[1:2, :]) == x[1:2, :]
+  @test Hecke._complete_to_basis(ZZ[2 3; 1 2]) == identity_matrix(ZZ, 2)
+end

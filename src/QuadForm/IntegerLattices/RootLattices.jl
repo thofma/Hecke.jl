@@ -539,7 +539,7 @@ function root_sublattice(L::ZZLat; length::Vector{Int} = [1, 2], check::Bool=tru
   @req !check || is_integral(L) "L must be integral"
   @req !check || is_definite(L) "L must be definite"
   @req issubset(length, [1, 2]) "Root lengths must be in [1, 2]"
-  if is_negative_entry(gram_matrix(L),1,1)#is_negative_definite(L)
+  if rank(L) > 0 && is_negative_entry(gram_matrix(L),1,1)#is_negative_definite(L)
     L = rescale(L,-1; cached=false)
   end
   # it is a bit awkward, because short_vectors(L, lb, ub) is slower than
@@ -781,6 +781,7 @@ function _root_lattice_recognition_fundamental(L::ZZLat, fundamental_roots::Vect
   basis_matrices = ZZMatrix[]
   for c in comp
     g = c*G*transpose(c)
+    g[1,1] < 0 && (g = -g) # negative definite lattices
     g[1,1] > 2 && (g = divexact(2*g, g[1,1])) # roots of norm > 2
     ADE, perm = find_permutaton_and_ADE_type(g)
     push!(types, (ADE, nrows(c)))
@@ -1166,127 +1167,4 @@ function _canonicalize!(x::MatElem)
     end
   end
   return x
-end
-
-function _find_minimal_indices(V::Vector{Vector{S}})::Vector{Int} where {S}
-  level_dict = Dict{Int, Vector{Tuple{S, Int}}}()
-  for (j, v) in enumerate(V)
-    i = findfirst(!iszero, v)
-    @assert v[i] > 0
-    push!(get!(level_dict, i, Tuple{S,Int}[]), (v[i], j))
-  end
-  result = Int[]
-  for pairs in values(level_dict)
-    mi, idx = findmin(first, pairs)
-    push!(result, pairs[idx][2])
-  end
-  sort!(result)
-  return result
-end
-
-# For sv a set of roots compute the fundamental roots
-# where a root is positive iff its first nonzero coefficient is positive.
-function _fundamental_roots_naive!(sv::Vector{S}) where {S}
-  fundamental = S[]
-  if isempty(sv)
-    return fundamental
-  end
-  _canonicalize!.(sv)
-  sort!(sv)
-  J = _find_minimal_indices(sv)
-  n = length(first(sv))
-  B = zero_matrix(ZZ, length(J), n)
-  reverse!(J)
-  for i in 1:length(J)
-    v = sv[J[i]]
-    push!(fundamental, v)
-    for j in 1:n
-      B[i,j] = v[j]
-    end
-  end
-  reverse!(J)
-  deleteat!(sv, J)
-  tmp = zero_matrix(ZZ, 1, n)
-  for v in sv
-    for i in 1:n
-      tmp[1, i] = v[i]
-    end
-    reduce_mod_hnf_ur!(tmp, B)
-    if iszero(tmp)
-      continue
-    else
-      B = vcat(B, tmp)
-      hnf!(B)
-      push!(fundamental, v)
-    end
-  end
-  return fundamental
-end
-
-function _bound_entry(v::Vector{S}) where {S}
-  s = zero(Int)
-  for x in v
-    s = max(s, nbits(x))
-  end
-  # so largest entry <= 2^s
-  if s == 1
-    # this can only be possible if all entries are in {-1,0, 1}, so bounded by 2^0
-    return 0
-  end
-  return s
-end
-
-# Assumes that B = A[1:r, :]  is rref
-# reduces A[r + 1:r + 1] modulo B
-# pivs = pivot elements of each row
-# pure = pure[i] == true means that A[i, :] is the pivs[i]-th unit vector
-# dirty = true means that pivs and pure have to be recomputed
-function _reduce_modulo_rref(A::fpMatrix, r, pivs::Vector, pure::Vector, dirty::Bool = true)
-  c = ncols(A)
-  l = r + 1
-  have_pivs = !dirty
-  _zero = zero(base_ring(A))
-  for i in 1:r
-    if have_pivs
-      ind = @inbounds pivs[i]
-      purerow = @inbounds pure[i]
-    else
-      ind = 1
-      while ind <= c && is_zero(@inbounds A[i, ind])
-        ind += 1
-      end
-      pivs[i] = ind
-      # check if pure
-      purerow = true
-      for j in ind+1:c
-        if !is_zero(@inbounds A[i, j])
-          purerow = false
-          break
-        end
-      end
-      @inbounds pure[i] = purerow
-    end
-    w1ind = @inbounds A[l, ind]
-    if iszero(w1ind)
-      continue
-    end
-    if purerow
-      @inbounds A[l, ind] = _zero
-      continue
-    end
-    mult = divexact(w1ind, @inbounds A[i, ind])
-    @inbounds A[l, ind] = _zero
-    for k = ind+1:c
-      x = @inbounds A[i, k]
-      if !iszero(c)
-        @inbounds A[l, k] -= mult * x
-      end
-    end
-  end
-  return is_zero_row(A, l)
-end
-
-function _reduce_modulo_rref(A::FpMatrix, r, pivs, pure, dirty::Bool = true)
-  rref!(A)
-  return is_zero_row(A, r + 1)
 end

@@ -697,6 +697,13 @@ function StructureConstantAlgebra(A::MatAlgebra{T, S}) where {T, S}
     end
     B.maps_to_numberfields = fields_and_maps
   end
+  if has_attribute(A, :field_product_decomposition)
+    D = product_decomposition(Field, A)
+    projections = _abs_alg_ass_to_nf_abs_mor_type(B)[
+      AbsAlgAssToNfAbsMor(B, codomain(p), p.mat, p.imat) for p in D.projections]
+    set_attribute!(B, :field_product_decomposition,
+                   ProductDecomposition(B, components(D), projections))
+  end
   return B, hom(B, A, identity_matrix(K, dim(A)), identity_matrix(K, dim(A)))
 end
 

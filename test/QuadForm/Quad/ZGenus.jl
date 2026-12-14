@@ -716,3 +716,412 @@ end
   end
   @test length(classes) == 8
 end
+
+@testset "Direct summands of genera" begin
+  # g1 - g2 lists the genera g3 with g2 + g3 == g1
+  dg(v) = integer_lattice(; gram = diagonal_matrix(QQ, v))
+  g(v) = genus(dg(v))
+  z = genus(integer_lattice(; gram = zero_matrix(QQ, 0, 0)))
+  vs = [[1], [2], [3], [1, 1], [1, 2], [1, 3], [2, 3], [1, 9], [3, 9],
+        [2, 6], [1, 4], [1, 1, 3], [1, 2, 4], [1, 3, 9], [1, 2, 3]]
+  for v in vs, w in vs
+    length(w) < length(v) || continue
+    G1 = g(v)
+    G2 = g(w)
+    @test all(G3 -> G2 + G3 == G1, G1 - G2)
+    for p in [2, 3]
+      a = local_symbol(G1, p)
+      b = local_symbol(G2, p)
+      @test all(c -> b + c == a, a - b)
+    end
+  end
+  for v in vs, w in vs
+    G1 = g(v)
+    G2 = g(w)
+    @test G1 in (G1 + G2) - G2
+    for p in [2, 3]
+      a = local_symbol(G1, p)
+      b = local_symbol(G2, p)
+      @test a in (a + b) - b
+    end
+  end
+  # regression tests at odd primes
+  s(v) = local_symbol(g(v), 3)
+  @test isempty(s([1, 9]) - s([3]))
+  @test isempty(s([3, 9]) - s([1]))
+  @test isempty(s([1, 3]) - s([2]))
+  @test isempty(s([1, 1]) - s([3]))
+  @test isempty(g([3, 9]) - g([1]))
+  @test s([1, 3, 9]) - s([3]) == [s([1, 9])]
+  # rank zero
+  for p in [2, 3]
+    a = local_symbol(g([1, p]), p)
+    zp = local_symbol(z, p)
+    @test rank(zp) == 0
+    @test direct_sum(a, zp) == a
+    @test direct_sum(zp, a) == a
+    @test a - zp == [a]
+    @test a - a == [zp]
+    @test isempty(a - (a + a))
+  end
+end
+
+@testset "Printing of genera and local genera" begin
+  # detailed, terse and latex printing, canonical symbols without unit part
+  dg(v) = integer_lattice(; gram = diagonal_matrix(QQ, v))
+  g(v) = genus(dg(v))
+  z = genus(integer_lattice(; gram = zero_matrix(QQ, 0, 0)))
+  G = g([1, 3])
+  @test sprint(show, MIME"text/plain"(), G) ==
+        """
+        Genus symbol for integer lattices
+        Signatures: (2, 0, 0)
+        Local symbols:
+          Local genus symbol at 2: 1^-2_4
+          Local genus symbol at 3: 1^1 3^1"""
+  @test sprint(show, MIME"text/plain"(), g([1, 1])) ==
+        """
+        Genus symbol for integer lattices
+        Signatures: (2, 0, 0)
+        Local symbol:
+          Local genus symbol at 2: 1^2_2"""
+  s2 = local_symbol(g([1, 2]), 2)
+  s3 = local_symbol(G, 3)
+  @test sprint(show, MIME"text/plain"(), s2) ==
+        """
+        Local genus symbol for integer lattices
+        Prime: 2
+        Jordan blocks (val, rank, det, sign, oddity):
+          (0, 1, 1, 1, 1)
+          (1, 1, 1, 1, 1)"""
+  @test sprint(show, MIME"text/plain"(), s3) ==
+        """
+        Local genus symbol for integer lattices
+        Prime: 3
+        Jordan blocks (val, rank, det):
+          (0, 1, 1)
+          (1, 1, 1)"""
+  @test sprint(show, MIME"text/plain"(), local_symbol(g([1]), 3)) ==
+        """
+        Local genus symbol for integer lattices
+        Prime: 3
+        Jordan block (val, rank, det):
+          (0, 1, 1)"""
+  z2 = local_symbol(z, 2)
+  @test sprint(show, MIME"text/plain"(), z2) ==
+        """
+        Local genus symbol for integer lattices
+        Prime: 2
+        Jordan block (val, rank, det, sign, oddity):"""
+  @test sprint(show, s3) == "Local genus symbol at 3: 1^1 3^1"
+  @test sprint(show, z2; context = :supercompact => true) ==
+        "Empty local integer genus"
+  @test sprint(show, s2; context = :supercompact => true) ==
+        "2: (0, 1, 1, 1, 1)(1, 1, 1, 1, 1)"
+  @test sprint(show, s3; context = :supercompact => true) ==
+        "3: (0, 1, 1)(1, 1, 1)"
+
+  @test sprint(show, MIME"text/latex"(), g([1, 2, 3])) ==
+        "\\(\\mathrm{I}_{(3, 0)}2^{1}_{1}3^{1}\\)"
+  @test sprint(show, MIME"text/latex"(), genus(root_lattice(:E, 8))) ==
+        "\\(\\mathrm{II}_{(8, 0)}\\)"
+  H = genus(rescale(dg([1, 2, 3, 9]), 1//6))
+  @test sprint(show, MIME"text/latex"(), H) ==
+        "\\(\\mathrm{I}_{(4, 0)}(1/2)^{3}_{7}(1/3)^{-2}3^{-1}\\)"
+
+  t = local_symbol(g([1, 3, 9]), 3)
+  @test canonical_symbol(t) == "{1}^{1}{3}^{1}{9}^{1}"
+  @test canonical_symbol(t; odd_ones = false) == "{3}^{1}{9}^{1}"
+  t = local_symbol(genus(rescale(dg([1, 3, 9]), 1//3)), 3)
+  @test canonical_symbol(t; odd_ones = false) == "{1/3}^{1}{3}^{1}"
+end
+
+@testset "Invariants of local genera in corner cases" begin
+  # missing scales, negative scales, discriminant groups, cached data
+  dg(v) = integer_lattice(; gram = diagonal_matrix(QQ, v))
+  g(v) = genus(dg(v))
+  z = genus(integer_lattice(; gram = zero_matrix(QQ, 0, 0)))
+  s2 = local_symbol(g([1, 2]), 2)
+  s3 = local_symbol(g([1, 3]), 3)
+  @test symbol(s3, 1) == [1, 1, 1]
+  @test symbol(s3, 5) == [5, 0, 1]
+  @test symbol(s2, 5) == [5, 0, 1, 0, 0]
+
+  # the p-excess is invariant under rescaling by squares
+  L = dg([1, 1, 9])
+  @test excess(local_symbol(genus(rescale(L, 1//9)), 3)) ==
+        excess(local_symbol(genus(L), 3))
+  @test excess(local_symbol(genus(rescale(dg([1, 3, 9]), 1//3)), 3)) == 4
+
+  @test !(==(g([1, 3]), g([-1, 3]); use_canonical_symbol = false))
+  @test ==(g([1, 3]), g([1, 3]); use_canonical_symbol = false)
+
+  for v in [[2, 6], [2, 2], [2, 4, 18], [1, 2, 4, 4]], p in [2, 3]
+    L = dg(v)
+    is_even(L) || p == 2 || continue
+    T = discriminant_group(local_symbol(genus(L), p))
+    P, = primary_part(discriminant_group(L), p)
+    @test is_isometric_with_isometry(T, P)[1]
+  end
+  for p in [2, 3]
+    @test order(discriminant_group(local_symbol(z, p))) == 1
+    @test order(discriminant_group(local_symbol(g([1, 1]), p))) == 1
+  end
+  t = local_symbol(genus(rescale(dg([1, 3]), 1//3)), 3)
+  @test_throws ArgumentError discriminant_group(t)
+
+  G = g([1, 1, 3])
+  @test representatives(G) === representatives(G)
+  @test is_automorphous(G, 5)
+  @test_throws ErrorException is_automorphous(G, 3)
+
+  # the isometry group of a lattice of rank one has order two
+  @test mass(g([5])) == 1//2
+  @test mass(g([-5])) == 1//2
+  @test mass(genus(rescale(dg([5]), 1//3))) == 1//2
+end
+
+@testset "Embeddings into unimodular genera" begin
+  # embed is only available for unimodular genera
+  E8 = root_lattice(:E, 8)
+  A2 = root_lattice(:A, 2)
+  L, S, i = embed(A2, genus(E8))
+  @test genus(L) == genus(E8)
+  @test genus(S) == genus(A2)
+  @test is_sublattice(L, S)
+  @test is_primitive(L, S)
+  dg(v) = integer_lattice(; gram = diagonal_matrix(QQ, v))
+  @test_throws ErrorException embed(A2, genus(dg([1, 1, 3])))
+  @test_throws ArgumentError embed(rescale(A2, 1//2), genus(E8))
+end
+
+@testset "Enumeration of definite genera by neighbours" begin
+  # variants of enumerate_definite_genus, verified with the mass formula
+  dg(v) = integer_lattice(; gram = diagonal_matrix(QQ, v))
+  function is_complete(r)
+    all(M -> genus(M) == genus(r[1]), r) || return false
+    any(is_isometric(r[i], r[j]) for i in 1:length(r) for j in 1:(i - 1)) &&
+      return false
+    return sum(1//automorphism_group_order(M) for M in r) == mass(r[1])
+  end
+  half_gram(M) = "[" * join([string(gram_matrix(M)[i, j])
+                             for i in 1:rank(M) for j in i:rank(M)], ",") * "]"
+  saved(d) = Set(readlines(joinpath(d, f))[2] for f in readdir(d))
+
+  # 3 is not a Kneser prime for the first two genera, but for the third one
+  for v in [[1, 3, 3, 3], [1, 3, 6], [1, 1, 1, 3, 3]]
+    r, m = enumerate_definite_genus([dg(v)])
+    @test is_zero(m)
+    @test is_complete(r)
+  end
+
+  # a genus with two spinor genera
+  L = integer_lattice(; gram = QQ[2 1 0; 1 2 0; 0 0 18])
+  Lh = rescale(L, 1//2)
+  for M in [L, Lh]
+    mktempdir() do d
+      r = enumerate_definite_genus(M; save_partial = true, save_path = d)
+      @test length(r) == 2
+      @test is_complete(r)
+      @test genus(r[1]) == genus(M)
+      @test saved(d) == Set(half_gram.(r))
+    end
+  end
+  @test_throws ArgumentError enumerate_definite_genus(L; save_partial = true)
+  @test_throws ArgumentError enumerate_definite_genus(L; use_mass = false)
+
+  # a genus with four classes in a single spinor genus
+  L4 = dg([1, 1, 23])
+  for M in [rescale(L4, 1//2), L4]
+    mktempdir() do d
+      r = enumerate_definite_genus(M; save_partial = true, save_path = d)
+      @test saved(d) == Set(half_gram.(r))
+      @test length(r) == 4
+      @test is_complete(r)
+    end
+  end
+  r4 = enumerate_definite_genus(genus(L4))
+  @test length(r4) == 4
+  @test is_complete(r4)
+  r = enumerate_definite_genus(genus(L4); max = 1)
+  @test length(r) == 1
+  @test genus(r[1]) == genus(L4)
+  for kw in [(;), (; invariant_function = rank)]
+    r, m = enumerate_definite_genus(r4[[1, 2, 2]]; kw...)
+    @test is_zero(m)
+    @test length(r) == 4
+    @test is_complete(r)
+  end
+  r = enumerate_definite_genus(L4; use_mass = false, stop_after = 50)
+  @test length(r) == 4
+  @test is_complete(r)
+
+  # many isotropic lines: random neighbours
+  Z14 = dg(ones(Int, 14))
+  r, m = enumerate_definite_genus([Z14]; max = 1)
+  @test length(r) == 2
+  @test genus(r[2]) == genus(Z14)
+  @test !is_isometric(r[1], r[2])
+  @test m == mass(Z14) - sum(1//automorphism_group_order(M) for M in r)
+
+  # continue from known lattices, with repetitions
+  L2 = integer_lattice(; gram = QQ[2 -1 2; -1 2 -1; 2 -1 20])
+  @test is_isometric(L, L2)
+  for kw in [(;), (; invariant_function = rank)]
+    r, m = enumerate_definite_genus([L, L2]; kw...)
+    @test length(r) == 2
+    @test is_zero(m)
+    @test is_complete(r)
+  end
+  @test automorphism_group_order(Lh) == 24
+  for M in [L, Lh], kw in [(;), (; invariant_function = rank)]
+    mktempdir() do d
+      r, m = enumerate_definite_genus([M]; save_partial = true,
+                                      save_path = d, kw...)
+      @test is_zero(m)
+      @test is_complete(r)
+      @test gram_matrix(r[1]) == gram_matrix(M)
+      @test saved(d) == Set([half_gram(r[2])])
+    end
+  end
+
+  # neighbours do not leave the spinor genus
+  r, m = enumerate_definite_genus([L]; stop_after = 1,
+                                  add_spinor_generators = false)
+  @test r == [L]
+  @test m == mass(L) - 1//automorphism_group_order(L)
+  @test m == mass(L)//2
+
+  # without the mass formula
+  r = enumerate_definite_genus(L; use_mass = false, stop_after = 20)
+  @test length(r) == 2
+  @test is_complete(r)
+  r, m = enumerate_definite_genus([L]; use_mass = false, stop_after = 20)
+  @test is_zero(m)
+  @test is_complete(r)
+  @test_throws ArgumentError enumerate_definite_genus([L]; use_mass = false)
+  @test_throws ArgumentError enumerate_definite_genus([L], :random;
+    use_mass = false, stop_after = 1, rand_neigh = 0)
+  @test_throws ArgumentError enumerate_definite_genus([L], :random;
+    rand_neigh = 0)
+
+  @test_throws ArgumentError enumerate_definite_genus([L], :foo)
+  @test_throws ArgumentError enumerate_definite_genus([L]; max = 0)
+  @test_throws ArgumentError enumerate_definite_genus(ZZLat[])
+  @test_throws ArgumentError enumerate_definite_genus([L, dg([1, 1, 1])])
+  @test_throws ArgumentError enumerate_definite_genus([L]; save_partial = true)
+end
+
+@testset "Representations of genera at the prime 2" begin
+  # N is represented by the genus of L iff it embeds into a class of the genus
+  function embeds(M, N)
+    G = gram_matrix(N)
+    GM = gram_matrix(M)
+    k = rank(N)
+    V = Vector{QQMatrix}[]
+    for i in 1:k
+      sv = [matrix(QQ, 1, rank(M), v) for (v, _) in short_vectors(M, G[i, i],
+                                                                  G[i, i])]
+      push!(V, vcat(sv, [-v for v in sv]))
+    end
+    function extend(chosen)
+      i = length(chosen) + 1
+      i > k && return true
+      for v in V[i]
+        all(j -> (chosen[j]*GM*transpose(v))[1, 1] == G[j, i], 1:(i - 1)) ||
+          continue
+        extend(vcat(chosen, [v])) && return true
+      end
+      return false
+    end
+    return extend(QQMatrix[])
+  end
+  pairs = [(QQ[1 0; 0 4], QQ[2;]),
+           (QQ[4 0; 0 4], QQ[2;]),
+           (QQ[3 4; 4 8], QQ[1;]),
+           (QQ[1 0; 0 1], QQ[1 0; 0 2]),
+           (QQ[1 0; 0 1], QQ[2;]),
+           (QQ[4 1 4; 1 1 0; 4 0 8], QQ[2;]),
+           (QQ[10 4 8; 4 3 4; 8 4 8], QQ[1;]),
+           (QQ[1 0 0; 0 1 0; 0 0 1], QQ[2 1; 1 2]),
+           (QQ[1 0 0; 0 1 0; 0 0 2], QQ[2 1; 1 2]),
+           (QQ[4 1 2; 1 1 0; 2 0 2], QQ[2 2 1; 2 4 0; 1 0 2]),
+           (QQ[4 0 2; 0 1 0; 2 0 2], QQ[4 2 4; 2 4 0; 4 0 8]),
+           (QQ[10 1 8; 1 1 0; 8 0 8], QQ[4 2 4; 2 4 0; 4 0 8]),
+           (QQ[4 1 0 2; 1 1 0 0; 0 0 4 0; 2 0 0 2], QQ[10 4 8; 4 3 4; 8 4 8]),
+           (QQ[1 0 0; 0 1 0; 0 0 2], QQ[3;]),
+           (QQ[2 -1 0 0; -1 2 -1 -1; 0 -1 2 0; 0 -1 0 2], QQ[2 -1; -1 2])]
+  for (A, B) in pairs
+    L = integer_lattice(; gram = A)
+    N = integer_lattice(; gram = B)
+    @test represents(genus(L), genus(N)) ==
+          any(M -> embeds(M, N), representatives(genus(L)))
+  end
+  # the signatures have to be compatible
+  @test !represents(genus(integer_lattice(; gram = QQ[1;])),
+                    genus(integer_lattice(; gram = QQ[1 0; 0 1])))
+  @test !represents(genus(integer_lattice(; gram = QQ[1 0; 0 1])),
+                    genus(integer_lattice(; gram = QQ[-1;])))
+  @test count(p -> represents(genus(integer_lattice(; gram = p[1])),
+                              genus(integer_lattice(; gram = p[2]))),
+              pairs) == 4
+end
+
+@testset "Genus data, rational representatives and spinor generators" begin
+  # helpers for genera: invariants, reduction, rational class, spinor genera
+  G = genus(root_lattice(:E, 7))
+  @test Hecke.genus_info(G) == (:II, 7, 7, 2, 2, "{1}^{6}_{II}{2}^{1}_{7}")
+  L = rescale(root_lattice(:A, 5), -16//3)
+  G = genus(L)
+  @test_throws ArgumentError Hecke.genus_info(G)
+  Gred, s = Hecke.reduced_genus_with_data(G)
+  @test s == -16//3
+  @test Gred == genus(root_lattice(:A, 5))
+  @test rescale(Gred, s) == G
+  @test is_isometric(Hecke.rational_representative(G), ambient_space(L))
+
+  # 7 is the first prime not dividing 2*det, but it is automorphous
+  G = genus(integer_lattice(; gram = ZZ[6 3 0; 3 6 0; 0 0 50]))
+  @test bad_primes(G) == [2, 3, 5]
+  @test is_automorphous(G, 7)
+  @test !is_automorphous(G, 11)
+  @test Hecke.proper_spinor_generators(G) == [11]
+  @test Hecke.proper_spinor_generators(rescale(G, 1//2)) == [11]
+
+  # <1> and <2> are not rationally equivalent over QQ_3
+  g1 = genus(integer_lattice(; gram = QQ[1;]), 3)
+  g2 = genus(integer_lattice(; gram = QQ[2;]), 3)
+  @test represents(g1, g1)
+  @test !represents(g1, g2)
+  @test !represents(g2, g1)
+  # an odd 2-adic block of rank 2 needs an even oddity
+  @test_throws ErrorException representative(ZZLocalGenus(2, [[0, 2, 1, 1, 1]]))
+end
+
+@testset "Default invariant function for genus enumeration" begin
+  # isometry invariants separating the two classes of odd unimodular rank 9
+  E8 = root_lattice(:E, 8)
+  L1 = integer_lattice(; gram = identity_matrix(QQ, 9))
+  L2 = integer_lattice(;
+    gram = block_diagonal_matrix([gram_matrix(E8), QQ[1;]]))
+  @test genus(L1) == genus(L2)
+  i1 = Hecke.default_invariant_function(L1)
+  i2 = Hecke.default_invariant_function(L2)
+  @test i1 != i2
+  @test length(i1) == 1 && length(i2) == 2
+  @test i1[1][1][3] == 18
+  @test i2[2][1][2] == [(:E, 8)]
+  @test i2[2][1][4] == automorphism_group_order(E8)
+  U = identity_matrix(ZZ, 9)
+  for k in 1:8
+    U[k, k + 1] = k
+  end
+  M2 = lattice(ambient_space(L2), U*basis_matrix(L2))
+  @test Hecke.default_invariant_function(M2) == i2
+end
+
+@testset "Genus of a degenerate lattice" begin
+  # the genus of a degenerate lattice is not defined
+  @test_throws ArgumentError genus(integer_lattice(; gram = QQ[1 0; 0 0]))
+  @test_throws ArgumentError genus(integer_lattice(; gram = QQ[0;]))
+end

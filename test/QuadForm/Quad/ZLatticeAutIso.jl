@@ -1014,3 +1014,51 @@ end
   @test all(g * G * transpose(g) == G
             for g in L.automorphism_group_generators)
 end
+
+@testset "Repeated root components" begin
+  # Several copies of a root lattice: O(R^b) is the wreath product of O(R)
+  # with the symmetric group on the b copies.
+  for (R, n, b, order) in [(:D, 4, 3, ZZ(1152)^3 * 6),
+                           (:A, 3, 4, ZZ(48)^4 * 24),
+                           (:E, 7, 2, ZZ(2903040)^2 * 2),
+                           (:A, 6, 2, ZZ(10080)^2 * 2),
+                           (:A, 4, 3, ZZ(240)^3 * 6)]
+    G = diagonal_matrix([gram_matrix(root_lattice(R, n)) for _ in 1:b])
+    L = integer_lattice(; gram = G)
+    @test automorphism_group_order(L) == order
+    @test all(g * G * transpose(g) == G
+              for g in automorphism_group_generators(L))
+  end
+end
+
+@testset "Isometry corner cases" begin
+  # Ranks 0 and 1, different ranks, and indefinite lattices.
+  L0 = integer_lattice(; gram = zero_matrix(QQ, 0, 0))
+  L1 = integer_lattice(; gram = QQ[2;])
+  @test is_isometric_with_isometry(L0, L0) == (true, zero_matrix(QQ, 0, 0))
+  @test is_isometric(L1, integer_lattice(; gram = QQ[2;]))
+  @test !is_isometric(L1, integer_lattice(; gram = QQ[3;]))
+  @test !is_isometric(L1, integer_lattice(; gram = QQ[-2;]))
+  @test !is_isometric(root_lattice(:A, 2), root_lattice(:A, 3))
+  @test is_isometric_with_isometry(L1, root_lattice(:A, 2)) ==
+        (false, zero_matrix(QQ, 0, 0))
+  U = integer_lattice(; gram = QQ[0 1; 1 0])
+  @test_throws ErrorException is_isometric_with_isometry(U, U)
+  @test_throws ArgumentError automorphism_group_order(U)
+  I21 = integer_lattice(; gram = diagonal_matrix(QQ, [1, 1, -1]))
+  @test_throws ArgumentError automorphism_group_generators(I21)
+  @test !is_isometric(I21,
+                      integer_lattice(; gram = diagonal_matrix(QQ, [1, 1, -3])))
+  @test is_isometric(I21, integer_lattice(; gram = QQ[0 1 0; 1 0 0; 0 0 1]))
+  @test !is_isometric(I21, U)
+  @test !is_isometric(root_lattice(:A, 2), rescale(root_lattice(:A, 2), 2))
+
+  # A genus with two spinor genera: L and its 3-neighbour N are not isometric.
+  L = integer_lattice(; gram = diagonal_matrix(QQ, [1, 17, -289]))
+  N = lattice(ambient_space(L), QQ[1//3 1//3 0; 0 3 0; 0 0 1])
+  @test genus(L) == genus(N)
+  @test !is_isometric(L, N)
+  @test is_isometric(L, integer_lattice(; gram = gram_matrix(L),
+                                        cached = false))
+  @test is_isometric(N, integer_lattice(; gram = gram_matrix(N)))
+end
