@@ -136,7 +136,7 @@ end
 
 function inner_product(V::HermSpace, v::Vector, w::Vector)
   E = base_ring(V)
-  _inner_product(gram_matrix(V), map(E, v), map(E, w), involution(V))
+  return _inner_product(gram_matrix(V), map(E, v), map(E, w), involution(V))
 end
 
 inner_product(V::HermSpace{S,T,U,W}, v::U, w::U) where {S,T,U,W} =
