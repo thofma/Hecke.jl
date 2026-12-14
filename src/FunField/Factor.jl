@@ -43,10 +43,26 @@ function _isomorphic_separable_extension(F::Generic.AbsSimpleFunctionField{<:Fin
 end
 
 function Hecke.norm(f::PolyRingElem{<: Generic.AbsSimpleFunctionFieldElem})
-    K = base_ring(f)
-    P = polynomial_to_power_sums(f, degree(f)*degree(K))
+  K = base_ring(f)
+  n = degree(f)*degree(K)
+  p = characteristic(K)
+  # Recovering a norm of degree n from power sums divides by 1 through n.
+  if n > 0 && (iszero(p) || p > n) &&
+     is_monic(f) && !iszero(constant_coefficient(f))
+    P = polynomial_to_power_sums(f, n)
     PQ = elem_type(base_field(K))[tr(x) for x in P]
     return power_sums_to_polynomial(PQ)
+  end
+
+  R, _ = polynomial_ring(base_field(K), :x; cached = false)
+  S, _ = polynomial_ring(R, :a; cached = false)
+  # Take the resultant in the field generator, with the coefficients of
+  # f written in its power basis. This also works in small characteristic.
+  g = defining_polynomial(K)
+  g = change_base_ring(R, divexact(g, leading_coefficient(g)); parent = S)
+  h = S([R([coeff(coeff(f, i), j) for i in 0:degree(f)])
+         for j in 0:degree(K)-1])
+  return resultant(g, h)
 end
 
 function from_mpoly(f::MPolyRingElem, S::PolyRing{<:Generic.RationalFunctionFieldElem})
@@ -191,32 +207,28 @@ function _factor_assume_separable(f::Generic.Poly{<:Generic.AbsSimpleFunctionFie
   return res
 end
 
-#plain vanilla Trager, possibly doomed in pos. small char.
+# Trager, Algebraic Factoring and Rational Function Integration (1976).
 function _factor_assume_squarefree_and_separable(f::Generic.Poly{<:Generic.AbsSimpleFunctionFieldElem})
   @assert is_monic(f)
-  i = 0
-  local N
-  g = f
-  t = gen(parent(f))
-  a = gen(base_ring(t))
-
-  while true
-    if !iszero(constant_coefficient(g))
-      N = norm(g)
-      if is_squarefree(N)
-        break
-      end
-    end
-    i += 1
-    g = evaluate(g, t-a)
-    if i > 10
-      error("not plausible")
-    end
+  x = gen(parent(f))
+  K = base_ring(f)
+  a = gen(K)
+  t = K(gen(base_field(K)))
+  shift = zero(K)
+  g, N = f, norm(f)
+  # A pair of roots from different embeddings forbids at most one
+  # multiplier of a. Powers of t give distinct multipliers in every
+  # characteristic.
+  while !is_squarefree(N)
+    shift = iszero(shift) ? a : t*shift
+    g = evaluate(f, x - shift)
+    N = norm(g)
   end
 
   fN = factor(N)
   # We are reconstructing the monic polynomial g and the gcds below are monic.
-  D = Fac(one(parent(f)), Dict((gcd(map_coefficients(base_ring(f), p, parent = parent(f)), g)(t+i*a), k) for (p,k) in fN))
+  D = Fac(one(parent(f)), Dict((gcd(map_coefficients(K, p; parent = parent(f)),
+                                   g)(x + shift), k) for (p, k) in fN))
   return D
 end
 

@@ -236,6 +236,34 @@ function id_hom(A::AbstractAssociativeAlgebra)
   return hom(A, A, identity_matrix(K, n), identity_matrix(K, n))
 end
 
+@doc raw"""
+    _preimage(f::AbsAlgAssMor, M::EmbeddedModule)
+
+Return the preimage of `M` under a matrix-backed, injective, unital algebra
+morphism `f`. Both algebras must be over the same field as `overring(M)`,
+and `overstructure(M)` must be `codomain(f)`. The module may have smaller
+rank than its ambient algebra. Preserve its coefficient ring and overring,
+and use `domain(f)` as the source ambient object.
+Support PID and maximal Dedekind coefficient rings.
+"""
+function _preimage(f::AbsAlgAssMor, M::EmbeddedModule)
+  A, B = domain(f), codomain(f)
+  @req A isa AbstractAssociativeAlgebra &&
+       B isa AbstractAssociativeAlgebra "The map must be between algebras"
+  @req overstructure(M) === B "The module has a different ambient algebra"
+  @req base_ring(A) === base_ring(B) &&
+       base_ring(B) === overring(M) "The scalar fields must agree"
+  @req isdefined(f, :mat) "The algebra morphism has no coordinate matrix"
+  @req nrows(f.mat) == dim(A) &&
+       ncols(f.mat) == dim(B) "The matrix has the wrong dimensions"
+  @req base_ring(f.mat) === overring(M) "The matrix must be over the scalar field"
+  @req has_one(A) && has_one(B) "Both algebras must have an identity"
+  @req f(one(A)) == one(B) "The algebra morphism must preserve the identity"
+  # Reuse the stored row-coordinate matrix. The module preimage performs
+  # the injectivity check and handles PID or Dedekind coefficient data.
+  return preimage(f.mat, M; overstructure = A)
+end
+
 #function hom(A::StructureConstantAlgebra{R}, B::StructureConstantAlgebra{S}, M::T) where {R <: StructureConstantAlgebra, S <: StructureConstantAlgebra, T}
 #  return AlgAssMor{R, S, T}(A, B, M)
 #end
@@ -304,26 +332,10 @@ mutable struct AbsAlgAssToNfAbsMor{S, T, U, V} <: Map{S, U, HeckeMap, AbsAlgAssT
     z = new{S, T, U, V}()
     z.mat = M
     z.imat = N
-    z.t = zero_matrix(base_field(K), 1, dim(A))
-    z.tt = zero_matrix(base_field(K), 1, degree(K))
-
-    function _image(x::T)
-      for i = 1:dim(A)
-        z.t[1, i] = coeff(x, i)
-      end
-      s = z.t*M
-      return K(parent(K.pol)([ s[1, i] for i = 1:degree(K) ]))
-    end
-
-    function _preimage(x)
-      for i = 1:degree(K)
-        z.tt[1, i] = coeff(x, i - 1)
-      end
-      s = z.tt*N
-      return A([ s[1, i] for i = 1:dim(A) ])
-    end
-
-    z.header = MapHeader{S, U}(A, K, _image, _preimage)
+    z.t = zero_matrix(base_ring(A), 1, dim(A))
+    z.tt = zero_matrix(base_ring(A), 1, nrows(N))
+    # Keep the functional interface for callers requesting map functions.
+    z.header = MapHeader{S, U}(A, K, x -> image(z, x), y -> preimage(z, y))
     return z
   end
 end
@@ -334,6 +346,29 @@ end
 
 function _abs_alg_ass_to_nf_abs_mor_type(A::AbstractAssociativeAlgebra{T}) where {T}
   return AbsAlgAssToNfAbsMor{typeof(A), elem_type(A), _ext_type(T), dense_matrix_type(T)}
+end
+
+function image(f::AbsAlgAssToNfAbsMor, x)
+  A, K = domain(f), codomain(f)
+  @req parent(x) === A "The element belongs to a different algebra"
+  elem_to_mat_row!(f.t, 1, x)
+  c = f.t*f.mat
+  # A base-field component has one coordinate over the source scalar field,
+  # independently of the degree of K over its own base field.
+  K === base_ring(A) && return K(c[1, 1])
+  return K(parent(defining_polynomial(K))([c[1, i] for i in 1:ncols(c)]))
+end
+
+function preimage(f::AbsAlgAssToNfAbsMor, y)
+  A, K = domain(f), codomain(f)
+  @req parent(y) === K "The element belongs to a different field"
+  k = base_ring(A)
+  c = elem_type(k)[a for a in (K === k ? (y,) : coordinates(y))]
+  for i in eachindex(c)
+    f.tt[1, i] = c[i]
+  end
+  x = f.tt*f.imat
+  return A([x[1, i] for i in 1:ncols(x)])
 end
 
 ################################################################################
@@ -542,3 +577,123 @@ function preimage(f::AbstractAssociativeAlgebraMap, y)
   end
   return f.inverse(y)::elem_type(domain(f))
 end
+
+@doc raw"""
+    AlgAssHom(A, B, M; section_matrix = nothing, check = true)
+    AlgAssHom(A, B, ctx, M; section_matrix = nothing, check = true)
+
+Construct a unital map between finite-dimensional associative algebras
+over fields. The scalar action is the identity on the common base field
+or the embedding from `base_ring(A)` to `base_ring(B)` given by the
+`FieldExtensionContext` `ctx`.
+
+The rows of `M`, over `base_ring(B)`, give the images of the basis of `A`
+in the basis of `B`. The optional section matrix gives `preimage` a linear
+right inverse over `base_ring(A)`. For each basis element of `B`, it has
+one row per element of `basis(ctx)`, in order, or a single row for the
+identity scalar action. With `check = true`, verify the unit,
+multiplication, and the right-inverse identity on the respective bases.
+"""
+struct AlgAssHom{D, C, E, M, S} <: Map{D, C, AbstractAlgebra.SetMap, AlgAssHom}
+  domain::D
+  codomain::C
+  context::E
+  matrix::M
+  section_matrix::S
+
+  function AlgAssHom(A::AbstractAssociativeAlgebra,
+                     B::AbstractAssociativeAlgebra,
+                     ctx::Union{Nothing, FieldExtensionContext}, M::MatElem;
+                     section_matrix::Union{Nothing, MatElem} = nothing,
+                     check::Bool = true)
+    k, L = base_ring(A), base_ring(B)
+    @req k isa Field && L isa Field "Both algebras must be over fields"
+    @req has_one(A) && has_one(B) "Both algebras must have an identity"
+    if ctx === nothing
+      @req k === L "A field context is required for different base fields"
+    else
+      @req ctx.K === k "The context must start at the domain base field"
+      @req ctx.L === L "The context must end at the codomain base field"
+    end
+    @req base_ring(M) === L "Wrong base field for the forward matrix"
+    @req size(M) == (dim(A), dim(B)) "Wrong forward matrix dimensions"
+    if section_matrix !== nothing
+      d = ctx === nothing ? 1 : length(basis(ctx))
+      @req base_ring(section_matrix) === k "Wrong base field for the section"
+      @req size(section_matrix) == (dim(B)*d, dim(A)) "Wrong section dimensions"
+    end
+
+    f = new{typeof(A), typeof(B), typeof(ctx), typeof(M),
+            typeof(section_matrix)}(A, B, ctx, M, section_matrix)
+    if check
+      @req f(one(A)) == one(B) "The map must preserve the identity"
+      source_basis = basis(A)
+      images = map(f, source_basis)
+      for (i, x) in pairs(source_basis), (j, y) in pairs(source_basis)
+        @req f(x*y) == images[i]*images[j] "Map must preserve multiplication"
+      end
+      if section_matrix !== nothing
+        scalar_basis = ctx === nothing ? (one(L),) : basis(ctx)
+        for b in basis(B), c in scalar_basis
+          y = c*b
+          @req f(preimage(f, y)) == y "The section must be a right inverse"
+        end
+      end
+    end
+    return f
+  end
+end
+
+function AlgAssHom(A::AbstractAssociativeAlgebra, B::AbstractAssociativeAlgebra,
+                   M::MatElem; section_matrix = nothing, check::Bool = true)
+  return AlgAssHom(A, B, nothing, M; section_matrix, check)
+end
+
+domain(f::AlgAssHom) = f.domain
+
+codomain(f::AlgAssHom) = f.codomain
+
+function _alg_ass_hom_from_coordinates(A::AbstractAssociativeAlgebra, c::Vector)
+  if _is_sparse(A)
+    # Sparse group algebras assign basis indices lazily.
+    basis(A)
+    return A(sparse_row(base_ring(A), collect(enumerate(c)); sort = false))
+  end
+  return A(c; copy = false)
+end
+
+function image(f::AlgAssHom, x::AbstractAssociativeAlgebraElem)
+  A, B = domain(f), codomain(f)
+  @req parent(x) === A "The element must belong to the domain"
+  L = base_ring(B)
+  ctx = f.context
+  embed = if ctx === nothing
+    identity
+  elseif ctx.f === identity
+    # Native contexts use the canonical inclusion in the codomain field.
+    L
+  else
+    ctx.f
+  end
+  c = elem_type(L)[embed(coeff(x, i)) for i in 1:dim(A)]
+  return _alg_ass_hom_from_coordinates(B, c*f.matrix)
+end
+
+function preimage(f::AlgAssHom, y::AbstractAssociativeAlgebraElem)
+  A, B = domain(f), codomain(f)
+  @req parent(y) === B "The element must belong to the codomain"
+  S = f.section_matrix
+  if S === nothing
+    throw(AbstractAlgebra.NotImplementedError(:preimage, (f, y)))
+  end
+  k = base_ring(A)
+  ctx = f.context
+  c = if ctx === nothing
+    elem_type(k)[coeff(y, i) for i in 1:dim(B)]
+  else
+    elem_type(k)[a for i in 1:dim(B) for a in image(ctx, coeff(y, i))]
+  end
+  return _alg_ass_hom_from_coordinates(A, c*S)
+end
+
+(f::AlgAssHom)(x::AbstractAssociativeAlgebraElem) = image(f, x)

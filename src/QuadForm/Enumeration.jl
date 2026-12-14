@@ -141,8 +141,8 @@ function __enumerate_gram(::Type{T}, G::ZZMatrix, l::Union{Nothing, Int}, c::Int
   if 2 * k < (isbig ? 32 : 64)
     @vprintln :Lattice 1 "Enumerating using Int"
     Qint = Matrix{UnsafeRational{Int}}([Int(numerator(q))//Int(denominator(q)) for q in Q])
-    res = __enumerate_cholesky(T, Qint, l, c)
-    @hassert :Lattice 1 length(__enumerate_gram(G, l, c, Rational{Int})) == length(res)
+    res = __enumerate_cholesky(T, Qint, l, c, identity, identity, ZZRingElem)
+    @hassert :Lattice 1 length(__enumerate_gram(T, G, l, c, Rational{Int}, identity, identity, ZZRingElem)) == length(res)
   elseif 2 * k < 64
     @vprintln :Lattice 1 "Enumerating using Int64"
     Qint64 = Matrix{UnsafeRational{Int64}}([Int64(numerator(q))//Int64(denominator(q)) for q in Q])
@@ -879,6 +879,10 @@ function _short_vectors_gram(::Type{T}, _G, lb, ub::Rational{<: Integer}, elem_t
 end
 
 function _short_vectors_gram(::Type{S}, _G, lb, ub, elem_type::Type{U} = ZZRingElem; hard::Bool = false) where {S, U}
+  if lb isa Rational
+    # d * lb below must not be converted to an integer
+    lb = QQFieldElem(lb)
+  end
   d = denominator(_G)
   G = change_base_ring(ZZ, d * _G)
   if isempty(G)

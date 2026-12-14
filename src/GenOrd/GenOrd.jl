@@ -84,6 +84,17 @@ coefficient_ring(O::GenOrd) = O.R
 field(O::GenOrd) = O.F
 degree(O::GenOrd) = degree(field(O))
 
+order_type(::Type{F}, ::Type{R}) where
+    {F <: Generic.AbsSimpleFunctionField, U <: FieldElem, R <: PolyRing{U}} =
+  GenOrd{F, R}
+
+order_type(::Type{F}, ::Type{R}) where
+    {F <: Generic.AbsSimpleFunctionField, U <: FieldElem,
+     R <: KInftyRing{U}} = GenOrd{F, R}
+
+order_type(::Type{F}, ::Type{R}) where
+    {F <: Generic.AbsSimpleFunctionField, R <: GenOrd{F}} = R
+
 basis_matrix(O::GenOrd{S}) where {S} = O.trans::dense_matrix_type(elem_type(base_field_type(S)))
 basis_matrix_inverse(O::GenOrd{S}) where {S} = O.itrans::dense_matrix_type(elem_type(base_field_type(S)))
 

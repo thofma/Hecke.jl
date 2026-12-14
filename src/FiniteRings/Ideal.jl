@@ -265,19 +265,22 @@ function quo(R::FiniteRing, J::FiniteRingIdeal; check::Bool = true)
 end
 
 
-function quo(I::FiniteRingIdeal, J::FiniteRingIdeal)
-  gensJ = _zgens(J)
-  R = I.R
+function _additive_quotient(I::FiniteRingIdeal, J::FiniteRingIdeal)
   @assert I.R === J.R
   gensJinI = FinGenAbGroupElem[]
-  for g in gensJ
+  for g in _zgens(J)
     fl, x = has_preimage_with_preimage(I.BtoA, g.a)
     !fl && error("Ideal not containing second argument")
     push!(gensJinI, x)
   end
   Q0, ItoQ0 = quo(I.B, gensJinI)
   Q, SQtoQ = snf(Q0)
-  ItoQ = ItoQ0 * inv(SQtoQ)
+  return Q, ItoQ0 * inv(SQtoQ)
+end
+
+function quo(I::FiniteRingIdeal, J::FiniteRingIdeal)
+  Q, ItoQ = _additive_quotient(I, J)
+  R = I.R
   gensQ = gens(Q)
   homs = FinGenAbGroupHom[]
   for a in gensQ

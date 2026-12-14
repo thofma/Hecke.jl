@@ -78,7 +78,7 @@ function period_real_embedding(E::EllipticCurve{T}, phi, prec::Int = 100) where 
       e1 = root[3]
       e2 = root[2]
       e3 = root[1]
-      w1 = C(pi / agm(sqrt(e1-e3), sqrt(e2-e3)))
+      w1 = C(pi / agm(sqrt(e1-e3), sqrt(e1-e2)))
       w2 = i*pi / agm(sqrt(e1-e3), sqrt(e2-e3))
     end
 

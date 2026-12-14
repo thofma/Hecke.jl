@@ -184,13 +184,14 @@
 
     @test typeof(x) === elem_type(L) === elem_type(typeof(L))
     @test parent(x) === L
-    @test coordinates(x) == c
+    @test pseudo_coordinates(x) == c
+    @test_throws ArgumentError coordinates(x)
     @test x == y
     @test @inferred(Hecke.elem_in_algebra(y)) == e
     @test L(Hecke.elem_in_module(y)) == x
     @test hash(x) == hash(y)
     @test x in L
-    @test coordinates(x + y) == 2*c
+    @test pseudo_coordinates(x + y) == 2*c
     @test Hecke.elem_in_algebra(x + y) == 2*e
     @test iszero(x - y)
     @test Hecke.elem_in_algebra(-x) == -e
@@ -200,26 +201,26 @@
     @test_throws ArgumentError L(elem_type(K)[K(1//2), K(0)])
     @test_throws ArgumentError L(elem_type(K)[K(0), K(1)])
     @test_throws ArgumentError L(b[3])
-    @test coordinates(L(e; check = false)) == c
+    @test pseudo_coordinates(L(e; check = false)) == c
 
     LL = Hecke.lattice(A, O, identity_matrix(K, dim(A)))
     @test_throws ArgumentError LL(x)
     u = LL(one(A))
     @test Hecke.elem_in_algebra(u) == one(A)
-    @test LL(coordinates(u)) == u
+    @test LL(pseudo_coordinates(u)) == u
     LN = Hecke.lattice(A, O, pseudo_matrix(O, B, [I, II]))
     xn = LN(e)
     @test Hecke.elem_in_algebra(xn) == e
-    @test LN(coordinates(xn)) == xn
+    @test LN(pseudo_coordinates(xn)) == xn
     z = L()
     @test iszero(z)
-    @test coordinates(z) == elem_type(K)[K(0), K(0)]
+    @test pseudo_coordinates(z) == elem_type(K)[K(0), K(0)]
     @test Hecke.elem_in_algebra(z) == zero(A)
 
     Z = Hecke.zero_lattice(A, O)
     @test iszero(Z(elem_type(K)[]))
     @test Hecke.elem_in_algebra(Z(elem_type(K)[])) == zero(A)
-    @test coordinates(Z()) == elem_type(K)[]
+    @test pseudo_coordinates(Z()) == elem_type(K)[]
     @test_throws ArgumentError Z(b[1])
   end
 end

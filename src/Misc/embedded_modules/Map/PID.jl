@@ -140,10 +140,7 @@ function kernel(f::EmbeddedModuleMapPIDData{<:EmbeddedModule{_PID},
   M = domain(f)
   iszero(rank(M)) && return _zero_module_like(M)
   iszero(rank(codomain(f))) && return M
-  K = kernel(solve_context_of_matrix(f); side = :left)
-  B = change_base_ring(overring(M), K) * basis_matrix(M)
-  return embedded_module(ring(M), overring(M), B;
-                         overstructure = overstructure(M))
+  return _kernel_module(M, solve_context_of_matrix(f))
 end
 
 function is_injective(f::EmbeddedModuleMapPIDData{<:EmbeddedModule{_PID},

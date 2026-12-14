@@ -51,6 +51,14 @@ end
 function _close_vectors_gram(::Type{T}, _G, target::Vector{QQFieldElem},
                              lowerbound, upperbound::QQFieldElem,
                              elem_type::Type{S}; hard::Bool = false) where {T, S}
+  if nrows(_G) == 0
+    # the only vector of the zero lattice is at distance 0 from the target
+    cv = Tuple{Vector{S}, QQFieldElem}[]
+    if lowerbound === nothing || lowerbound <= 0
+      push!(cv, (S[], zero(QQ)))
+    end
+    return cv
+  end
   d = denominator(_G)
   G = change_base_ring(ZZ, d * _G)
   if hard
@@ -111,7 +119,7 @@ function _close_vectors(::Val{:fincke_pohst}, L::ZZLat,
   V = rational_span(L)
   G1 = gram_matrix(V)
   if check
-    @req is_definite(L) == true && G1[1, 1] > 0 "lattice must be positive definite"
+    @req is_definite(L) == true && (rank(L) == 0 || G1[1, 1] > 0) "lattice must be positive definite"
     @req rank(L) == length(v) "lattice must have the same rank as the length of the vector in the second argument"
   end
   cv = _close_vectors_gram(FinckePohstInt, G1, v, lowerbound, upperbound,
@@ -160,7 +168,7 @@ function _close_vectors(::Val{:embedding}, L::ZZLat,
   V = rational_span(L)
   G1 = gram_matrix(V)
   if check
-    @req is_definite(L) == true && G1[1, 1] > 0 "lattice must be positive definite"
+    @req is_definite(L) == true && (rank(L) == 0 || G1[1, 1] > 0) "lattice must be positive definite"
     @req rank(L) == d "lattice must have the same rank as the length of the vector in the second argument"
   end
 
@@ -248,7 +256,7 @@ function _close_vectors_iterator(::Val{:fincke_pohst}, L::ZZLat,
   V = rational_span(L)
   G1 = gram_matrix(V)
   if check
-    @req is_definite(L) == true && G1[1, 1] > 0 "lattice must be positive definite"
+    @req is_definite(L) == true && (rank(L) == 0 || G1[1, 1] > 0) "lattice must be positive definite"
     @req rank(L) == length(v) "lattice must have the same rank as the length of the vector in the second argument"
   end
   return _close_vectors_gram(FinckePohstIntIterCtx, G1, v, lowerbound,
@@ -272,7 +280,7 @@ function _close_vectors_iterator(::Val{:embedding}, L::ZZLat,
   V = rational_span(L)
   G1 = gram_matrix(V)
   if check
-    @req is_definite(L) == true && G1[1, 1] > 0 "lattice must be positive definite"
+    @req is_definite(L) == true && (rank(L) == 0 || G1[1, 1] > 0) "lattice must be positive definite"
     @req rank(L) == d "lattice must have the same rank as the length of the vector in the second argument"
   end
 

@@ -33,7 +33,7 @@ function _ideal_from_module(M::EmbeddedModule{_PID})
 end
 
 function _ideal_from_module(M::EmbeddedModule{_DD})
-  B = basis_matrix(M)
+  B = basis_pmatrix(M)
   I = matrix(B)[1, 1]*Hecke.coefficient_ideals(B)[1]
   @req Hecke.is_integral(I) "Module not contained in coefficient ring"
   Hecke.simplify(I)
@@ -41,17 +41,27 @@ function _ideal_from_module(M::EmbeddedModule{_DD})
 end
 
 @doc raw"""
-    *(I, M::EmbeddedModule{_DD})
-    *(M::EmbeddedModule{_DD}, I)
+    *(I, M::EmbeddedModule)
+    *(M::EmbeddedModule, I)
 
-Multiply `M` by an integral or fractional ideal `I` of `ring(M)`.
+Multiply `M` by an integral ideal `I` of `ring(M)`. Over a supported
+Dedekind ring, `I` may also be a fractional ideal.
 Preserve the ambient space and `overstructure(M)`.
 """
+function *(I::Union{Hecke.PIDIdeal, Hecke.NumFieldOrderIdeal},
+           M::EmbeddedModule{_PID})
+  @req Hecke.base_ring(I) === ring(M) "Ideal must belong to the coefficient ring"
+  return Hecke.gen(I)*M
+end
+
+*(M::EmbeddedModule{_PID}, I::Union{Hecke.PIDIdeal, Hecke.NumFieldOrderIdeal}) =
+  I*M
+
 function *(I::Union{Hecke.NumFieldOrderIdeal, Hecke.NumFieldOrderFractionalIdeal,
                    Hecke.GenOrdIdl, Hecke.GenOrdFracIdl}, M::EmbeddedModule{_DD})
   @req Hecke.order(I) === ring(M) "Ideal must belong to the coefficient ring"
   iszero(I) && return _zero_module_like(M)
-  B = basis_matrix(M)
+  B = basis_pmatrix(M)
   P = Hecke.pseudo_matrix(ring(M), matrix(B),
                          [I * J for J in Hecke.coefficient_ideals(B)])
   return embedded_module(ring(M), overring(M), P;
@@ -67,7 +77,7 @@ function _sum(M::EmbeddedModule, N::EmbeddedModule, ::Type{_PID})
 end
 
 function _sum(M::EmbeddedModule, N::EmbeddedModule, ::Type{_DD})
-  P = vcat(basis_matrix(M), basis_matrix(N))
+  P = vcat(basis_pmatrix(M), basis_pmatrix(N))
   return embedded_module(ring(M), overring(M), P; overstructure = overstructure(M))
 end
 
@@ -100,8 +110,8 @@ function _intersect(M::EmbeddedModule, N::EmbeddedModule, ::Type{_DD})
     return _zero_module_like(M)
   end
 
-  PM = deepcopy(basis_matrix(M))
-  PN = deepcopy(basis_matrix(N))
+  PM = deepcopy(basis_pmatrix(M))
+  PN = deepcopy(basis_pmatrix(N))
   if nrows(PN) > nrows(PM)
     PM, PN = PN, PM
   end
@@ -114,13 +124,411 @@ function _intersect(M::EmbeddedModule, N::EmbeddedModule, ::Type{_DD})
                     deepcopy(Hecke.coefficient_ideals(PN)))
   P2 = hcat(PN, Z)
   H = Hecke.pseudo_hnf(vcat(P1, P2), :upperright)
-  r = nrows(PM)
+  # The first block spans M + N, whose rank can exceed either input rank.
+  r = rank(vcat(matrix(PM), matrix(PN)))
   n = ncols(PM)
-  P = sub(H, r + 1:r + nrows(PN), n + 1:2*n)
+  P = sub(H, r + 1:nrows(H), n + 1:2*n)
   return embedded_module(ring(M), overring(M), P; overstructure = overstructure(M))
 end
 
 function intersect(M::EmbeddedModule, N::EmbeddedModule)
   _check_compatible(M, N)
   return _intersect(M, N, _ring_type(M))
+end
+
+@doc raw"""
+    *(a, M::EmbeddedModule)
+    *(M::EmbeddedModule, a)
+
+Return the scalar multiple of `M` by `a`. The scalar must belong to `ring(M)`
+or `overring(M)`, or be an integer or rational number coercible into the
+overring. Preserve the coefficient ring, overring, and ambient object of `M`.
+"""
+function *(a::Union{Integer, Rational, RingElem}, M::EmbeddedModule)
+  R, K = ring(M), overring(M)
+  if a isa RingElem
+    @req parent(a) === R || parent(a) === K "The scalar has a different parent"
+  end
+  c = a isa RingElem && parent(a) === R ? image(fraction_map(M), a) : K(a)
+  return _scale_module(M, c)
+end
+
+*(M::EmbeddedModule, a::Union{Integer, Rational, RingElem}) = a*M
+
+function _scale_module(M::EmbeddedModule{_PID}, a)
+  return embedded_module(ring(M), overring(M), a*basis_matrix(M);
+                         overstructure = overstructure(M))
+end
+
+function _scale_module(M::EmbeddedModule{_DD}, a)
+  iszero(a) && return _zero_module_like(M)
+  return embedded_module(ring(M), overring(M), a*basis_pmatrix(M);
+                         overstructure = overstructure(M))
+end
+
+function _linear_image(M::EmbeddedModule{_PID}, A::MatElem, V)
+  B = basis_matrix(M)*A
+  return embedded_module(ring(M), overring(M), B; overstructure = V)
+end
+
+function _linear_image(M::EmbeddedModule{_DD}, A::MatElem, V)
+  R, K = ring(M), overring(M)
+  @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
+  @req K === Hecke.field(R) "The overring must be the fraction field"
+  P = basis_pmatrix(M)
+  # Applying a K-linear map leaves the coefficient ideals unchanged.
+  B = matrix(P)*A
+  Q = Hecke.pseudo_matrix(R, B, Hecke.coefficient_ideals(P))
+  # Singular images require a normal form without a full-rank assumption.
+  # Cohen, Advanced Topics in Computational Number Theory, Section 1.4.
+  H = Hecke.pseudo_hnf_kb(Q, :lowerleft)
+  m = nrows(H)
+  k = something(findfirst(i -> !is_zero_row(matrix(H), i), 1:m), m + 1)
+  H = sub(H, k:m, 1:ncols(H))
+  return embedded_module(R, K, H; overstructure = V, is_basis_matrix = true)
+end
+
+@doc raw"""
+    linear_image(M::EmbeddedModule, A::MatElem; overstructure = nothing)
+
+Return the embedded module `{x*A | x in M}`, using row coordinates.
+Require `A` to be over `overring(M)` and have `ambient_rank(M)` rows.
+The matrix may be rectangular or singular, and `M` may have smaller rank
+than its ambient space. The result has ambient rank `ncols(A)`.
+Preserve the coefficient ring and overring of `M`, and use `overstructure`
+for the target ambient object; the default is `nothing`.
+Support PID and maximal Dedekind coefficient rings.
+"""
+function linear_image(M::EmbeddedModule, A::MatElem; overstructure = nothing)
+  @req base_ring(A) === overring(M) "The matrix must be over the overring"
+  @req nrows(A) == ambient_rank(M) "The matrix has the wrong number of rows"
+  return _linear_image(M, A, overstructure)::typeof(M)
+end
+
+function _kernel_module(M::EmbeddedModule{_PID}, A)
+  relations = kernel(A; side = :left)
+  B = change_base_ring(overring(M), relations)*basis_matrix(M)
+  return embedded_module(ring(M), overring(M), B;
+                         overstructure = overstructure(M))
+end
+
+function _kernel_module(M::EmbeddedModule{_DD}, H::PMat, T::MatElem)
+  r = count(i -> is_zero_row(matrix(H), i), 1:nrows(H))
+  B = sub(T, 1:r, 1:ncols(T))*matrix(basis_pmatrix(M))
+  P = Hecke.pseudo_matrix(ring(M), B, Hecke.coefficient_ideals(H)[1:r])
+  return embedded_module(ring(M), overring(M), P;
+                         overstructure = overstructure(M))
+end
+
+function _intersect_with_rational_space(M::EmbeddedModule{_PID}, Q::MatElem)
+  C = basis_matrix(M)*Q
+  iszero(C) && return M
+  A, _ = decompose(fraction_map(M), C)
+  return _kernel_module(M, A)
+end
+
+function _intersect_with_rational_space(M::EmbeddedModule{_DD}, Q::MatElem)
+  C = matrix(basis_pmatrix(M))*Q
+  iszero(C) && return M
+  # Retain the coefficient ideals in the pseudo-Hermite relations, using
+  # Cohen, Advanced Topics in Computational Number Theory, Section 1.4.
+  H, T = _matrix_normal_form(M, C)
+  return _kernel_module(M, H, T)
+end
+
+@doc raw"""
+    intersect_with_rational_space(M::EmbeddedModule, B::MatElem)
+
+Return the intersection of `M` with the row space of `B` over
+`K = overring(M)`, the fraction field of `ring(M)`. Require `B` to be over
+`K` and have `ambient_rank(M)` columns. Its rows may be dependent, and `M`
+may have smaller rank than its ambient space. Preserve the coefficient ring,
+overring, and overstructure of `M`, using the original ambient coordinates.
+Support PID and maximal Dedekind coefficient rings.
+"""
+function intersect_with_rational_space(M::EmbeddedModule, B::MatElem)
+  @req base_ring(B) === overring(M) "The matrix must be over the overring"
+  @req ncols(B) == ambient_rank(M) "The matrix has the wrong number of columns"
+  iszero(rank(M)) && return M
+  # The row space of B is given by x*Q = 0. For a basis or pseudo-basis
+  # matrix P of M, solve c*(P*Q) = 0 over the coefficient ring directly,
+  # without constructing an intermediate image module.
+  Q = kernel(B; side = :right)
+  iszero(ncols(Q)) && return M
+  return _intersect_with_rational_space(M, Q)::typeof(M)
+end
+
+_preimage_basis_data(M::EmbeddedModule{_PID}, X::MatElem) = X
+
+function _preimage_basis_data(M::EmbeddedModule{_DD}, X::MatElem)
+  # Inverse coordinate transport leaves the coefficient ideals unchanged.
+  # Use Cohen's pseudo-basis conventions (Advanced Topics in Computational
+  # Number Theory, Section 1.4), with basis vectors stored as rows.
+  return Hecke.pseudo_matrix(ring(M), X,
+           deepcopy(Hecke.coefficient_ideals(basis_pmatrix(M))))
+end
+
+@doc raw"""
+    preimage(B::MatElem, M::EmbeddedModule; overstructure = nothing)
+
+Return the embedded module `{x in K^m | x*B in M}`, where
+`K = overring(M)` is the fraction field of `ring(M)` and `m = nrows(B)`.
+Require `B` to be over `K`, have `ambient_rank(M)` columns, and have full
+row rank. The module `M` may have smaller rank than its ambient space.
+Preserve its coefficient ring and overring, and use `overstructure` for the
+source ambient object; the default is `nothing`.
+Support PID and maximal Dedekind coefficient rings.
+
+Noninjective matrices are rejected: the full preimage would contain a
+nonzero `K`-subspace and would not be a finitely generated `ring(M)`-module.
+"""
+function preimage(B::MatElem, M::EmbeddedModule; overstructure = nothing)
+  @req base_ring(B) === overring(M) "The matrix must be over the overring"
+  @req ncols(B) == ambient_rank(M) "The matrix has the wrong number of columns"
+  @req rank(B) == nrows(B) "The ambient linear map must be injective"
+  # Intersect with the image, then solve X*B = P for its basis or
+  # pseudo-basis matrix P. Injectivity makes the solution unique.
+  J = intersect_with_rational_space(M, B)
+  P = matrix(_basis_data(J))
+  if iszero(nrows(P))
+    X = zero_matrix(overring(M), 0, nrows(B))
+  else
+    fl, X = can_solve_with_solution(B, P; side = :left)
+    @assert fl
+  end
+  # Transport the coefficient ideals unchanged and let the backend normalize
+  # the result; a transported pseudo-basis need not be in pseudo-Hermite form.
+  return embedded_module(ring(M), overring(M), _preimage_basis_data(J, X);
+                         overstructure)::typeof(M)
+end
+
+# Keep coordinate dual spaces distinct, including after bilinear images.
+_dual_overstructure(V) = (Val(:dual), V)
+_dual_overstructure(V::Tuple{Val{:dual}, Any}) = V[2]
+
+function _dual_module(M::EmbeddedModule{_PID}, V)
+  B = transpose(basis_matrix_inverse(M))
+  return embedded_module(ring(M), overring(M), B; overstructure = V,
+                         is_basis_matrix = true,
+                         inverse = transpose(basis_matrix(M)))
+end
+
+function _dual_module(M::EmbeddedModule{_DD}, V)
+  R, K = ring(M), overring(M)
+  @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
+  @req K === Hecke.field(R) "The overring must be the fraction field"
+  P = basis_pmatrix(M)
+  B = transpose(inv(matrix(P)))
+  T = Hecke.fractional_ideal_type(R)
+  I = T[inv(a) for a in Hecke.coefficient_ideals(P)]
+  D = embedded_module(R, K, Hecke.pseudo_matrix(R, B, I);
+                      overstructure = V)
+  # Unlike a PID basis, a pseudo-basis must be in lower-left normal form
+  # for the module containment routines. Normalization stays in the backend.
+  basis_pmatrix(D)
+  return D
+end
+
+@doc raw"""
+    dual(M::EmbeddedModule)
+
+Return the coordinate dual `{x | sum(x[i]*m[i]) in ring(M) for all m in M}`.
+Require a full lattice in its fraction-field ambient space. Use a bilinear
+coordinate pairing, without conjugation. Preserve the coefficient ring and
+overring, and track the dual ambient object so double duality recovers the
+original ambient object. The result is cached and `dual(dual(M)) === M`.
+
+For a pseudo-basis with matrix `B` and ideals `I[i]`, the dual has matrix
+`transpose(inv(B))` and coefficient ideals `inv(I[i])`. This is the standard
+dual pseudo-basis formula; it requires invertible coefficient ideals, as
+provided by the supported maximal Dedekind orders. For pseudo-basis and
+pseudo-Hermite normal form conventions, see Cohen, Advanced Topics in
+Computational Number Theory, Section 1.4; here basis vectors are rows.
+"""
+@attr _embedded_module_type(R, K) function dual(
+    M::EmbeddedModule{T, R, K}) where {T, R, K}
+  @req rank(M) == ambient_rank(M) "Coordinate duality requires a full lattice"
+  D = _dual_module(M, _dual_overstructure(overstructure(M)))
+  Hecke.set_attribute!(D, :dual, M)
+  return D
+end
+
+# Let D be the ideal of scalars r in ring(M) with r*c in ring(M) for
+# every c in entries. Return the module D*M, the product of D and M.
+function _denominator_ideal_multiple(M::EmbeddedModule{_PID}, entries)
+  R, f = ring(M), fraction_map(M)
+  d = mapreduce(c -> Hecke.denominator(f, c), lcm, entries; init = one(R))
+  return d*M
+end
+
+function _denominator_ideal_multiple(M::EmbeddedModule{_DD}, entries)
+  R = ring(M)
+  @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
+  @req overring(M) === Hecke.field(R) "The overring must be the fraction field"
+  I = Hecke.fractional_ideal(R, vec(entries))
+  # The inverse of R + sum(c*R) is the intersection of the denominator ideals.
+  return inv(ideal(R, one(R)) + I)*M
+end
+
+# The scalar denominator is the intersection of R with the scalars taking N
+# into M.
+function _denominator_ideal(N::EmbeddedModule, M::EmbeddedModule)
+  _check_compatible(N, M)
+  @req rank(M) == ambient_rank(M) "The reference module must have full rank"
+  R, K = ring(M), overring(M)
+  iszero(rank(N)) && return ideal(R, one(R))
+  S = embedded_module(R, K, Hecke.identity_matrix(K, 1);
+                      is_basis_matrix = true)
+  D = bilinear_preimage(M, N, (x, y) -> x[1] .* y, 1)
+  return ideal(R, intersect(S, D))
+end
+
+function _pid_prime_generator(p)
+  return p isa Union{Hecke.PIDIdeal, Hecke.ZZIdl} ? Hecke.gen(p) : p
+end
+
+_coefficient_valuation(::EmbeddedModule{_PID}, I, p) =
+  Hecke.valuation(Hecke.gen(I), _pid_prime_generator(p))
+
+_coefficient_valuation(::EmbeddedModule{_DD}, I, p) = Hecke.valuation(I, p)
+
+_coefficient_prime_power(M::EmbeddedModule{_PID}, p, e) =
+  ideal(ring(M), _pid_prime_generator(p)^e)
+_coefficient_prime_power(::EmbeddedModule{_DD}, p, e) = p^e
+
+_bilinear_image_data(M::EmbeddedModule{_PID}, N::EmbeddedModule{_PID}, B) = B
+
+function _bilinear_image_data(M::EmbeddedModule{_DD},
+                              N::EmbeddedModule{_DD}, B)
+  R, K = ring(M), overring(M)
+  @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
+  @req K === Hecke.field(R) "The overring must be the fraction field"
+  I = Hecke.coefficient_ideals(basis_pmatrix(M))
+  J = Hecke.coefficient_ideals(basis_pmatrix(N))
+  T = Hecke.fractional_ideal_type(R)
+  C = T[a*b for a in I for b in J]
+  P = Hecke.pseudo_matrix(R, B, C)
+  # Cohen, Advanced Topics in Computational Number Theory, Section 1.4:
+  # normalize the pseudo-generators of the bilinear image.
+  H = if ncols(B) > 0 && rank(B) == ncols(B)
+    Hecke.pseudo_hnf(P, :lowerleft, true)
+  else
+    # A singular image needs a normal form that does not assume full rank.
+    Hecke.pseudo_hnf_kb(P, :lowerleft)
+  end
+  m = nrows(H)
+  k = something(findfirst(i -> !is_zero_row(matrix(H), i), 1:m), m + 1)
+  return sub(H, k:m, 1:ncols(H))
+end
+
+@doc raw"""
+    bilinear_image(M::EmbeddedModule, N::EmbeddedModule, f, d;
+                   overstructure = nothing)
+
+Return the module spanned by `f(m, n)` for `m in M` and `n in N` in an
+ambient space of dimension `d`. The modules must have identical coefficient
+rings and overrings. The caller supplies an overring-bilinear function `f`
+on ambient coordinate vectors, returning coordinate vectors of length `d`.
+For pseudo-bases, both coefficient ideals contribute to each image.
+"""
+function bilinear_image(M::EmbeddedModule, N::EmbeddedModule, f, d::Int;
+                        overstructure = nothing)
+  @req ring(M) === ring(N) "The modules must have the same coefficient ring"
+  @req overring(M) === overring(N) "The modules must have the same overring"
+  @req d >= 0 "The image dimension must be nonnegative"
+  A, B = matrix(_basis_data(M)), matrix(_basis_data(N))
+  C = zero_matrix(overring(M), nrows(A)*nrows(B), d)
+  for i in 1:nrows(A), j in 1:nrows(B)
+    v = f(A[i, :], B[j, :])
+    @req length(v) == d "The bilinear image has the wrong dimension"
+    C[(i - 1)*nrows(B) + j, :] = v
+  end
+  P = _bilinear_image_data(M, N, C)
+  return embedded_module(ring(M), overring(M), P; overstructure,
+                         is_basis_matrix = _ring_type(M) === _DD)::typeof(M)
+end
+
+@doc raw"""
+    bilinear_preimage(L::EmbeddedModule, M::EmbeddedModule, f, d;
+                      overstructure = nothing)
+
+Return the lattice `{x | f(x, M) is contained in L}` in an ambient space of
+dimension `d`. The caller supplies an overring-bilinear function `f` on
+coordinate vectors, with values in the ambient space of `L`. Require `L`
+to have full rank. The pulled-back linear forms must span the full dual of
+the source; otherwise the preimage is not a lattice and an error is thrown.
+
+By duality, membership in `L` is equivalent to integrality under all forms
+in `dual(L)`. Pull these forms back along `f`, take their bilinear image,
+and dualize again. All coefficient-ideal handling stays in the module backend.
+"""
+function bilinear_preimage(L::EmbeddedModule, M::EmbeddedModule, f, d::Int;
+                           overstructure = nothing)
+  @req ring(L) === ring(M) "The modules must have the same coefficient ring"
+  @req overring(L) === overring(M) "The modules must have the same overring"
+  @req d >= 0 "The source dimension must be nonnegative"
+  K = overring(L)
+  E = Hecke.identity_matrix(K, d)
+  pullback = function (m, phi)
+    v = elem_type(K)[]
+    for i in 1:d
+      y = f(E[i, :], m)
+      @req length(y) == ambient_rank(L) "The bilinear image has the wrong dimension"
+      push!(v, sum(y[j]*phi[j] for j in eachindex(phi); init = zero(K)))
+    end
+    return v
+  end
+  F = bilinear_image(M, dual(L), pullback, d;
+                      overstructure = _dual_overstructure(overstructure))
+  return dual(F)
+end
+
+_discriminant_type(::Type{<:EmbeddedModule{_PID, R}}) where {R} = elem_type(R)
+_discriminant_type(::Type{<:EmbeddedModule{_DD, R}}) where {R} = Hecke.ideal_type(R)
+
+@doc raw"""
+    discriminant(M::EmbeddedModule, G::MatElem)
+
+Return the integral discriminant of the restriction to `M` of the bilinear
+form with ambient matrix `G`. Require `G` to be a square matrix over
+`overring(M)` of size `ambient_rank(M)`, and the discriminant to be integral.
+Over a PID, return an element of `ring(M)`, including its sign or unit.
+Over a supported maximal Dedekind ring, return an integral ideal of `ring(M)`.
+The zero module has discriminant one, and a degenerate restriction has
+zero discriminant.
+"""
+function discriminant(M::EmbeddedModule, G::MatElem)
+  @req base_ring(G) === overring(M) "The form has a different scalar field"
+  @req nrows(G) == ncols(G) == ambient_rank(M) "The form has the wrong dimension"
+  B = matrix(_basis_data(M))
+  d = det(B*G*transpose(B))
+  return _integral_discriminant(M, d)::_discriminant_type(typeof(M))
+end
+
+function _integral_discriminant(M::EmbeddedModule{_PID}, d)
+  ok, a = _has_preimage(fraction_map(M), d, Val(true))
+  @req ok "The discriminant is not integral"
+  return a
+end
+
+function _integral_discriminant(M::EmbeddedModule{_DD}, d)
+  R = ring(M)
+  @req Hecke.is_maximal(R) "The coefficient ring must be a maximal order"
+  @req overring(M) === Hecke.field(R) "The overring must be the fraction field"
+  U = Hecke.fractional_ideal(ideal(R, one(R)))
+  # The top exterior power of a pseudo-basis contributes the square of
+  # the product of its coefficient ideals (Cohen, Section 1.4).
+  I = prod(Hecke.coefficient_ideals(basis_pmatrix(M)); init = U)
+  D = d*I^2
+  @req Hecke.is_integral(D) "The discriminant is not integral"
+  Hecke.simplify(D)
+  return Hecke.numerator(D)
+end
+
+function _maximality_primes(M::EmbeddedModule, d)
+  @req !iszero(d) "The discriminant must be nonzero"
+  # Index ideals change discriminants by a square, so only square
+  # divisors can support a proper overorder. Factorization also handles
+  # polynomial primes and the uniformizer at infinity.
+  return _discriminant_type(typeof(M))[p for (p, e) in Hecke.factor(d) if e >= 2]
 end

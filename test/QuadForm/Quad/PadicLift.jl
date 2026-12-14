@@ -125,3 +125,34 @@
     @test ([1, 2], [2, 0]) == @inferred Hecke._block_indices_vals(G, 2)
   end
 end
+
+@testset "hensel_qf: input checks and small moduli" begin
+  # lifting isometries of p-adic forms and rejecting non-liftable input
+  minval(M, p) = minimum((iszero(x) ? inf : valuation(lift(x), p) for x in M);
+                         init = inf)
+  for p in [3, ZZ(3)]
+    R = residue_ring(ZZ, 3^7)[1]
+    G = matrix(R, 3, 3, [0, 1, 0, 1, 0, 0, 0, 0, 2])
+    F = matrix(R, 3, 3, [0, 1, 0, 1, 2, 2, 0, 2, 1])
+    @test minval(F*G*transpose(F) - G, 3) == 1
+    Fl = Hecke.hensel_qf(G, F, 1, 7, p)
+    @test iszero(Fl*G*transpose(Fl) - G)
+    @test minval(Fl - F, 3) >= 1
+  end
+  R = residue_ring(ZZ, 2^6)[1]
+  G = zero_matrix(R, 0, 0)
+  @test Hecke.hensel_qf(G, G, 1, 4, 2) == G
+  # F = J - I is an isometry of I_4 modulo 2 but the diagonal of
+  # F*F' - I is 2 mod 4, so F does not lift to O(I_4)(ZZ_2)
+  R = residue_ring(ZZ, ZZ(2)^8)[1]
+  G = identity_matrix(R, 4)
+  F = matrix(R, 4, 4, [0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0])
+  @test minval(F*G*transpose(F) - G, 2) == 1
+  @test_throws ArgumentError Hecke.hensel_qf(G, F, 1, 6, 2)
+  @test_throws ArgumentError Hecke.hensel_qf(G, 2*F, 1, 6, 2)
+  @test_throws ArgumentError Hecke.hensel_qf(G, F[1:3, 1:3], 1, 6, 2)
+  @test_throws ArgumentError Hecke.hensel_qf(G, G + 2*F, 3, 6, 2)
+  N = identity_matrix(R, 4)
+  N[1, 2] = 2
+  @test_throws ArgumentError Hecke.hensel_qf(N, G, 1, 6, 2)
+end

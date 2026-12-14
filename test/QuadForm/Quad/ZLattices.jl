@@ -994,3 +994,140 @@ end
     @test g[I,I] == -gram_matrix(root_lattice(t,nrows(g)))
   end
 end
+
+@testset "Accessors, printing and trivial cases" begin
+  # basic accessors, terse printing, relations, index, level and rank zero
+  L = root_lattice(:A, 2)
+  @test absolute_basis_matrix(L) == basis_matrix(L)
+  @test base_ring_type(ZZLat) == typeof(base_ring(L))
+  @test sprint(show, L) == "Integer lattice of rank 2 and degree 2"
+  @test sprint(show, L; context = :supercompact => true) == "Integer lattice"
+
+  fl, B = is_sublattice_with_relations(L, 2*L)
+  @test fl
+  @test B*basis_matrix(L) == basis_matrix(2*L)
+  @test !is_sublattice_with_relations(2*L, L)[1]
+  L1 = integer_lattice(; gram = gram_matrix(L), cached = false)
+  @test !is_sublattice_with_relations(L, L1)[1]
+  @test is_locally_isometric(L, L1, 3)
+  @test !is_locally_isometric(L, integer_lattice(; gram = QQ[2 0; 0 2]), 3)
+
+  M = lattice_in_same_ambient_space(L, QQ[1 1])
+  @test index(L, M) == inf
+  @test_throws ErrorException index(M, L)
+
+  @test level(L) == 3
+  @test level(rescale(L, 1//2)) == 3//2
+  @test level(integer_lattice(; gram = QQ[2 0; 0 6])) == 6
+
+  Z = lattice_in_same_ambient_space(L, zero_matrix(QQ, 0, 2))
+  @test L + Z == L
+  @test Z + L == L
+  @test invariant_lattice(L, QQMatrix[]) == L
+
+  @test !is_isotropic(L)
+  @test is_isotropic(hyperbolic_plane_lattice())
+  @test is_isotropic(integer_lattice(; gram = diagonal_matrix(QQ, [1, 1, -2])))
+  @test !is_isotropic(integer_lattice(; gram = diagonal_matrix(QQ, [1, 1, -3])))
+
+  @test is_primitive(L, QQ[1 0])
+  @test !is_primitive(L, QQ[2 0])
+  @test is_primitive(L, QQ[0 0])
+  @test_throws ArgumentError is_primitive(L, QQ[1//2 0])
+
+  N = lll(integer_lattice(; gram = QQ[2 3; 3 6]))
+  @test gram_matrix(N) == QQ[2 1; 1 2]
+  @test lll(N) === N
+end
+
+@testset "quadratic_lattice over QQ from generators" begin
+  # empty generating sets, default Gram matrix and the cached keyword
+  L = quadratic_lattice(QQ, QQMatrix[]; gram = QQ[2 1; 1 2])
+  @test rank(L) == 0
+  @test degree(L) == 2
+  @test gram_matrix(ambient_space(L)) == QQ[2 1; 1 2]
+  L = quadratic_lattice(QQ, [QQ[1 2], QQ[0 2]])
+  @test gram_matrix(L) == QQ[1 0; 0 4]
+  L1 = quadratic_lattice(QQ, QQ[1 2;]; cached = false)
+  L2 = quadratic_lattice(QQ, QQ[1 2;]; cached = false)
+  @test ambient_space(L1) !== ambient_space(L2)
+  @test gram_matrix(L1) == QQ[5;]
+end
+
+@testset "Even sublattice" begin
+  # the even sublattice has index 2 in an odd lattice and is maximal even
+  L = integer_lattice(; gram = QQ[1 0 0; 0 3 1; 0 1 4])
+  L0 = even_sublattice(L)
+  @test is_even(L0)
+  @test index(L, L0) == 2
+  @test [basis_matrix(L)[i:i, :] in L0 for i in 1:3] == [false, false, true]
+  A = root_lattice(:A, 2)
+  @test even_sublattice(A) === A
+  @test_throws ArgumentError even_sublattice(rescale(A, 1//2))
+end
+
+@testset "Irreducible components of non-integral lattices" begin
+  # the decomposition does not depend on the scale
+  L = integer_lattice(; gram = QQ[1//2 0 0; 0 1 1//2; 0 1//2 1])
+  I = irreducible_components(L)
+  @test sort!(rank.(I)) == [1, 2]
+  @test sum(I) == L
+  @test_throws ArgumentError irreducible_components(hyperbolic_plane_lattice())
+  # an LLL reduced Gram matrix whose diagonal does not contain the minimum
+  G = QQ[5 2 2 -2 2; 2 5 2 1 -1; 2 2 5 -2 2; -2 1 -2 6 -4; 2 -1 2 -4 6]
+  L = integer_lattice(; gram = G)
+  @test minimum(L) == 4
+  @test irreducible_components(L) == [L]
+end
+
+@testset "Primitive extensions along glue maps" begin
+  # gluing A2 and E6 along an anti-isometry gives an even unimodular lattice
+  R = root_lattice(:A, 2)
+  S = root_lattice(:E, 6)
+  fl, glue = is_anti_isometric_with_anti_isometry(discriminant_group(R),
+                                                  discriminant_group(S))
+  @test fl
+  L, iR, iS = primitive_extension(glue)
+  @test rank(L) == 8
+  @test is_even(L)
+  @test det(L) == 1
+  @test genus(L) == genus(root_lattice(:E, 8))
+  RL = iR(R)
+  SL = iS(S)
+  @test gram_matrix(RL) == gram_matrix(R)
+  @test gram_matrix(SL) == gram_matrix(S)
+  @test is_primitive(L, RL)
+  @test is_primitive(L, SL)
+  @test orthogonal_submodule(L, RL) == SL
+end
+
+@testset "Neighbours at 2 of even lattices" begin
+  # the genera of these root lattices consist of a single class
+  for (R, n) in [(:A, 5), (:D, 5), (:E, 6), (:E, 7)]
+    L = root_lattice(R, n)
+    N = neighbours(L, 2)
+    @test length(N) == 1
+    @test is_isometric(N[1], L)
+    @test index(L, intersect(L, N[1])) == 2
+  end
+  @test isempty(neighbours(root_lattice(:A, 3), 2))
+  L = integer_lattice(; gram = QQ[1 0 0; 0 1 0; 0 0 1])
+  @test_throws ArgumentError neighbours(L, 2)
+  @test_throws ArgumentError neighbours(L, 4)
+  @test_throws ArgumentError neighbours(rescale(L, 1//2), 3)
+end
+
+@testset "Irreducible components with long indecomposable basis vectors" begin
+  # the shortest vectors do not span and the second basis vector is long
+  L = integer_lattice(; gram = QQ[3 1; 1 6])
+  I = irreducible_components(L)
+  @test length(I) == 1
+  @test I[1] == L
+  L = integer_lattice(; gram = QQ[7 5 0; 5 6 0; 0 0 3])
+  I = irreducible_components(L)
+  @test sort!(rank.(I)) == [1, 2]
+  @test sum(I) == L
+  @test iszero(basis_matrix(I[1])*gram_matrix(ambient_space(L))*
+               transpose(basis_matrix(I[2])))
+  @test sort!(det.(I)) == [3, 17]
+end

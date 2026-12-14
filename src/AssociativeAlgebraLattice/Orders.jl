@@ -7,8 +7,8 @@
 @doc raw"""
     _left_order_module(L::AssociativeAlgebraLattice)
 
-For a full PID lattice `L` in a unital algebra `A`, return the embedded module
-`{x in A | x*L ⊆ L}`. The result is cached on `L`.
+For a full lattice `L` in a unital algebra `A`, return the embedded module
+`{x in A | x*L is contained in L}`. The result is cached on `L`.
 """
 function _left_order_module(L::AssociativeAlgebraLattice)
   return get_attribute!(L, :left_order_module) do
@@ -19,8 +19,8 @@ end
 @doc raw"""
     _right_order_module(L::AssociativeAlgebraLattice)
 
-For a full PID lattice `L` in a unital algebra `A`, return the embedded module
-`{x in A | L*x ⊆ L}`. The result is cached on `L`.
+For a full lattice `L` in a unital algebra `A`, return the embedded module
+`{x in A | L*x is contained in L}`. The result is cached on `L`.
 """
 function _right_order_module(L::AssociativeAlgebraLattice)
   return get_attribute!(L, :right_order_module) do

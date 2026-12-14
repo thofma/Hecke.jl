@@ -127,6 +127,24 @@ end
   @test @inferred is_squarefree(x)
 end
 
+@testset "Field extension coordinates over a rational function field" begin
+  # Check native power-basis coordinates with nonconstant coefficients.
+  K, t = rational_function_field(GF(3), :t; cached = false)
+  Ky, y = K["y"]
+  L, a = function_field(y^2 - t)
+  ctx = Hecke.FieldExtensionContext(L, K)
+  v = [t, inv(t + 1)]
+  x = L(v[1]) + L(v[2])*a
+  @test basis(ctx) == [one(L), a]
+  @test parent(preimage(ctx, v)) === L
+  @test image(ctx, preimage(ctx, v)) == v
+  coords = image(ctx, x)
+  @test all(s -> parent(s) === K, coords)
+  @test preimage(ctx, coords) == x
+  @test image(ctx, L(t)*x + a) == [t*s for s in coords] + [zero(K), one(K)]
+  @test image(ctx, zero(L)) == [zero(K), zero(K)]
+end
+
 @testset "Cyclotomic polynomials" begin
   listp = Hecke.primes_up_to(50)
   for i in 1:20

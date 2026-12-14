@@ -1,3 +1,9 @@
+function basis_pmatrix end
+function underlying_module end
+function elem_in_module end
+function elem_in_field end
+function fractional_ideal end
+
 module EmbeddedModules
 
 import ..Hecke
@@ -28,6 +34,7 @@ import ..Hecke:
   _hnf_modular_eldiv,
   _preimage,
   basis,
+  basis_pmatrix,
   base_ring,
   can_solve_with_solution,
   change_base_ring,
@@ -38,10 +45,15 @@ import ..Hecke:
   dense_matrix_type,
   det,
   diagonal,
+  discriminant,
   divexact,
   domain,
+  dual,
   elem_type,
+  elem_in_field,
+  elem_in_module,
   fraction_field_map,
+  fractional_ideal,
   free_module,
   get_attribute!,
   hom,
@@ -69,6 +81,7 @@ import ..Hecke:
   ring,
   snf,
   sub,
+  underlying_module,
   zero,
   zero_matrix,
   zeros_array
@@ -80,6 +93,8 @@ include("embedded_modules/Arithmetic.jl")
 include("embedded_modules/Containment.jl")
 include("embedded_modules/Quotients.jl")
 include("embedded_modules/Map.jl")
+include("embedded_modules/Local.jl")
+include("embedded_modules/Adapters.jl")
 
 export EmbeddedModule
 export EmbeddedModuleElem
@@ -104,6 +119,7 @@ export ambient_coordinates
 export ambient_rank
 export basis
 export basis_matrix
+export basis_pmatrix
 export basis_matrix_components
 export basis_matrix_inverse
 export basis_matrix_numerator
@@ -118,6 +134,7 @@ export module_index
 export overring
 export overstructure
 export quotient_vector_space
+export pseudo_coordinates
 export ring
 export set_basis_matrix
 export set_basis_matrix_components
@@ -151,6 +168,7 @@ import .EmbeddedModules:
   ambient_coordinates,
   ambient_rank,
   basis_matrix,
+  basis_pmatrix,
   basis_matrix_components,
   basis_matrix_inverse,
   basis_matrix_numerator,
@@ -161,11 +179,16 @@ import .EmbeddedModules:
   generator_matrix,
   has_full_rank,
   index_multiple,
+  intersect_with_rational_space,
+  is_equal_locally,
+  is_subset_locally,
+  lattice_with_local_conditions,
   module_index,
   overring,
   overstructure,
   quotient_embedded_module,
   quotient_vector_space,
+  pseudo_coordinates,
   ring,
   ring_map,
   set_basis_matrix,

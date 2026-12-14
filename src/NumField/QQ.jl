@@ -127,6 +127,8 @@ end
 
 *(x::ZZIdl, y::ZZIdl) = ZZIdl(x.gen * y.gen)
 
+idempotents(I::ZZIdl, J::ZZIdl) = idempotents(PIDIdeal(gen(I)), PIDIdeal(gen(J)))
+
 function intersect(x::ZZIdl, y::ZZIdl...)
   g = gen(x)
   for I in y
@@ -260,6 +262,20 @@ function factor(i::ZZIdl)
   C = [(ideal(ZZ,c[1]),c[2]) for c in collect(factor(gen(i)))]
   D = Dict{ZZIdl,Int64}(C)
   return D
+end
+
+@doc raw"""
+    root(I::ZZIdl, n::Int)
+
+Return the exact `n`-th root of `I`. Require `n > 0` and throw an
+`ArgumentError` if the root does not exist.
+"""
+function root(I::ZZIdl, n::Int)
+  @req n > 0 "The root degree must be positive"
+  (n == 1 || iszero(I) || isone(I)) && return I
+  ok, a = is_power(gen(I), n)
+  @req ok "The ideal has no exact $n-th root"
+  return ideal(ZZ, a)
 end
 
 function factor(i::ZZFracIdl)

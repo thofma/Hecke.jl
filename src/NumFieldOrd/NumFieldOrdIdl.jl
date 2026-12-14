@@ -23,6 +23,17 @@ _algebra(a::NumFieldOrderIdeal) = nf(a)
 
 fractional_ideal(I::NumFieldOrderFractionalIdeal) = I
 
+@doc raw"""
+    root(I::Union{AbsNumFieldOrderIdeal, RelNumFieldOrderIdeal}, n::Int)
+
+Return the exact `n`-th root of `I` in its maximal order. Require `n > 0`
+and throw an `ArgumentError` if the root does not exist.
+"""
+function root(I::Union{AbsNumFieldOrderIdeal, RelNumFieldOrderIdeal}, n::Int)
+  @req is_maximal(order(I)) "The coefficient order must be maximal"
+  return _root_from_ideal_factorization(I, n)
+end
+
 ################################################################################
 #
 #   Degree and ramification index

@@ -553,3 +553,100 @@
     @test sprint(show,"text/plain" , q2) isa String
   end
 end
+
+@testset "Basic operations and error paths" begin
+  # coefficient access, arithmetic, printing and documented errors
+  f = binary_quadratic_form(1, 2, 3)
+  @test base_ring_type(typeof(f)) === typeof(base_ring(f))
+  @test [f[i] for i in 1:3] == ZZ.([1, 2, 3])
+  @test_throws ErrorException f[0]
+  @test_throws ErrorException f[4]
+  @test ZZ(3) * f == binary_quadratic_form(3, 6, 9)
+  @test 3 * f == ZZ(3) * f
+  @test discriminant(3 * f) == 9 * discriminant(f)
+  @test -f == binary_quadratic_form(-1, -2, -3)
+  @test discriminant(-f) == discriminant(f)
+  @test conjugate(f) == binary_quadratic_form(1, -2, 3)
+  @test conjugate(conjugate(f)) == f
+  @test !iszero(f)
+  @test iszero(binary_quadratic_form(0, 0, 0))
+  @test f != binary_quadratic_form(QQ, QQ(1), QQ(2), QQ(3))
+
+  @test sprint(show, f) == "Binary quadratic form over ZZ: x^2 + 2*x*y + 3*y^2"
+  @test sprint(show, f; context = :supercompact => true) ==
+        "Binary quadratic form"
+  g = binary_quadratic_form(2, 0, 1)
+  @test sprint(show, g) == "Binary quadratic form over ZZ: 2*x^2 + y^2"
+  @test sprint(show, MIME"text/plain"(), g) ==
+        "Binary quadratic form\n  over integer ring\nwith equation 2*x^2 + y^2"
+
+  # forms of different discriminants cannot be composed
+  @test discriminant(f) != discriminant(binary_quadratic_form(1, 0, 1))
+  @test_throws ErrorException compose(f, binary_quadratic_form(1, 0, 1))
+  # 3 is not a discriminant, 4 is not a prime
+  @test_throws ErrorException prime_form(ZZ(3), ZZ(2))
+  @test_throws ArgumentError prime_form(ZZ(-23), ZZ(4))
+  # cycles exist only for reduced indefinite forms of non-square discriminant
+  @test is_reduced(binary_quadratic_form(1, 3, 0))
+  @test_throws "Not implemented" cycle(binary_quadratic_form(1, 3, 0))
+  @test_throws ArgumentError cycle(binary_quadratic_form(1, 1, 1))
+  @test_throws ArgumentError cycle(binary_quadratic_form(1, 0, -7))
+end
+
+@testset "Equivalence of definite forms and local equivalence" begin
+  # positive and negative definite forms are never equivalent
+  f = binary_quadratic_form(1, 0, 5)
+  @test !is_equivalent(-f, f)
+  @test !is_equivalent(-f, f; proper = false)
+  @test !is_equivalent(f, -f; proper = false)
+  # the two classes of discriminant -20 are not equivalent, also when negated
+  g = binary_quadratic_form(2, 2, 3)
+  @test discriminant(f) == discriminant(g)
+  @test !is_equivalent(-f, -g; proper = false)
+  # a negative definite form is improperly equivalent to its conjugate
+  h = binary_quadratic_form(-2, 1, -3)
+  @test !is_equivalent(h, conjugate(h))
+  @test is_equivalent(h, conjugate(h); proper = false)
+
+  # reducible forms [a, 5, 0] are classified by a mod 5, improperly by
+  # a and its inverse mod 5
+  f1 = binary_quadratic_form(1, 5, 0)
+  f2 = binary_quadratic_form(2, 5, 0)
+  f3 = binary_quadratic_form(3, 5, 0)
+  @test !is_equivalent(f1, f2)
+  @test !is_equivalent(f1, f2; proper = false)
+  @test !is_equivalent(f2, f3)
+  @test is_equivalent(f2, f3; proper = false)
+  # equal discriminant, but different content
+  @test !is_equivalent(binary_quadratic_form(2, 6, 0),
+                       binary_quadratic_form(1, 6, 0))
+
+  # discriminant -20: two genera of one class each
+  @test !is_locally_isometric(f, g)
+  @test is_locally_isometric(f, binary_quadratic_form(6, 2, 1))
+  # discriminant -56: two genera of two classes each
+  @test is_locally_isometric(binary_quadratic_form(1, 0, 14),
+                             binary_quadratic_form(2, 0, 7))
+  @test !is_locally_isometric(binary_quadratic_form(1, 0, 14),
+                              binary_quadratic_form(3, 2, 5))
+  @test !is_locally_isometric(f, binary_quadratic_form(1, 0, 6))
+end
+
+@testset "Reduction with transformation" begin
+  # the reduced form is the image of f under the returned transformation
+  for (a, b, c) in [(5, 3, 7), (-3, 1, -4), (3, 11, 2), (1, 7, -3),
+                    (2, 5, 0), (3, 7, 2), (0, 3, 5)]
+    f = binary_quadratic_form(a, b, c)
+    g, T = Hecke.reduction_with_transformation(f)
+    @test is_reduced(g)
+    @test discriminant(g) == discriminant(f)
+    @test abs(det(T)) == 1
+    @test Hecke.reduction(f) == g
+    for (u, v) in [(1, 0), (0, 1), (1, 1), (2, -3)]
+      @test g(u, v) == f(T[1, 1] * u + T[1, 2] * v, T[2, 1] * u + T[2, 2] * v)
+    end
+  end
+  # scalar multiplication of forms over QQ
+  f = binary_quadratic_form(QQ, QQ(1), QQ(2), QQ(3))
+  @test QQ(1//2) * f == binary_quadratic_form(QQ, QQ(1//2), QQ(1), QQ(3//2))
+end

@@ -1937,7 +1937,7 @@ function _steinitz_form(P::PMat, ::Val{with_transform} = Val(false)) where with_
   O = base_ring(S)
   start_row = 1
   for i = 1:nrows(S)
-    if !iszero(S.matrix[i, 1])
+    if !is_zero_row(S.matrix, i)
       start_row = i
       break
     end

@@ -52,9 +52,56 @@ end
 @doc raw"""
     discriminant(O::AssociativeAlgebraOrder)
 
-Return the reduced-trace discriminant as an element of the coefficient ring.
-Reduced traces must be defined for the ambient algebra.
+Return the reduced-trace discriminant of `O`. Over a PID, return an element
+of the coefficient ring; over a supported maximal Dedekind ring, return
+an integral ideal of the coefficient ring. Reduced traces must be defined
+for the ambient algebra. The zero-dimensional order has discriminant one.
 """
-@attr elem_type(R) function discriminant(O::AssociativeAlgebraOrder{R, _PID}) where {R}
-  return det(trred_matrix(O; copy = false))
+@attr EmbeddedModules._discriminant_type(typeof(underlying_module(O))) function discriminant(O::AssociativeAlgebraOrder)
+  G = trace_matrix(algebra(O), trred)
+  return EmbeddedModules.discriminant(underlying_module(O), G)
 end
+
+@doc raw"""
+    trace_dual(O::AssociativeAlgebraOrder)
+
+Return the two-sided order lattice of elements `x` such that
+`trred(x*y)` is in the coefficient ring for every `y` in `O`.
+Require a nondegenerate reduced-trace pairing. The result may be fractional.
+"""
+function trace_dual(O::AssociativeAlgebraOrder)
+  A = algebra(O)
+  G = trace_matrix(A, trred)
+  @req !iszero(det(G)) "The reduced-trace pairing is degenerate"
+  D = EmbeddedModules.dual(underlying_module(O))
+  M = EmbeddedModules.linear_image(D, inv(G); overstructure = A)
+  L = lattice(A, base_ring(O), M)
+  # Cyclicity of the trace makes the dual stable under both actions.
+  return lattice(A, O, L; side = :twosided, check = false)
+end
+
+@doc raw"""
+    denominator_ideal(L::AssociativeAlgebraLattice, O::AssociativeAlgebraOrder)
+    denominator_ideal(x::AbstractAssociativeAlgebraElem, O::AssociativeAlgebraOrder)
+
+Return the ideal of coefficient scalars that multiply `L`, or `x`, into
+`O`. Use the coefficient lattice of `L` and require the same coefficient
+ring and ambient algebra as `O`.
+"""
+function denominator_ideal(L::AssociativeAlgebraLattice,
+                           O::AssociativeAlgebraOrder)
+  return EmbeddedModules._denominator_ideal(underlying_module(L),
+                                            underlying_module(O))
+end
+
+function denominator_ideal(x::AbstractAssociativeAlgebraElem,
+                           O::AssociativeAlgebraOrder)
+  @req parent(x) === algebra(O) "The element has a different ambient algebra"
+  return denominator_ideal(lattice(algebra(O), base_ring(O), [x]), O)
+end
+
+denominator_ideal(x::AssociativeAlgebraOrderElem, O::AssociativeAlgebraOrder) =
+  denominator_ideal(elem_in_algebra(x; copy = false), O)
+
+denominator_ideal(I::AssociativeAlgebraOrderIdeal, O::AssociativeAlgebraOrder) =
+  denominator_ideal(coefficient_lattice(I), O)

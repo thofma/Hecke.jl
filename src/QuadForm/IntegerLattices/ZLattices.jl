@@ -61,7 +61,7 @@ function integer_lattice(B::ZZMatrix; gram = identity_matrix(QQ, ncols(B)), chec
 end
 
 ### Documentation in ./Lattices.jl
-quadratic_lattice(::QQField, B::Union{ZZMatrix, QQMatrix}; gram = identity_matrix(QQ, ncols(B)), check::Bool = true) = integer_lattice(B; gram, check)
+quadratic_lattice(::QQField, B::Union{ZZMatrix, QQMatrix}; gram = identity_matrix(QQ, ncols(B)), check::Bool = true, cached::Bool = true) = integer_lattice(B; gram, check, cached)
 
 function integer_lattice(;gram, check=true, cached=true)
   n = nrows(gram)
@@ -1731,7 +1731,7 @@ function __irreducible_components(G)
       iszero(_w) && continue
 
       ok2, w2 = _is_decomposable(w, G, m, e)
-      if !ok
+      if !ok2
         push!(B, deepcopy(w))
         H[(n+1):(n+1), :] = _w
         hnf!(H)

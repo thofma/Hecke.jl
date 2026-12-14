@@ -4,6 +4,267 @@
 #
 ################################################################################
 
+@doc raw"""
+    product_decomposition(A::AbstractAssociativeAlgebra)
+
+Return a product decomposition of the unital semisimple algebra `A` over
+a field into simple associative algebras, in the order of `decompose(A)`.
+Return the empty decomposition for the zero algebra. Repeated calls return
+the same decomposition and component objects.
+"""
+@attr ProductDecomposition{
+  typeof(A), StructureConstantAlgebra{T},
+  morphism_type(typeof(A), StructureConstantAlgebra{T})
+} function product_decomposition(A::AbstractAssociativeAlgebra{T}) where {T}
+  @req base_ring(A) isa Field "The base ring must be a field"
+  @req has_one(A) "The algebra must have an identity"
+  C = StructureConstantAlgebra{T}
+  factors = C[]
+  projections = morphism_type(typeof(A), C)[]
+  iszero(dim(A)) && return ProductDecomposition(A, factors, projections)
+  @req (is_simple_known(A) && is_simple(A)) ||
+       is_semisimple(A) "The algebra must be semisimple"
+  parts = if isdefined(A, :decomposition)
+    A.decomposition::Vector{Tuple{C, morphism_type(C, typeof(A))}}
+  else
+    decompose(A)
+  end
+  for (B, iota) in parts
+    # The cached inclusions store a -> e*a as their reverse coordinate
+    # matrices, where e is the identity of the corresponding component.
+    push!(factors, B)
+    push!(projections, hom(A, B, iota.imat, iota.mat; check = false))
+  end
+  return ProductDecomposition(A, factors, projections)
+end
+
+@doc raw"""
+    product_decomposition(::Type{Field}, A::AbstractAssociativeAlgebra)
+
+Return a product decomposition of the unital commutative semisimple algebra
+`A` into native field components over its base field. Require native field
+construction and arithmetic for the components. The empty decomposition
+represents the zero algebra. Repeated calls return the same decomposition
+and component objects.
+"""
+function product_decomposition(::Type{Field},
+                               A::AbstractAssociativeAlgebra{T}) where {T}
+  @req base_ring(A) isa Field "The base ring must be a field"
+  @req has_one(A) "The algebra must have an identity"
+  @req is_commutative(A) "The algebra must be commutative"
+  C = _ext_type(T)
+  P = _abs_alg_ass_to_nf_abs_mor_type(A)
+  return get_attribute!(A, :field_product_decomposition) do
+    fields = C[]
+    projections = P[]
+    D = product_decomposition(A)
+    for (B, p) in zip(components(D), D.projections)
+      Q = _abs_alg_ass_to_nf_abs_mor_type(B)
+      E = get_attribute!(B, :field_product_decomposition) do
+        K, q = _as_field_with_isomorphism(B)
+        ProductDecomposition(B, C[K], Q[q])
+      end::ProductDecomposition{typeof(B), C, Q}
+      K, q = only(components(E)), projection(E, 1)
+      push!(fields, K)
+      # Compose the coordinate maps, retaining the reconstruction blocks
+      # of the full product isomorphism in the native projection maps.
+      push!(projections, AbsAlgAssToNfAbsMor(A, K, p.mat*q.mat,
+                                            q.imat*p.imat))
+    end
+    return ProductDecomposition(A, fields, projections)
+  end::ProductDecomposition{typeof(A), C, P}
+end
+
+@doc raw"""
+    central_simple_decomposition(A::AbstractAssociativeAlgebra)
+
+Decompose the unital semisimple algebra `A` over a field into central simple
+algebras over the native field factors of `center(A)`, in the order of the
+center's field product decomposition. Construct each component on first
+access. The zero algebra has no components.
+"""
+function central_simple_decomposition(A::AbstractAssociativeAlgebra)
+  @req base_ring(A) isa Field "The base ring must be a field"
+  @req has_one(A) "The algebra must have an identity"
+  @req iszero(dim(A)) || (is_simple_known(A) && is_simple(A)) ||
+       is_semisimple(A) "The algebra must be semisimple"
+  Z, ZtoA = center(A)
+  DZ = product_decomposition(Field, Z)
+  C = StructureConstantAlgebra{elem_type(eltype(components(DZ)))}
+  return CentralSimpleDecomposition(DZ, ZtoA,
+                                    Dict{Int, AlgAssHom{typeof(A), C}}())
+end
+
+@doc raw"""
+    center_projection(D::CentralSimpleDecomposition, i::Int)
+
+Return the cached projection from the center onto its `i`-th field factor.
+"""
+center_projection(D::CentralSimpleDecomposition, i::Int) =
+  projection(D.center_decomposition, i)
+
+@doc raw"""
+    component(D::CentralSimpleDecomposition, i::Int)
+    component(D::CentralSimpleDecomposition, pi::AbsAlgAssToNfAbsMor)
+
+Return the central simple algebra over the `i`-th center field, or over the
+field selected by the exact center projection `pi` belonging to `D`.
+"""
+component(D::CentralSimpleDecomposition, i::Int) =
+  codomain(projection(D, i))
+
+function component(D::CentralSimpleDecomposition, pi::AbsAlgAssToNfAbsMor)
+  i = findfirst(p -> p === pi, D.center_decomposition.projections)
+  @req i !== nothing "The projection does not belong to this center decomposition"
+  return component(D, i)
+end
+
+@doc raw"""
+    projection(D::CentralSimpleDecomposition, i::Int)
+
+Return the cached `AlgAssHom` from the original algebra to `component(D, i)`.
+Its section embeds the component as the ideal cut out by its central
+idempotent.
+"""
+function projection(D::CentralSimpleDecomposition, i::Int)
+  return get!(D.component_projections, i) do
+    _central_simple_projection(D.center_inclusion, center_projection(D, i))
+  end
+end
+
+function _central_simple_projection(ZtoA, pi)
+  A = codomain(ZtoA)
+  K, k = codomain(pi), base_ring(A)
+  lift(x) = ZtoA(preimage(pi, x))
+  # By Artin-Wedderburn, the center field K acts on the simple ideal e*A
+  # via its summand inclusion. The identity of this ideal is e.
+  e = lift(one(K))
+  ctx = FieldExtensionContext(K, k)
+  scalar_lifts = map(lift, basis(ctx))
+  d = length(scalar_lifts)
+  n = dim(A)
+  projected = representation_matrix(e)
+  ideal_dim = rank(projected)
+  m = divexact(ideal_dim, d)
+
+  S = zero_matrix(k, ideal_dim, n)
+  reduced = zero_matrix(k, ideal_dim, n)
+  pivots = zeros(Int, n)
+  B = elem_type(A)[]
+  r = 0
+  candidates = (_alg_ass_hom_from_coordinates(A, projected[j, :]) for j in 1:n)
+  for b in Iterators.flatten(((e,), candidates))
+    # The current k-row span is a K-space, so any nonzero K-multiple of b
+    # tests whether b extends the K-basis. Store each accepted block in the
+    # original coordinates, in the order of basis(ctx).
+    elem_to_mat_row!(S, r + 1, scalar_lifts[1]*b)
+    _add_row_to_rref!(reduced, S[r + 1, :], pivots, r + 1) || continue
+    for j in 2:d
+      elem_to_mat_row!(S, r + j, scalar_lifts[j]*b)
+      independent = _add_row_to_rref!(reduced, S[r + j, :], pivots, r + j)
+      @assert independent
+    end
+    push!(B, b)
+    r += d
+    r == ideal_dim && break
+  end
+  @assert r == ideal_dim
+
+  C = solve_init(S)
+  coordinates_over_center(c) =
+    elem_type(K)[preimage(ctx, c[(j - 1)*d + 1:j*d]) for j in 1:m]
+  mult_table = zeros_array(K, m, m, m)
+  row = zero_matrix(k, 1, n)
+  for i in 1:m, j in 1:m
+    elem_to_mat_row!(row, 1, B[i]*B[j])
+    coords = solve(C, row; side = :left)
+    mult_table[i, j, :] = coordinates_over_center(coords[1, :])
+  end
+  unit = zeros_array(K, m)
+  unit[1] = one(K)
+  E = StructureConstantAlgebra(K, mult_table, unit; check = false)
+  E.is_simple = 1
+
+  coords = solve(C, projected; side = :left)
+  M = matrix(K, [coordinates_over_center(coords[j, :]) for j in 1:n])
+  return AlgAssHom(A, E, ctx, M; section_matrix = S)
+end
+
+@doc raw"""
+    algebra(D::ProductDecomposition)
+
+Return the algebra expressed as a product by `D`.
+"""
+algebra(D::ProductDecomposition) = D.algebra
+
+@doc raw"""
+    components(D::ProductDecomposition)
+
+Return the ordered factors of the product decomposition `D`.
+"""
+components(D::ProductDecomposition) = D.components
+
+@doc raw"""
+    projection(D::ProductDecomposition, i::Int)
+
+Return the unital projection from `algebra(D)` onto its `i`-th component.
+"""
+projection(D::ProductDecomposition, i::Int) = D.projections[i]
+
+@doc raw"""
+    decompose(D::ProductDecomposition, x::AbstractAssociativeAlgebraElem)
+
+Return the vector of component values $[\pi_1(x),\ldots,\pi_r(x)]$ in
+the product decomposition `D`. Require `x` to belong to `algebra(D)`.
+"""
+function decompose(D::ProductDecomposition{A, C},
+                   x::AbstractAssociativeAlgebraElem) where {A, C}
+  @req parent(x) === algebra(D) "The element belongs to a different algebra"
+  return elem_type(C)[p(x) for p in D.projections]
+end
+
+@doc raw"""
+    assemble(D::ProductDecomposition, values::AbstractVector)
+
+Return the unique element $x$ of `algebra(D)` with
+$\pi_i(x) = \mathrm{values}[i]$ for all
+components. Require exactly one value from each corresponding component.
+For the empty decomposition, return zero.
+"""
+function assemble(D::ProductDecomposition{A, C, P},
+                  values::AbstractVector) where {
+                    A <: AbstractAssociativeAlgebra,
+                    C <: AbstractAssociativeAlgebra, P <: AbsAlgAssMor}
+  @req length(values) == length(components(D)) "Require one value per component"
+  B = algebra(D)
+  k = base_ring(B)
+  # Assemble in coordinates and convert to the source algebra once.
+  c = elem_type(k)[zero(k) for _ in 1:dim(B)]
+  for (component, p, v) in zip(components(D), D.projections, values)
+    @req parent(v) === component "The value belongs to a different component"
+    # These matrices are blocks of the inverse of the full product map.
+    # Reconstruction does not depend on a generic choice of preimages.
+    c += coefficients(v; copy = false)*p.imat
+  end
+  return B(c)
+end
+
+function assemble(D::ProductDecomposition{A, C, P},
+                  values::AbstractVector) where {
+                    A <: AbstractAssociativeAlgebra, C <: Field,
+                    P <: AbsAlgAssToNfAbsMor}
+  @req length(values) == length(components(D)) "Require one value per component"
+  B = algebra(D)
+  k = base_ring(B)
+  c = elem_type(k)[zero(k) for _ in 1:dim(B)]
+  for (K, p, v) in zip(components(D), D.projections, values)
+    @req parent(v) === K "The value belongs to a different component"
+    a = elem_type(k)[x for x in (K === k ? (v,) : coordinates(v))]
+    c += a*p.imat
+  end
+  return B(c)
+end
+
 # Assume that A is a commutative algebra over a finite field of cardinality q.
 # This functions computes a basis for ker(x -> x^q).
 function kernel_of_frobenius(A::AbstractAssociativeAlgebra)
@@ -392,7 +653,13 @@ end
 
 _ext_type(::Type{QQFieldElem}) = AbsSimpleNumField
 
-_ext_type(::Type{AbsSimpleNumFieldElem}) = RelSimpleNumField{AbsSimpleNumFieldElem}
+_ext_type(::Type{T}) where {T <: NumFieldElem} = RelSimpleNumField{T}
+
+_ext_type(::Type{Generic.RationalFunctionFieldElem{T, U}}) where {T, U} =
+  Generic.AbsSimpleFunctionField{T, U}
+
+_ext_type(::Type{T}) where {T <: Generic.AbsSimpleFunctionFieldElem} =
+  parent_type(T)
 
 function _as_number_fields(A::AbstractAssociativeAlgebra{T}; use_maximal_order::Bool = true) where {T}
   d = dim(A)

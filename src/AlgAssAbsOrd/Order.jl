@@ -17,9 +17,13 @@ end
 
 order_type(::Type{T}, ::Type{ZZRing}) where {T <: AbstractAssociativeAlgebra{QQFieldElem}} = AlgAssAbsOrd{T, ZZRing}
 
-order_type(::Type{T}, ::Type{S}) where {T, U <: FieldElem, S <: PolyRing{U}} = AlgAssAbsOrd{T, S}
+order_type(::Type{T}, ::Type{S}) where
+    {T <: AbstractAssociativeAlgebra, U <: FieldElem, S <: PolyRing{U}} =
+  AlgAssAbsOrd{T, S}
 
-order_type(::Type{T}, ::Type{S}) where {T, U <: FieldElem, S <: KInftyRing{U}} = AlgAssAbsOrd{T, S}
+order_type(::Type{T}, ::Type{S}) where
+    {T <: AbstractAssociativeAlgebra, U <: FieldElem, S <: KInftyRing{U}} =
+  AlgAssAbsOrd{T, S}
 
 elem_type(::Type{T}) where {T <: AlgAssAbsOrd} = AlgAssAbsOrdElem{T, elem_type(algebra_type(T))}
 

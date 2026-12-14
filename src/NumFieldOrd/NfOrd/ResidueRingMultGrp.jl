@@ -1247,7 +1247,7 @@ function make_coprime(elements::Vector{Vector{S}}, ideals::Vector{T}) where { S 
 end
 
 # Build the products \prod_{j\neq i} ideals[j] for all i
-function _compute_products_for_make_coprime(ideals::Vector{T}) where { T <: Union{ AbsNumFieldOrderIdeal, AlgAssAbsOrdIdl } }
+function _compute_products_for_make_coprime(ideals::Vector{T}) where T
   n = length(ideals)
   @assert n >= 2
 

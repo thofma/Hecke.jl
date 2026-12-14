@@ -150,7 +150,7 @@ function _quadratic_form_solve_triv(G::MatElem{ZZRingElem}; base::Bool = false,
     sol = divexact(sol,content(sol))
     sol = hcat(sol,zero_matrix(base_ring(sol),1,n-i))
     if !base
-      return G, H, transpose(sol)
+      return G, H, sol
     end
     H = _complete_to_basis(sol)
     H[n:n,:] = - H[1:1,:]

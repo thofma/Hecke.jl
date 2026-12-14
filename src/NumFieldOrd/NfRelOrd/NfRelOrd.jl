@@ -20,6 +20,9 @@ base_ring(O::RelNumFieldOrder) = order(pseudo_basis(O, copy = false)[1][2])
 
 base_ring_type(::Type{RelNumFieldOrder{T, S, U}}) where {T, S, U} = order_type(base_ring_type(NumField{T}))
 
+order_type(::Type{F}, ::Type{R}) where
+    {F <: RelSimpleNumField, R <: Union{NumFieldOrder, GenOrd}} = order_type(F)
+
 elem_type(::Type{RelNumFieldOrder{T, S, U}}) where {T, S, U} = RelNumFieldOrderElem{T, U}
 
 ideal_type(::Type{RelNumFieldOrder{T, S, U}}) where {T, S, U} = RelNumFieldOrderIdeal{T, S, U}
