@@ -128,7 +128,25 @@ end
 
 function character_group(N::ZZRingElem)
   D = DirCharGrp(N)
-  return domain(D.mZn), x->DirChar(D, x)
+  return domain(D.mZn), D
+end
+
+function (D::DirCharGrp)(x::IntegerUnion)
+  error("ambiguos: use either label=$x or raw=$x")
+end
+
+function (D::DirCharGrp)(x::FinGenAbGroupElem)
+  return DirChar(D, x)
+end
+
+function (D::DirCharGrp)(; label::Union{Nothing, IntegerUnion}=nothing, raw::Union{Nothing, IntegerUnion}=nothing)
+  @req xor(isa(label, Nothing), isa(raw, Nothing)) "exactly one of raw or label needs to be set"
+  if isa(label, Nothing)
+    @req iscoprime(raw, D.def_mod) "argument 'raw = $raw' needs to be coprime to the modulus $(D.def_mod)"
+    return DirChar(D, preimage(D.mZn, codomain(D.mZn)(ZZ(raw))))
+  end
+  @req iscoprime(label, D.def_mod) "argument 'label = $label' needs to be coprime to the modulus $(D.def_mod)"
+  return DirChar(D, ZZ(label))
 end
 
 function (D::DirChar)(C::Field, x)
