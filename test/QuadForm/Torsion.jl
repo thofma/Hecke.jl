@@ -724,3 +724,31 @@ end
   @test gram_matrix_bilinear(Tb) == gram_matrix_bilinear(T)
   @test Hecke._as_finite_bilinear_module(Tb) === Tb
 end
+
+@testset "Existence of a genus by the Brown invariant" begin
+  # Nikulin's criterion with the Brown invariant against is_genus, over
+  # discriminant forms with 2-, 3-, 5- and 7-parts, even and odd
+  grams = [gram_matrix(root_lattice(:A, 1)), gram_matrix(root_lattice(:A, 2)),
+           gram_matrix(root_lattice(:A, 3)), gram_matrix(root_lattice(:A, 4)),
+           gram_matrix(root_lattice(:D, 4)), gram_matrix(root_lattice(:D, 5)),
+           gram_matrix(root_lattice(:E, 6)), gram_matrix(root_lattice(:E, 7)),
+           gram_matrix(root_lattice(:E, 8)), QQ[0 2; 2 0], QQ[0 3; 3 0],
+           QQ[2 0; 0 -2], QQ[4;], QQ[8;], QQ[-2;], QQ[-6;], QQ[8 0; 0 2],
+           QQ[2 0; 0 6], QQ[4 0; 0 12], QQ[2 1; 1 4],
+           2 * gram_matrix(root_lattice(:D, 4)), QQ[1;], QQ[3;], QQ[1 0; 0 2],
+           QQ[3 1; 1 3]]
+  for G in grams
+    L = integer_lattice(; gram = G)
+    T = discriminant_group(L)
+    pos, _, neg = signature_tuple(L)
+    @test Hecke._is_genus_brown(T, (pos, neg))
+    @test Hecke._is_genus_brown(T, (pos + 8, neg))
+    for s in 0:6, t in 0:(6 - s)
+      @test Hecke._is_genus_brown(T, (s, t)) == is_genus(T, (s, t))
+    end
+  end
+  T = discriminant_group(root_lattice(:E, 8))
+  @test Hecke._is_genus_brown(T, (1, 9)) && !Hecke._is_genus_brown(T, (4, 0))
+  @test_throws ErrorException Hecke._is_genus_brown(T, (-1, 1))
+  @test_throws ArgumentError Hecke._is_genus_brown(rescale(T, 2), (8, 0))
+end
