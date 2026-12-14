@@ -487,4 +487,22 @@ end
     P = lp[1][1]
     @test Hecke.frobenius_automorphism(P) != id_hom(K)
   end
+
+  @testset "Valuation at primes given by generators" begin
+    # prime ideals which do not store two normal generators
+    Qx, x = QQ[:x]
+    K, a = number_field(x^8 + 6 * x^4 + 1; cached = false)
+    OK = maximal_order(K)
+    P = ideal(OK, OK.([113, a + 70]))
+    @test is_prime(P)
+    @test valuation(a + 70, P) == 1
+    @test valuation(K(113)^2 // 3, P) == 2
+    for p in [2, 3, 7, 113], (Q, e) in prime_decomposition(OK, p)
+      Q2 = ideal(OK, basis(Q))
+      @test is_prime(Q2)
+      for z in [a, a + 70, a^2 + 3, K(p), a^3 - 2 * a + p, K(p) // 11]
+        @test valuation(z, Q2) == valuation(z, Q)
+      end
+    end
+  end
 end

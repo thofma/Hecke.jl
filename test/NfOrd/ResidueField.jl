@@ -106,3 +106,26 @@ end
     end
   end
 end
+
+@testset "residue field maps extended to the number field" begin
+  # p-integral elements of the field and elements coercible into it
+  Qx, x = QQ[:x]
+  K, a = number_field(x^8 + 6 * x^4 + 1; cached = false)
+  OK = maximal_order(K)
+  P = ideal(OK, OK.([113, a + 70]))
+  F, mF = residue_field(OK, P)
+  f = extend(mF, K)
+  @test f(1) == f(K(1)) == f(OK(1)) == one(F)
+  @test f(a) == mF(OK(a)) == F(-70)
+  @test is_zero(f(a + 70))
+  @test f(QQ(1, 3)) == inv(F(3))
+  @test f((a + 1) // 3) == (f(a) + 1) // 3
+  @test f(f \ F(5)) == F(5)
+  @test_throws ErrorException f(K(1) // 113)
+  for (Q, e) in prime_decomposition(OK, 3)
+    k, mk = residue_field(OK, ideal(OK, basis(Q)))
+    g = extend(mk, K)
+    @test g(2) == k(2)
+    @test g((a^2 + 1) // 5) == mk(OK(a^2 + 1)) // k(5)
+  end
+end

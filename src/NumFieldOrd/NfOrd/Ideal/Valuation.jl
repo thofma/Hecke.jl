@@ -267,6 +267,8 @@ function assure_valuation_function(p::AbsNumFieldOrderIdeal{AbsSimpleNumField, A
     p.valuation = val2
     return nothing
   end
+  # the functions below read the two generators of p
+  assure_2_normal(p)
   P = minimum(p)
   if degree(O) < 40 && p.splitting_type[1]*p.splitting_type[2] == degree(O)
     local val3

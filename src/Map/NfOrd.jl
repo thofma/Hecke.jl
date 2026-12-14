@@ -676,7 +676,8 @@ function extend(f::T, K::AbsSimpleNumField) where T <: Union{NfOrdToFqNmodMor, N
   O = domain(f)
   P = f.P
 
-  _image = function(x::AbsSimpleNumFieldElem)
+  _image = function(y)
+    x = K(y)
     !iszero(x) && valuation(x, P) < 0 && error("Element not p-integral")
     m = denominator(x, domain(f))
     l = valuation(m, P)
