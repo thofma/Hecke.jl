@@ -1,5 +1,28 @@
 import Hecke: divisor
 
+# Check global sections and changes of lattice bases over both constant fields.
+@testset "Riemann-Roch for lattice pairs" begin
+  for k in (GF(2), QQ)
+    K, x = rational_function_field(k, :x; cached = false)
+    I = identity_matrix(K, 1)
+    @test Hecke._riemann_roch_space(x*I, I) == zero_matrix(K, 0, 1)
+    @test Hecke._riemann_roch_dim(x*I, I) == 0
+
+    D = K[x^2 0 0; 0 1 0; 0 0 inv(x)]
+    E = identity_matrix(K, 3)
+    @test Hecke._riemann_roch_space(E, D) == K[1 0 0; x 0 0; x^2 0 0; 0 1 0]
+    @test Hecke._riemann_roch_dim(E, D) == 4
+
+    C = K[1 x+1; inv(x) 0]
+    A = K[1 x^3; 0 1]*C
+    B = K[1 0; inv(x) 1]*C
+    S = Hecke._riemann_roch_space(A, B)
+    @test nrows(S) == Hecke._riemann_roch_dim(A, B) == 2
+    @test all(Hecke.is_constant, S*inv(C))
+    @test rank(S) == 2
+  end
+end
+
 in_RR(f, D) = is_zero(f) || is_effective(divisor(f) + D)
 
 function test_rr_simple(D, RR)
@@ -98,6 +121,9 @@ end
     RR = riemann_roch_space(D)
     test_rr_simple(D, RR)
     @test length(RR) == 2
+    A, B = Hecke._coordinate_matrix.(inv.(Hecke.ideals(D)))
+    @test Hecke._riemann_roch_space(A, B) == matrix(kx, coordinates.(RR))
+    @test Hecke._riemann_roch_dim(A, B) == dimension(D)
 
     test_divisors_different_degree(Ofin, x, a, O)
     test_RR_for_one_place(P)
