@@ -90,15 +90,8 @@ end
 
 # this is used internally to accelerate computations by passing to an absolute
 # field
-function absolute_simple_field(V::HermSpace)
-  c = get_attribute(V, :absolute_simple_field)
-  if c === nothing
-    Eabs, EabsToE = absolute_simple_field(base_ring(V))
-    set_attribute!(V, :absolute_simple_field => (Eabs, EabsToE))
-    return Eabs, EabsToE
-  else
-    return c::Tuple{AbsSimpleNumField, morphism_type(AbsSimpleNumField, RelSimpleNumField{AbsSimpleNumFieldElem})}
-  end
+@attr Tuple{AbsSimpleNumField, morphism_type(AbsSimpleNumField, RelSimpleNumField{AbsSimpleNumFieldElem})} function absolute_simple_field(V::HermSpace)
+  return absolute_simple_field(base_ring(V))
 end
 
 ################################################################################
