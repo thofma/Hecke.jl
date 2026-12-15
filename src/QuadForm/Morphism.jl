@@ -916,44 +916,6 @@ end
 #
 ################################################################################
 
-function compute_short_vectors(C::ZLatAutoCtx{Int, Matrix{Int}, Vector{Int}}, max::ZZRingElem = ZZRingElem(-1))
-  #V = enumerate_using_gram(G, R(max))
-
-  if max == -1
-    max = maximum(C.G[1][i, i] for i in 1:dim(C))
-  end
-
-  @vprintln :LatticeMor 1 "Computing short vectors of actual length $max"
-  V = _short_vectors_gram_integral(Vector, C.G[1], max)
-  return V
-end
-
-function compute_short_vectors(C::ZLatAutoCtx, max::ZZRingElem = ZZRingElem(-1))
-  #V = enumerate_using_gram(G, R(max))
-
-  if max == -1
-    max = maximum(C.G[1][i, i] for i in 1:dim(C))
-  end
-  @vprintln :LatticeMor 1 "Computing short vectors of actual length $max"
-  V = _short_vectors_gram_integral(Vector, C.G[1], max)
-  n = ncols(C.G[1])
-  C.V = Vector{ZZMatrix}(undef, length(V))
-  C.V_length = Vector{Vector{ZZRingElem}}(undef, length(V))
-  for i in 1:length(V)
-    z = Vector{ZZRingElem}(undef, length(C.G))
-    z[1] = V[i][2]
-    m = matrix(ZZ, 1, n, V[i][1])
-    mt = transpose(m)
-    for k in 2:length(C.G)
-      z[k] = (m * C.G[k] * mt)[1, 1]
-    end
-    C.V[i] = m
-    C.V_length[i] = z
-  end
-  C.max = max
-  return C
-end
-
 function _get_vectors_of_length(G::Union{ZZMatrix, FakeFmpqMat}, max::ZZRingElem)
   C = enum_ctx_from_gram(G)
   enum_ctx_start(C, max)
