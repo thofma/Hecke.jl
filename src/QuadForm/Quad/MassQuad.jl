@@ -522,6 +522,10 @@ end
 
 function local_mass(L::QuadLat)
   lf = QQFieldElem(1)
+  if rank(L) <= 1
+    # all local factors are 1; the mass 1//2 in rank 1 is the standard mass
+    return lf
+  end
 
   for p in bad_primes(L, even = true)
     lf *= local_factor(L, p)
@@ -574,62 +578,8 @@ function _standard_mass(L::QuadLat, prec::Int = 10)
   mass = abs(standard_mass)
 end
 
-function _mass(L::QuadLat, standard_mass = 0, prec::Int = 10)
-  m = rank(L)
-  if m == 0
-    return QQFieldElem(1)
-  elseif m == 1
-    return QQFieldElem(1, 2)
-  end
-
-  R = base_ring(L)
-  K = nf(R)
-  r = div(m, 2)
-
-  if standard_mass == 0
-    standard_mass = QQ(2)^(-absolute_degree(K) * r)
-    if isodd(m)
-      standard_mass *= prod(dedekind_zeta(K, -i, prec) for i in 1:2:(m-2))
-    else
-      standard_mass *= prod(dedekind_zeta(K, -i, prec) for i in 1:2:(m-3))
-
-      dis = discriminant(rational_span(L))
-      if is_square(dis)[1]
-        #standard_mass *= dedekind_zeta_exact(K, 2 - r)
-        standard_mass *= dedekind_zeta(K, 1 - r, prec)
-      else
-        Kt, t = polynomial_ring(K, "t", cached = false)
-        E, = number_field(t^2 - denominator(dis)^2 * dis, "b", cached = false)
-        #standard_mass *= dedekind_zeta_exact(E, 1 - r, true)
-        wprec = prec
-        local relzeta
-        while true
-          relzeta = _L_function(E, 1 - r, wprec)
-          if radiuslttwopower(relzeta, -prec)
-            break
-          end
-          wprec = wprec + 1
-        end
-        standard_mass *= relzeta
-        #standard_mass *= dedekind_zeta_exact(Eabs, 1 - r, prec, true)
-      end
-    end
-  end
-
-  mass = abs(standard_mass)
-
-  lf = QQFieldElem(1)
-
-  for p in bad_primes(L, even = true)
-    lf *= local_factor(L, p)
-  end
-
-  return mass, lf
-end
-
 function mass(L::QuadLat, prec)
-  m, lf = _mass(L, 0, prec)
-  return m * lf
+  return _standard_mass(L, prec) * local_mass(L)
 end
 
 ################################################################################
