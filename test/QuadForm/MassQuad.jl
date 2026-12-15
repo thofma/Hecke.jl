@@ -629,3 +629,65 @@ end
   @test mass(L) == 1215
   @test Hecke.local_factor(rescale(L, t^2), p) == 240
 end
+
+@testset "Dedekind zeta function after Tollis" begin
+  # values at integers and complex numbers against the Riemann zeta function,
+  # class groups, exact values, Euler products and the functional equation
+  CC = AcbField(200)
+  RR = ArbField(200)
+  Qx, x = QQ[:x]
+
+  # Laurent expansions of the Gamma factors at their poles
+  for (r1, r2) in [(1, 0), (0, 1), (2, 1), (3, 2)], i in [0, 1, 2, 7]
+    A = Hecke._tollis_gamma_laurent(i, r1, r2, RR)
+    @test length(A) == (iseven(i) ? r1 + r2 : r2) + 1
+    e = RR(1) // 2^40
+    g = Hecke._tollis_gamma_factor(-i + e, r1, r2)
+    @test abs(g - sum(A[j + 1] * e^(-j) for j in 0:(length(A) - 1))) <
+          abs(g) * RR(1) // 2^30
+  end
+
+  K, = rationals_as_number_field()
+  @test Hecke._dedekind_zeta_coefficients(K, 5) == [1, 1, 1, 1, 1]
+  for s in [CC(2), CC(1) // 2 + 14 * onei(CC), CC(-3) // 2, CC(5) + onei(CC)]
+    z = Hecke._dedekind_zeta_tollis(K, s, 60)
+    @test overlaps(CC(z), zeta(s)) && Hecke.radiuslttwopower(z, -60)
+  end
+  @test overlaps(CC(Hecke._dedekind_zeta_tollis(K, 0, 60)), CC(-1) // 2)
+  @test overlaps(CC(Hecke._dedekind_zeta_tollis(K, -1, 60)), CC(-1) // 12)
+  @test is_zero(Hecke._dedekind_zeta_tollis(K, -2, 60))
+  @test_throws ArgumentError Hecke._dedekind_zeta_tollis(K, 1, 60)
+
+  K, = number_field(x^2 + 1; cached = false)
+  @test Hecke._dedekind_zeta_coefficients(K, 10) == [1, 1, 0, 1, 2, 0, 0, 1, 1, 2]
+  z = Hecke._dedekind_zeta_tollis(K, 2, 300)
+  @test Hecke.radiuslttwopower(z, -300)
+  @test overlaps(z, AcbField(400)(const_pi(ArbField(400))^2 // 6 *
+                                  const_catalan(ArbField(400))))
+  @test overlaps(CC(Hecke._dedekind_zeta_tollis(K, 0, 60)), CC(-1) // 4)
+
+  for f in [x^2 - 2, x^2 + 23, x^3 - 2, x^3 - x^2 - 2 * x + 1, x^4 - x - 1]
+    K, = number_field(f; cached = false)
+    OK = maximal_order(K)
+    r1, r2 = signature(K)
+    hR = Hecke._class_number_times_regulator_tollis(K, 60)
+    @test overlaps(RR(hR), RR(order(class_group(OK)[1])) * RR(regulator(OK)))
+    z = Hecke._dedekind_zeta_tollis(K, 3, 60)
+    @test overlaps(CC(z), CC(Hecke.dedekind_zeta(K, 3, 30)))
+    for s in [-1, -2, -3]
+      z = Hecke._dedekind_zeta_tollis(K, s, 60)
+      if r2 == 0
+        @test overlaps(CC(z), CC(Hecke.dedekind_zeta_exact(K, s)))
+      else
+        @test is_zero(z)
+      end
+    end
+    @test is_zero(Hecke._dedekind_zeta_tollis(K, 0, 60)) == (r1 + r2 > 1)
+    s = CC(1) // 3 + 5 * onei(CC)
+    C = sqrt(RR(abs(discriminant(OK)))) //
+        (sqrt(const_pi(RR))^degree(K) * RR(2)^r2)
+    L = t -> CC(C)^t * Hecke._tollis_gamma_factor(t, r1, r2) *
+             CC(Hecke._dedekind_zeta_tollis(K, t, 60))
+    @test overlaps(L(s), L(1 - s))
+  end
+end

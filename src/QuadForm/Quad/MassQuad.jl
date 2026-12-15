@@ -1359,275 +1359,353 @@ end
 #
 ################################################################################
 
-# This does not work at the moment.
+# E. Tollis, Zeros of Dedekind zeta functions in the critical strip,
+# Math. Comp. 66 (1997), 1295-1321, following
+# E. Friedman, Analytic formula for the regulator of a number field,
+# Invent. Math. 98 (1989), 599-622.
+#
+# Let K have signature (r1, r2), degree n and discriminant d, and set
+#
+#   g(z) = Gamma(z/2)^r1 * Gamma(z)^r2,  C = sqrt(|d|) / (pi^(n/2) * 2^r2),
+#   Lambda(s) = C^s * g(s) * zeta_K(s) = Lambda(1 - s).
+#
+# Lambda is the Mellin transform of Theta(t) = sum_n a_n W(n t / C), where W
+# >= 0 is the inverse Mellin transform of g and a_n is the number of ideals of
+# norm n. Splitting the Mellin integral at t = u and applying the functional
+# equation of Theta gives, for every u > 0 and every s,
+#
+#   Lambda(s) = u^s * sum_n a_n f(C / (u n), s)
+#             + u^(s - 1) * sum_n a_n f(C u / n, 1 - s)
+#             + lambda * (u^(s - 1) / (s - 1) - u^s / s),                   (*)
+#
+# where lambda = 2^r1 h R / w and, for any c > max(0, Re(s)),
+#
+#   f(x, s) = 1/(2 pi i) int_{c - i oo}^{c + i oo} x^z g(z) / (z - s) dz.
+#
+# Moving the line of integration to Re(z) = -i0 - 1/2 expresses f(x, s) by the
+# residues at z = s and at the poles z = -i, 0 <= i <= i0, of g, see
+# `_tollis_sum`. Comparing (*) for u and 1/u at one point gives lambda, so
+# neither the class group nor the regulator is needed.
+#
+# Error bounds. For real sigma >= max(2, Re(s)) we have
+# |f(x, s)| <= x^sigma g(sigma), since W >= 0, hence
+#
+#   sum_{n > N} a_n |f(C / n, s)| <= C^sigma g(sigma) N^(2 - sigma) zeta(2)^n.
+#
+# With sigma0 = -i0 - 1/2 and D = Re(s) - sigma0 > 0, the integral over
+# Re(z) = sigma0 is bounded by x^sigma0 |g(sigma0)| / (2 sqrt(2 D)): by the
+# product formula of the Gamma function, |g(sigma0 + i t)| <=
+# |g(sigma0)| / sqrt(1 + 4 t^2), and the Cauchy-Schwarz inequality is applied
+# to this factor and 1 / |z - s|.
 
-function _compute_decs(Z::ZetaFunction, n::Int)
-  K = Z.K
+# The coefficients a_1, ..., a_N of zeta_K(s) = sum_n a_n n^-s.
+function _dedekind_zeta_coefficients(K::AbsSimpleNumField, N::Int)
   OK = maximal_order(K)
-  p = 2
-  decs = []
-  while p <= n
+  a = zeros(Int, N)
+  N >= 1 && (a[1] = 1)
+  for p in PrimesSet(2, N)
     for (f, e) in prime_decomposition_type(OK, p)
-      push!(decs, (p, f))
+      q = ZZRingElem(p)^f
+      q > N && continue
+      qq = Int(q)
+      for m in qq:qq:N
+        a[m] += a[div(m, qq)]
+      end
     end
-    p = next_prime(p)
   end
-  Z.dec_types = decs
-end
-
-function _compute_an(Z::ZetaFunction, n::Int, h::Int)
-  if n == 1 && h == 0
-    return ZZRingElem(1)
-  elseif n > 1 && h == 0
-    return ZZRingElem(0)
-  end
-
-  p, f =  Z.dec_types[h]
-  P = p^f
-  v, = remove(n, P)
-  z = zero(ZZ)
-  for k in 0:v
-    z = z + _compute_an(Z, divexact(n, P^k), h - 1)
-  end
-  return z
-end
-
-function _compute_an(Z::ZetaFunction, n::Int)
-  _compute_decs(Z, n)
-  m = length(Z.dec_types)
-  return _compute_an(Z, n, m)
+  return a
 end
 
 function _Hqk(q, k)
-  if q == 0
-    return 0
-  end
-  return sum(QQFieldElem(1, ZZRingElem(j)^k) for j in 1:Int(q))
+  return sum(QQFieldElem(1, ZZRingElem(j)^k) for j in 1:Int(q); init = zero(QQ))
 end
 
-function _compute_g_function_coefficients_even(i, n, r1, r2, CC::AcbField)
-  @assert i % 2 == 0
+# The polar part and the constant term of g at z = -i: a vector A of length
+# m + 1, where m is the order of the pole, such that
+# g(z) = sum_{j = 0}^m A[j + 1] (z + i)^-j + O(z + i).
+function _tollis_gamma_laurent(i::Int, r1::Int, r2::Int, RR::ArbField)
   q = div(i, 2)
-  res = Vector{AcbFieldElem}(undef, n + 1)
-  res[1] = zero(CC)
-  RR = ArbField(precision(CC))
-  for k in 1:n
-    z = (-1)^k * (k == 1 ? CC(const_euler(RR)) : zeta(CC(k))) * (CC(r1)//CC(2)^k + CC(r2))
-    z = z + CC(r1)//CC(2)^k * _Hqk(q, k) + r2 * _Hqk(2 * q, k)
-    res[k + 1] = z//CC(k)
-  end
-  return res
-end
-
-function _compute_premultiplier_even(i, r1, r2, CC::AcbField)
-  q = div(i, 2)
-  z = (-1)^(mod(q, 2)* mod(r1, 2)) * CC(2)^r1
-  z = z//(CC(factorial(ZZRingElem(q)))^r1 * (CC(factorial(2*ZZRingElem(q))))^r2)
-  return z
-end
-
-function _compute_Aij_even(i, r1, r2, CC::AcbField)
-  CCx, x = laurent_series_ring(CC, r1 + r2 + 2, "x", cached = false)
-  coef = _compute_g_function_coefficients_even(i, r1 + r2 + 1, r1, r2, CC)
-  g = sum(coef[i + 1] * x^i for i in 1:(length(coef) - 1))
-  expg = exp(g)
-  pr = _compute_premultiplier_even(i, r1, r2, CC)
-  res = Vector{AcbFieldElem}(undef, r1 + r2 + 1)
-  for j in 0:(r1 + r2)
-    # this is A_{i,j}
-    res[j + 1] = coeff(expg, r1 + r2 - j) * pr
-  end
-  return res
-end
-
-# julia> exp(evaluate(CCy(Hecke._compute_g_function_coefficients_even(6, 20, 1, 1, CC)), CC(0.5))) * Hecke._compute_premultiplier_even(6, 1, 1, CC)//CC(0.5)^(1 + 1)
-# [-0.01096173941170919558 +/- 9.45e-21] + i*0
-#
-# julia> gamma(CC(-5.5)//2) * gamma(CC(-5.5))
-# [-0.01096173972011708044 +/- 8.22e-21] + i*0
-
-function _compute_g_function_coefficients_odd(i, n, r1, r2, CC::AcbField)
-  @assert i % 2 == 1
-  q = div(i - 1, 2)
-  res = Vector{AcbFieldElem}(undef, n + 1)
-  res[1] = zero(CC)
-  RR = ArbField(precision(CC))
-  for k in 1:n
-    z = (-1)^k * (k == 1 ? CC(const_euler(RR)) : zeta(CC(k))) * (r1 * (1 - CC(2)^-k) + r2)
-    z = z + CC(r1 + r2) * _Hqk(i, k) - CC(r2)//CC(2)^k * _Hqk(q, k) - (k > 1 ? CC(0) : CC(r1) * CC(log(RR(2))))
-    res[k + 1] = z//CC(k)
-  end
-  return res
-end
-
-function _compute_premultiplier_odd(i, r1, r2, CC::AcbField)
-  q = div(i - 1, 2)
-  z = (-1)^(mod((q + 1)*r1 + r2, 2)) * const_pi(CC)^(r1//2) * CC(2)^((2*q + 1)*r1) * CC(factorial(ZZRingElem(q)))^r1 # does this overflow one of the exponents?
-  z = z//(CC(factorial(ZZRingElem(i)))^(r1 + r2))
-  return z
-end
-
-function _compute_Aij_odd(i, r1, r2, CC::AcbField)
-  CCx, x = laurent_series_ring(CC, r1 + r2 + 2, "x", cached = false)
-  coef = _compute_g_function_coefficients_odd(i, r1 + r2 + 1, r1, r2, CC)
-  g = sum(coef[i + 1] * x^i for i in 1:(length(coef) - 1))
-  expg = exp(g)
-  pr = _compute_premultiplier_odd(i, r1, r2, CC)
-  res = Vector{AcbFieldElem}(undef, r1 + r2 + 1)
-  for j in 0:(r1 + r2)
-    # this is A_{i,j}
-    res[j + 1] = coeff(expg, r2 - j) * pr
-  end
-  return res
-end
-
-function _compute_Aij(i, r1, r2, CC)
-  if iseven(i)
-    return _compute_Aij_even(i, r1, r2, CC)
-  else
-    return _compute_Aij_odd(i, r1, r2, CC)
-  end
-end
-
-#julia> exp(evaluate(CCy(Hecke._compute_g_function_coefficients_odd(7, 50, 1, 1, CC)), CC(0.5))) * Hecke._compute_premultiplier_odd(7, 1, 1, CC)//CC(0.5)^(1)
-#
-#[-0.00090029524158452126 +/- 2.42e-21] + i*0
-#
-#julia> gamma(CC(-6.5)//2) * gamma(CC(-6.5))
-#[-0.000900295241584521281 +/- 8.45e-22] + i*0
-
-# so A_{ij} = _compute_Aij(i, r1, r2, CC)[j + 1] # since j begins at 0
-
-function _compute_Aijs(i, j, s, r1, r2, CC)
-  @show "Aijs", i, j, s, r1, r2
-  if j > 1000
-    error("asdsd")
-  end
-  if s == -i
-    return _compute_Aij(i, r1, r2, CC)[j] # A_{-s, j - 1}
-  else
-    if j == r1 + r2 + 1 && iseven(i)
-      return zero(CC)
-    elseif j >= r2 + 1 && isodd(i)
-      @show "hre"
-      return zero(CC)
+  m = iseven(i) ? r1 + r2 : r2
+  # g(-i + x) = pr * x^-m * exp(sum_{k >= 1} c[k] x^k)
+  c = Vector{ArbFieldElem}(undef, m)
+  for k in 1:m
+    zk = k == 1 ? const_euler(RR) : zeta(RR(k))
+    if iseven(i)
+      t = (-1)^k * zk * (RR(r1) // RR(2)^k + r2) +
+          RR(r1) // RR(2)^k * _Hqk(q, k) + r2 * _Hqk(2 * q, k)
     else
-      @show i, j, s
-      return (_compute_Aijs(i, j + 1, s, r1, r2, CC) - _compute_Aij(i, r1, r2, CC)[j + 1])//(s + CC(i))
-    end
-  end
-  error("Ads")
-end
-
-function _tollis_f(x, s::Int, i0, r1, r2, CC)
-  if s >= 0
-    return _tollis_f(x, CC(s), i0, r1, r2, CC)
-  end
-
-  z = zero(CC)
-  for j in 1:(r1 + r2)
-    for i in 0:i0
-      if i == -s
-        continue
+      t = (-1)^k * zk * (r1 * (1 - inv(RR(2)^k)) + r2) +
+          (r1 + r2) * _Hqk(i, k) - RR(r1) // RR(2)^k * _Hqk(q, k)
+      if k == 1
+        t -= r1 * log(RR(2))
       end
-      z += _compute_Aijs(i, j, s, r1, r2, CC) * (1//x)^i * (log(x))^(j - 1)//CC(factorial(ZZRingElem(j-1)))
     end
+    c[k] = t // k
   end
+  fq = RR(factorial(ZZRingElem(q)))
+  if iseven(i)
+    pr = (-1)^(mod(q, 2) * mod(r1, 2)) * RR(2)^r1 //
+         (fq^r1 * RR(factorial(ZZRingElem(i)))^r2)
+  else
+    pr = (-1)^mod((q + 1) * r1 + r2, 2) * sqrt(const_pi(RR))^r1 *
+         RR(2)^(i * r1) * fq^r1 // RR(factorial(ZZRingElem(i)))^(r1 + r2)
+  end
+  # coefficients of the exponential of the power series
+  e = Vector{ArbFieldElem}(undef, m + 1)
+  e[1] = one(RR)
+  for l in 1:m
+    e[l + 1] = sum(k * c[k] * e[l - k + 1] for k in 1:l) // l
+  end
+  return ArbFieldElem[pr * e[m - j + 1] for j in 0:m]
+end
 
-  for j in 1:(r1 + r2 + 1)
-    z += _compute_Aijs(-s, j, s, r1, r2, CC) * x^s * (log(x))^(j - 1)//CC(factorial(ZZRingElem(j - 1)))
+# g(s) = Gamma(s/2)^r1 * Gamma(s)^r2
+function _tollis_gamma_factor(s, r1::Int, r2::Int)
+  z = one(parent(s))
+  if r1 > 0
+    z *= gamma(s // 2)^r1
+  end
+  if r2 > 0
+    z *= gamma(s)^r2
   end
   return z
 end
 
-function _tollis_f(x, s::AcbFieldElem, i0, r1, r2, CC)
-  z = zero(CC)
-  @show "tollis f $x $s"
-  for j in 1:(r1 + r2)
-    for i in 0:i0
-      z += _compute_Aijs(i, j, s, r1, r2, CC) * (1//x)^i * (log(x))^(j - 1)//CC(factorial(ZZRingElem(j-1)))
-      z += x^s * gamma(s//2)^r1 * gamma(s)^r2
-    end
-  end
-  return z
+# |g(sigma)| for real sigma
+function _tollis_gamma_factor_abs(sigma::ArbFieldElem, r1::Int, r2::Int)
+  return abs(_tollis_gamma_factor(sigma, r1, r2))
 end
 
-function _tollis_summation(K, s, N, i0, CC)
-  r1, r2 = signature(K)
-  Z = ZetaFunction(K)
-  CK = sqrt(CC(abs(discriminant(maximal_order(K)))))//(const_pi(CC)^(degree(K)//2) * CC(2)^r2)
-  z = zero(CC)
+# Everything which does not depend on s for the sum over n <= N of
+# a_n f(C / n, s), truncated after the pole at -i0:
+# M[i + 1, j + 1] = sum_n a_n (n / C)^i log(C / n)^j / j!.
+function _tollis_table(a::Vector{Int}, C::ArbFieldElem, N::Int, i0::Int,
+                       r1::Int, r2::Int)
+  RR = parent(C)
+  m = r1 + r2
+  M = ArbFieldElem[zero(RR) for i in 0:i0, j in 0:m]
+  lj = Vector{ArbFieldElem}(undef, m + 1)
+  suma = 0
   for n in 1:N
-    @show n
-    z += _compute_an(Z, n) * (_tollis_f(CK//n, s, i0, r1, r2, CC) + _tollis_f(CK//n, 1 - s, i0, r1, r2, CC))
-  end
-  return z
-end
-
-function _evaluate_zeta_K(K, _s, N0, i0, CC)
-  # I need the regulator with high precision
-  r1, r2 = signature(K)
-  RK = regulator(maximal_order(K))
-  hK = order(class_group(maximal_order(K))[1])
-  wK = order(torsion_unit_group(K)[1])
-  CK = sqrt(CC(abs(discriminant(maximal_order(K)))))//(const_pi(CC)^(degree(K)//2) * CC(2)^r2)
-  z = CC(2)^r1 * hK * CC(RK)
-  @show CK
-  s = CC(_s)
-  z = z//(CC(wK) * s * (s - 1))
-  @show z
-  Z = ZetaFunction(K)
-
-  #z += _tollis_summation(K, s, N0, i0, CC)
-
-  y = CK^s * gamma(s//2)^r1 * gamma(s)^r2 * sum(_compute_an(Z, n) * n^(-s) for n in 1:N0)
-  @show y
-  z += y
-  @show z
-  z += _tollis_SK(s, N0, i0, r1, r2, CK, Z, CC)
-  @show z
-  z += _tollis_SK(1 - s, N0, i0, r1, r2, CK, Z, CC)
-  @show z
-  y = CK^(1 - s) * gamma((1 - s)//2)^r1 * gamma(1 - s)^r2 * sum(_compute_an(Z, n) * n^(s - 1) for n in 1:N0)
-  @show y
-  z = z + y
-
-  # this is the completed zeta function
-
-  #fa = gamma(s//2)^r1 * gamma(s)^2 * CK^s
-
-  #return z//fa
-  return z
-end
-
-function _tollis_SK(s, N0, i0, r1, r2, CK, Z, CC)
-  z = zero(CC)
-  for k in 0:(r1 + r2 - 1)
+    an = a[n]
+    an == 0 && continue
+    suma += an
+    x = n // C
+    L = -log(x)
+    lj[1] = one(RR)
+    for j in 1:m
+      lj[j + 1] = lj[j] * L // j
+    end
+    pw = RR(an)
     for i in 0:i0
-      @assert isfinite(z)
-      y = _tollis_cik(i, k, N0, CK, r1, r2, Z, CC)//(s + CC(i))^(k + 1)
-      z += y
+      for j in 0:m
+        M[i + 1, j + 1] = addmul!(M[i + 1, j + 1], pw, lj[j + 1])
+      end
+      pw = mul!(pw, pw, x)
     end
   end
-  return -z
+  A = Vector{ArbFieldElem}[_tollis_gamma_laurent(i, r1, r2, RR) for i in 0:i0]
+  return (C = C, N = N, i0 = i0, a = a, suma = suma, M = M, A = A,
+          r1 = r1, r2 = r2)
 end
 
-function _tollis_cik(i, k, N0, CK, r1, r2, Z, CC)
-  z = zero(CC)
-  for n in 1:N0
-    an = _compute_an(Z, n)
-    for j in 1:(r1 + r2 - k)
-      y = an * _compute_Aij(i, r1, r2, CC)[j + k + 1]
-      #@show y
-      @assert isfinite(y)
-      w = (CC(n)//CK)^i * log(CK//n)^(j-1)//CC(factorial(ZZRingElem(j - 1)))
-      #@show (i, k, n, j, w)
-      y = y * w
-      @assert isfinite(y)
-      z += y
+# Upper bounds for the two truncation errors of `_tollis_sum` for real part
+# res of the argument: the sum over n > N and the integral over
+# Re(z) = -i0 - 1/2.
+function _tollis_tail_bound(C::ArbFieldElem, N::Int, r1::Int, r2::Int,
+                            res::ArbFieldElem)
+  RR = parent(C)
+  sigma = max(2, Int(ceil(ZZRingElem, res)))
+  z2 = zeta(RR(2))^(r1 + 2 * r2)
+  best = RR(0)
+  worse = 0
+  first = true
+  while worse < 3
+    b = C^sigma * _tollis_gamma_factor_abs(RR(sigma), r1, r2) *
+        RR(N)^(2 - sigma) * z2
+    if first || b < best
+      best = b
+      first = false
+      worse = 0
+    else
+      worse += 1
+    end
+    sigma += 1
+  end
+  return best
+end
+
+function _tollis_residue_bound(C::ArbFieldElem, N::Int, i0::Int, suma,
+                               r1::Int, r2::Int, res::ArbFieldElem)
+  RR = parent(C)
+  sigma0 = -RR(2 * i0 + 1) // 2
+  D = res - sigma0
+  @assert is_positive(D)
+  return _tollis_gamma_factor_abs(sigma0, r1, r2) // (2 * sqrt(2 * D)) *
+         suma * (N // C)^(i0 + 1) * sqrt(C // N)
+end
+
+# The sum over n <= N of a_n f(C / n, s) as a ball: by the residue theorem
+#
+#   f(x, s) = x^s g(s) - sum_{i} x^-i sum_{j = 1}^{m_i} A_{i, j}
+#               sum_{k = 0}^{j - 1} log(x)^k / k! * (s + i)^(k - j) + R,
+#
+# where g has the polar part sum_j A_{i, j} (z + i)^-j at z = -i and R is the
+# integral over Re(z) = -i0 - 1/2. If s = -i is itself a pole of g, the terms
+# x^s g(s) and i are replaced by x^-i sum_{j = 0}^{m_i} A_{i, j} log(x)^j / j!.
+# This case requires s to be passed as an integer in `sint`.
+function _tollis_sum(T, s::AcbFieldElem, sint::Union{Nothing, Int})
+  CC = parent(s)
+  RR = parent(T.C)
+  r1, r2 = T.r1, T.r2
+  ip = -1
+  if sint !== nothing && sint <= 0 && length(T.A[-sint + 1]) > 1
+    ip = -sint
+    Ai = T.A[ip + 1]
+    val = CC(sum(Ai[j + 1] * T.M[ip + 1, j + 1] for j in 0:(length(Ai) - 1)))
+  else
+    val = zero(CC)
+    for n in 1:T.N
+      T.a[n] == 0 && continue
+      val += T.a[n] * CC(n)^(-s)
+    end
+    val *= CC(T.C)^s * _tollis_gamma_factor(s, r1, r2)
+  end
+  for i in 0:T.i0
+    i == ip && continue
+    Ai = T.A[i + 1]
+    mi = length(Ai) - 1
+    mi == 0 && continue
+    d = inv(s + i)
+    dk = d
+    for k in 0:(mi - 1)
+      c = sum(Ai[j + k + 1] * T.M[i + 1, j] for j in 1:(mi - k))
+      val -= c * dk
+      dk *= d
     end
   end
-  @assert isfinite(z)
-  return z
+  err = _tollis_tail_bound(T.C, T.N, r1, r2, real(s)) +
+        _tollis_residue_bound(T.C, T.N, T.i0, T.suma, r1, r2, real(s))
+  E = ball(zero(RR), err)
+  return val + CC(E, E)
 end
 
+# N and i0 such that both truncation errors of `_tollis_sum` are at most tol
+# for all real parts in `res`.
+function _tollis_parameters(K::AbsSimpleNumField, C::ArbFieldElem, r1::Int,
+                            r2::Int, res::Vector{ArbFieldElem},
+                            tol::ArbFieldElem)
+  RR = parent(C)
+  N = Int(ceil(ZZRingElem, C)) + 1
+  while !all(r -> _tollis_tail_bound(C, N, r1, r2, r) < tol, res)
+    N = div(5 * N, 4) + 1
+  end
+  a = _dedekind_zeta_coefficients(K, N)
+  suma = sum(a)
+  i0 = max(2, 2 - Int(floor(ZZRingElem, minimum(res))))
+  while !all(r -> _tollis_residue_bound(C, N, i0, suma, r1, r2, r) < tol, res)
+    i0 += max(1, div(i0, 16))
+  end
+  return N, i0
+end
+
+# zeta_K(s) and lambda = 2^r1 h R / w with working precision that of CC and
+# truncation errors of about 2^-tprec. If s is an integer, it must be passed
+# in `sint`.
+function __dedekind_zeta_tollis(K::AbsSimpleNumField, s::AcbFieldElem,
+                                sint::Union{Nothing, Int}, tprec::Int)
+  CC = parent(s)
+  RR = ArbField(precision(CC))
+  r1, r2 = signature(K)
+  n = degree(K)
+  d = abs(discriminant(maximal_order(K)))
+  C = sqrt(RR(d)) // (sqrt(const_pi(RR))^n * RR(2)^r2)
+  u = RR(2)
+  uC = CC(u)
+  # the point at which (*) is compared for u and 1/u
+  sl = CC(3) // 2
+  rho = (v, t) -> v^(t - 1) // (t - 1) - v^t // t
+  # tolerance on the scale of Lambda(s)
+  lam_only = sint == 0
+  if lam_only
+    scale = one(RR)
+  else
+    gs = CC(C)^s * _tollis_gamma_factor(s, r1, r2)
+    scale = abs(gs) // (u^(abs(real(s)) + 1) * (1 + abs(rho(uC, s))))
+    scale = min(one(RR), RR(midpoint(scale)))
+  end
+  tol = scale * RR(2)^(-tprec)
+  res = ArbFieldElem[real(sl), 1 - real(sl)]
+  if !lam_only
+    push!(res, real(s), 1 - real(s))
+  end
+  N1, i1 = _tollis_parameters(K, C // u, r1, r2, res, tol)
+  N2, i2 = _tollis_parameters(K, C * u, r1, r2, res, tol)
+  a = _dedekind_zeta_coefficients(K, max(N1, N2))
+  T1 = _tollis_table(a, C // u, N1, i1, r1, r2)
+  T2 = _tollis_table(a, C * u, N2, i2, r1, r2)
+  lam = (uC^sl * _tollis_sum(T1, sl, nothing) +
+         uC^(sl - 1) * _tollis_sum(T2, 1 - sl, nothing) -
+         uC^(-sl) * _tollis_sum(T2, sl, nothing) -
+         uC^(1 - sl) * _tollis_sum(T1, 1 - sl, nothing)) //
+        (rho(inv(uC), sl) - rho(uC, sl))
+  if lam_only
+    return zero(CC), lam
+  end
+  Lam = uC^s * _tollis_sum(T1, s, sint) +
+        uC^(s - 1) * _tollis_sum(T2, 1 - s, sint === nothing ? nothing : 1 - sint) +
+        lam * rho(uC, s)
+  return Lam // gs, lam
+end
+
+function _tollis_with_precision(K::AbsSimpleNumField, s,
+                                sint::Union{Nothing, Int}, prec::Int,
+                                which::Int)
+  tprec = prec + 16
+  wp = 2 * prec + 64
+  while true
+    CC = AcbField(wp)
+    z = __dedekind_zeta_tollis(K, CC(s), sint, tprec)[which]
+    if isfinite(z) && radiuslttwopower(z, -prec)
+      return z
+    end
+    wp > 64 * (prec + 64) && error("Precision could not be reached")
+    wp = 2 * wp
+    tprec += 8
+  end
+end
+
+# The Dedekind zeta function of K at the complex number s with an error of
+# at most 2^-prec, as a ball.
+function _dedekind_zeta_tollis(K::AbsSimpleNumField,
+                               s::Union{IntegerUnion, Rational, QQFieldElem,
+                                        ArbFieldElem, AcbFieldElem},
+                               prec::Int)
+  r1, r2 = signature(K)
+  sint = nothing
+  if s isa IntegerUnion || ((s isa Rational || s isa QQFieldElem) && isinteger(s))
+    sint = Int(ZZRingElem(s))
+  end
+  @req sint != 1 "Point 1 is a pole"
+  if sint !== nothing && sint <= 0
+    # the order of vanishing is that of the pole of the Gamma factors,
+    # lowered by one at 0
+    ord = (iseven(sint) ? r1 + r2 : r2) - (sint == 0 ? 1 : 0)
+    if ord > 0
+      return zero(AcbField(prec))
+    elseif sint == 0
+      lam = _tollis_with_precision(K, 0, 0, prec, 2)
+      return -lam // 2^r1
+    end
+  end
+  return _tollis_with_precision(K, s, sint, prec, 1)
+end
+
+# 2^r1 h R / w, where h is the class number, R the regulator and w the
+# number of roots of unity of K, with an error of at most 2^-prec.
+function _class_number_times_regulator_tollis(K::AbsSimpleNumField, prec::Int)
+  r1, r2 = signature(K)
+  w = torsion_units_order(K)
+  lam = _tollis_with_precision(K, 0, 0, prec + r1, 2)
+  return real(lam) * w // 2^r1
+end
