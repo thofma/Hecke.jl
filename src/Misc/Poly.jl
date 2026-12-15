@@ -107,7 +107,7 @@ function factor_to_dict(a::fmpz_poly_factor)
   Zx,x = polynomial_ring(ZZ, "x", cached = false)
   for i in 1:a._num
     f = Zx()
-    ccall((:fmpz_poly_set, libflint), Nothing, (Ref{ZZPolyRingElem}, Ref{fmpz_poly_raw}), f, a.poly+(i-1)*sizeof(fmpz_poly_raw))
+    set!(f, Ptr{ZZPolyRingElem}(a.poly) + (i - 1)*sizeof(fmpz_poly_raw))
     res[f] = unsafe_load(a.exp, i)
   end
   return res
@@ -118,7 +118,7 @@ function factor_to_array(a::fmpz_poly_factor; parent::ZZPolyRing = polynomial_ri
   Zx = parent
   for i in 1:a._num
     f = Zx()
-    ccall((:fmpz_poly_set, libflint), Nothing, (Ref{ZZPolyRingElem}, Ref{fmpz_poly_raw}), f, a.poly+(i-1)*sizeof(fmpz_poly_raw))
+    set!(f, Ptr{ZZPolyRingElem}(a.poly) + (i - 1)*sizeof(fmpz_poly_raw))
     push!(res, (f, unsafe_load(a.exp, i)))
   end
   return res
