@@ -593,26 +593,6 @@ end
 
 ###############################################################################
 #
-#  Zeta function
-#
-###############################################################################
-
-mutable struct ZetaFunction
-  K::AbsSimpleNumField
-  coeffs::Vector{ZZRingElem}
-  dec_types
-
-  function ZetaFunction(K::AbsSimpleNumField)
-    z = new()
-    z.K = K
-    z.coeffs = ZZRingElem[]
-    dec_types = []
-    return z
-  end
-end
-
-###############################################################################
-#
 #  Growing Subspaces for target short vectors
 #
 ###############################################################################
