@@ -40,6 +40,12 @@
     # inv(loop) by Base.literal_pow and never reaches ^(chain, k) with k < 0)
     k = -2
     @test length(loop^k) == 2 && (loop^k).paths[1] === reverse(paths[3])
-    @test_throws ArgumentError RSM.CChain([paths[1]])^2       # not closed
+    open_chain = RSM.CChain([paths[1]])
+    @test_throws ArgumentError open_chain^2
+
+    # A closed chain would need more paths than an Int can represent.
+    n = typemin(Int)
+    @test_throws OverflowError loop^n
+    @test_throws ArgumentError open_chain^n
   end
 end

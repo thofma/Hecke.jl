@@ -257,7 +257,7 @@ Nemo.divexact(a::RelNonSimpleNumFieldElem, b::RelNonSimpleNumFieldElem; check::B
 
 function Base.:(^)(a::RelNonSimpleNumFieldElem{T}, b::Integer) where T
   if b < 0
-    return inv(a)^(-b)
+    return inv(a)^(-widen(b))
   elseif b == 0
     return one(parent(a))
   elseif b == 1

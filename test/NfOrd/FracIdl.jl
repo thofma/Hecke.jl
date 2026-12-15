@@ -13,6 +13,14 @@ K3, (a3,) = number_field([x^3 - 2], "a2")
   end
 end
 
+@testset "Smallest Int fractional ideal exponent" begin
+  # The unit ideal keeps all intermediate powers small.
+  O = maximal_order(K2)
+  U = one(K2)*O
+  @test U^typemin(Int) == U
+  @test U^ZZ(typemin(Int)) == U
+end
+
 @testset "Non-simple ideal scaling and membership" begin
   L, _ = quadratic_field(-1)
   OL = maximal_order(L)

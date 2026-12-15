@@ -320,22 +320,14 @@ end
 op(g::MultTableGroupElem, h::MultTableGroupElem) = g*h
 
 function ^(g::MultTableGroupElem, i::T) where T <: Union{Int64, ZZRingElem}
-  if i == 0
-    return id(parent(g))
+  iszero(i) && return id(parent(g))
+  n = i isa ZZRingElem ? BigInt(i) : i
+  if n < 0
+    g = inv(g)
+    n = -widen(n)
   end
-  if i > 0
-    res = g
-    for j in 2:i
-      res = res * g
-    end
-    return res
-  else
-    res = inv(g)
-    for j in 2:-i
-      res = res * inv(g)
-    end
-    return res
-  end
+  isone(n) && return g
+  return Base.power_by_squaring(g, n)
 end
 
 ################################################################################

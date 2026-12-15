@@ -1,4 +1,13 @@
 
+@testset "Multiplication table group powers" begin
+  # A generator of order three distinguishes the sign of the exponent.
+  _, to_group, _ = generic_group(0:2, (a, b) -> mod(a + b, 3))
+  g = to_group[1]
+  for n in (typemin(Int64), -ZZ(2)^80)
+    @test g^n == g^mod(n, 3)
+  end
+end
+
 @testset "Generic Group" begin
     @testset "Subgroups from generators" begin
         G, = generic_group([1, -1, im, -im], *)

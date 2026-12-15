@@ -8,6 +8,10 @@
   L, b = number_field(g, "b")
   OL = maximal_order(L)
 
+  # The unit ideal keeps all intermediate powers small.
+  U = one(L)*OL
+  @test U^typemin(Int) == U
+
   I = L(QQFieldElem(1, 2))*OL
   @test denominator(I) == ZZRingElem(2)
   @test Hecke.is_integral(I.den*I)

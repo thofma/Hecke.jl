@@ -441,6 +441,8 @@ function Base.:(^)(A::GenOrdIdl, e::Int)
   elseif e == 1
     return A
   elseif e < 0
+    # Halve typemin(Int) before negating it.
+    e == typemin(Int) && return (inv(A)^(-div(e, 2)))^2
     return inv(A)^(-e)
   end
   return Base.power_by_squaring(A, e)

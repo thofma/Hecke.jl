@@ -21,6 +21,13 @@
     @test string(a) isa String
   end
 
+  @testset "Smallest signed exponents" begin
+    # The negative unit keeps powers small for each signed exponent type.
+    for T in (Int8, Int, Int128)
+      @test (-one(L))^typemin(T) == one(L)
+    end
+  end
+
   @testset "coercion" begin
     @test QQ(2*a^0) == 2*one(QQ)
     @test_throws ArgumentError QQ(a)

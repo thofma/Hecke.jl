@@ -144,7 +144,7 @@ end
 
 function Base.:(^)(a::FiniteRingElem, n::Int)
   if n < 0
-    return Base.power_by_squaring(inv(a), -n)
+    return Base.power_by_squaring(inv(a), -widen(n))
   else
     return Base.power_by_squaring(a, n)
   end

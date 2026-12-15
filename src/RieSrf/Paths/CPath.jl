@@ -460,9 +460,9 @@ end
 *(chain1::CChain, chain2::CChain) = CChain(vcat(chain1.paths, chain2.paths))
 
 function ^(chain::CChain, k::Int)
-  @req abs(k) <= 1 || is_closed(chain) "Only closed chains can be raised to powers other than -1, 0, 1."
+  @req -1 <= k <= 1 || is_closed(chain) "Only closed chains can be raised to powers other than -1, 0, 1."
   k == 0 && return CChain([point_path(start_point(chain))])
-  k < 0 && return inv(chain)^(-k)
+  k < 0 && return inv(chain)^Base.Checked.checked_abs(k)
   result = chain
   for _ in 2:k
     result *= chain

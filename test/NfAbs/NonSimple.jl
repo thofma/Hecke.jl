@@ -25,6 +25,11 @@
   end
 
   @testset "Elements" begin
+    # The negative unit keeps powers small for each signed exponent type.
+    for T in (Int8, Int, Int128)
+      @test (-one(K))^typemin(T) == one(K)
+    end
+
     c = @inferred deepcopy(a)
     @test parent(c) === K
     d = @inferred rand(K, -10:10)

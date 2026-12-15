@@ -1,3 +1,13 @@
+@testset "Legacy order modular powers" begin
+  # The class of two modulo seven has order three.
+  A = quaternion_algebra(QQ, -1, -1)
+  O = order(A, basis(A))
+  I = 7*O
+  a = O(2)
+  n = typemin(Int)
+  @test Hecke.powermod(a, n, I) == Hecke.powermod(a, mod(n, 3), I)
+end
+
 @testset "Quotient orders" begin
   G = small_group(8, 4)
   QG = QQ[G]
