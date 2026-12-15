@@ -652,3 +652,97 @@ end
     @test length(L) == 0
   end
 end
+
+@testset "Hermitian genera: printing, comparison and enumeration" begin
+  # Terse printing, unequal global symbols, the product formula, local
+  # symbols at good primes, enumeration at ramified odd primes and rescaling
+  K, a = rationals_as_number_field()
+  Kt, t = K["t"]
+  E, b = number_field(t^2 + 1, "b")
+  E3, b3 = number_field(t^2 + 3, "b3")
+  OK = maximal_order(K)
+  p2 = prime_decomposition(OK, 2)[1][1]
+  p3 = prime_decomposition(OK, 3)[1][1]
+  p5 = prime_decomposition(OK, 5)[1][1]
+  terse(x) = sprint(show, x; context = :supercompact => true)
+
+  g3 = genus(HermLat, E, p3, [(0, 1, 1), (1, 1, -1)])
+  @test terse(genus(HermLat, E, p3, Tuple{Int, Int, Int}[])) ==
+        "Empty local hermitian genus"
+  @test terse(g3) == "(0, 1, +)(1, 1, -)"
+  @test terse(genus(HermLat, E, p2, [(0, 1, -1, 0), (2, 2, 1, 1)])) ==
+        "(0, 1, -, 0)(2, 2, +, 1)"
+  @test det_representative(g3, 1) == 1
+  @test valuation(det_representative(g3, 2), p3) == 1
+
+  # Without determinant classes: they are determined at unramified primes.
+  @test genus(HermLat, E, p3, [(0, 1), (1, 1), (2, 2)]) ==
+        genus(HermLat, E, p3, [(0, 1, 1), (1, 1, -1), (2, 2, 1)])
+  @test genus(HermLat, E, p5, [(0, 1), (1, 3)]) ==
+        genus(HermLat, E, p5, [(0, 1, 1), (1, 3, 1)])
+  @test_throws ArgumentError genus(HermLat, E, p2, [(0, 1), (2, 2)])
+  @test_throws ArgumentError genus(HermLat, E, p3, [(1, 1), (0, 2)])
+  @test_throws ArgumentError genus(HermLat, E, p3, [(1, -1), (2, 2)])
+
+  L = lattice(hermitian_space(E, E[1 0; 0 3]))
+  G = genus(L)
+  @test terse(G) == "Genus symbol for hermitian lattices"
+  s = sprint(show, MIME"text/plain"(), G)
+  @test occursin("Signature: \n", s) && occursin("Local symbols:\n", s)
+  @test occursin("<3> => (0, 1, +)(1, 1, -)", s)
+  @test occursin("<2> => (0, 2, -, 0)", s)
+  # different local symbol, more primes, other signature, other field
+  for D in [E[1 0; 0 2], E[1 0; 0 15], E[-1 0; 0 3], E[1 0; 0 7]]
+    @test G != genus(lattice(hermitian_space(E, D)))
+  end
+  @test G != genus(lattice(hermitian_space(E3, E3[1 0; 0 3])))
+  @test G[p5] == genus(HermLat, E, p5, [(0, 2, 1)])
+  @test local_symbols(G) == [G[p3], G[p2]] || local_symbols(G) == [G[p2], G[p3]]
+
+  # The product formula relates the local determinants and the signature.
+  v = only(real_places(K))
+  @test genus([G[p3], G[p2]], [(v, 0)]) == G
+  @test genus(representative(genus([G[p3], G[p2]], [(v, 0)]))) == G
+  G3 = genus(lattice(hermitian_space(E, E[-1 0 0; 0 -1 0; 0 0 3])))
+  H3 = genus(local_symbols(G3), signatures(G3))
+  @test only(values(signatures(H3))) == 2
+  @test genus(representative(H3)) == G3
+  @test_throws ErrorException genus([G[p3], G[p2]], [(v, 1)])
+  @test_throws ErrorException genus([G[p2]], [(v, 0)])
+
+  # two real places
+  K2, a2 = quadratic_field(2)
+  K2t, t2 = K2["t"]
+  E2, b2 = number_field(t2^2 + 1, "b2")
+  G2 = genus(lattice(hermitian_space(E2, E2[1 0; 0 3])))
+  s = sprint(show, MIME"text/plain"(), G2)
+  @test occursin("Signatures: \n", s)
+  @test genus(representative(G2)) == G2
+
+  # Every enumerated local symbol is the symbol of its representative.
+  @test hermitian_local_genera(E, p3, 2, 1, 0, 1) ==
+        [genus(HermLat, E, p3, [(0, 1, 1), (1, 1, -1)])]
+  for (r, d, n) in [(2, 1, 5), (3, nothing, 16)]
+    gs = hermitian_local_genera(E3, p3, r, d, 0, 2)
+    @test length(gs) == n && allunique(gs)
+    @test all(g -> genus(representative(g), p3) == g, gs)
+    @test all(g -> rank(g) == r, gs)
+  end
+
+  # The determinant is a fractional ideal, the scale is bounded below.
+  OE = maximal_order(E)
+  sig = Dict(v => 0)
+  gs = hermitian_genera(E, 2, sig, fractional_ideal(OE, E(1//3)))
+  @test !isempty(gs)
+  @test all(g -> rank(g) == 2 && !is_integral(g), gs)
+  @test all(g -> genus(representative(g)) == g, gs)
+
+  # Rescaling commutes with taking representatives.
+  for g in [g3, genus(HermLat, E3, p3, [(0, 1, 1), (2, 2, -1)]),
+            genus(HermLat, E3, p3, [(0, 1, 1), (2, 1, -1)]),
+            genus(HermLat, E, p2, [(0, 1, -1, 0), (2, 2, 1, 1)])]
+    for c in [-1, 2, 3, 1//2]
+      @test rescale(g, c) == genus(rescale(representative(g), c), prime(g))
+    end
+  end
+end

@@ -144,3 +144,61 @@
 
 end
 
+
+@testset "Hermitian lattices: printing and local overlattices" begin
+  # Printing, Jordan decompositions with isotropic pivots, and minimal and
+  # maximal integral overlattices at split and inert primes
+  K, a = rationals_as_number_field()
+  Kt, t = K["t"]
+  E, b = number_field(t^2 + 1, "b")
+  OK = maximal_order(K)
+  p3 = prime_decomposition(OK, 3)[1][1]
+  p5 = prime_decomposition(OK, 5)[1][1]
+
+  L = lattice(hermitian_space(E, E[1 0; 0 5]))
+  @test sprint(show, L) == "Hermitian lattice of rank 2 and degree 2"
+  @test sprint(show, L; context = :supercompact => true) == "Hermitian lattice"
+
+  # The blocks of a Jordan decomposition are the Gram matrices of its bases.
+  E3, b3 = number_field(t^2 + 3, "b3")
+  for (D, p, scales) in [(E[0 5; 5 0], p5, [1]),
+                         (E[0 b + 2; -b + 2 0], p5, [0, 1]),
+                         (E3[0 3; 3 0], p3, [2]),
+                         (E3[0 b3; -b3 0], p3, [1])]
+    L = lattice(hermitian_space(parent(D[1, 1]), D))
+    B, G, S = jordan_decomposition(L, p)
+    @test S == scales
+    @test sum(nrows, B) == 2
+    s = involution(L)
+    @test all(G[i] == B[i] * D * map_entries(s, transpose(B[i]))
+              for i in 1:length(B))
+  end
+
+  # At a split prime the maximal integral lattices are the unimodular ones.
+  for D in [E[1 0; 0 5], E[0 5; 5 0], E[1 0 0; 0 5 0; 0 0 25]]
+    L = lattice(hermitian_space(E, D))
+    ok, M = is_maximal_integral(L, p5)
+    @test !ok
+    @test is_sublattice(M, L) && is_integral(norm(M))
+    @test valuation(norm(volume(M)), p5) == valuation(norm(volume(L)), p5) - 2
+    Lmax = maximal_integral_lattice(L, p5)
+    @test is_sublattice(Lmax, L)
+    @test is_modular(Lmax, p5) == (true, 0)
+    @test is_maximal_integral(Lmax, p5) == (true, Lmax)
+    @test valuation(norm(volume(Lmax)), p3) == valuation(norm(volume(L)), p3)
+  end
+
+  # At an inert prime P the volume of a maximal integral lattice is P^e where
+  # e in {0, 1} has the parity of the valuation of the determinant.
+  for d in [[1, 9], [1, 3, 3], [3, 3, 27], [1, 3]]
+    L = lattice(hermitian_space(E, diagonal_matrix(E, E.(d))))
+    Lmax = maximal_integral_lattice(L, p3)
+    @test is_sublattice(Lmax, L) && is_integral(norm(Lmax))
+    @test valuation(norm(volume(Lmax)), p3) == 2 * mod(valuation(prod(d), 3), 2)
+    @test is_maximal_integral(Lmax, p3) == (true, Lmax)
+    @test valuation(norm(volume(Lmax)), p5) == valuation(norm(volume(L)), p5)
+    ok, M = is_maximal_integral(L, p3)
+    @test ok == (L == Lmax)
+    @test is_sublattice(M, L) && is_integral(norm(M))
+  end
+end
