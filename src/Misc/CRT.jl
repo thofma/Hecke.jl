@@ -497,14 +497,15 @@ end
 #"""
 function _num_setcoeff!(a::AbsSimpleNumFieldElem, n::Int, c::ZZRingElem)
   K = parent(a)
-  ra = pointer_from_objref(a)
+  # for degree 1 and 2, the numerator coefficients are stored inline
+  ra = Nemo._field_ptr(ZZRingElem, a, Val(:elem_coeffs))
   if degree(K) == 1
     @assert n == 0
-    ccall((:fmpz_set, libflint), Nothing, (Ref{Nothing}, Ref{ZZRingElem}), ra, c)
+    set!(ra, c)
     ccall((:fmpq_canonicalise, libflint), Nothing, (Ref{AbsSimpleNumFieldElem}, ), a)
   elseif degree(K) == 2
      @assert n >= 0  && n <= 3
-     ccall((:fmpz_set, libflint), Nothing, (Ref{Nothing}, Ref{ZZRingElem}), ra+n*sizeof(Int), c)
+     set!(ra + n*sizeof(ZZRingElem), c)
   else
     @assert n < degree(K) && n >=0
     ccall((:fmpq_poly_set_coeff_fmpz, libflint), Nothing, (Ref{AbsSimpleNumFieldElem}, Int, Ref{ZZRingElem}), a, n, c)
@@ -516,13 +517,13 @@ function _num_setcoeff!(a::AbsSimpleNumFieldElem, n::Int, c::UInt)
   K = parent(a)
   @assert n < degree(K) && n >=0
 
-  ra = Ptr{ZZRingElem}(pointer_from_objref(a))
+  ra = Nemo._field_ptr(ZZRingElem, a, Val(:elem_coeffs))
 
   if degree(K) == 1
     set!(ra, c)
     ccall((:fmpq_canonicalise, libflint), Nothing, (Ref{AbsSimpleNumFieldElem}, ), a)
   elseif degree(K) == 2
-    set!(ra+n*sizeof(Int), c)
+    set!(ra + n*sizeof(ZZRingElem), c)
   else
     ccall((:fmpq_poly_set_coeff_ui, libflint), Nothing, (Ref{AbsSimpleNumFieldElem}, Int, UInt), a, n, c)
    # includes canonicalisation and treatment of den.
