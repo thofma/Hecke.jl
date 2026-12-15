@@ -52,6 +52,31 @@ end
   @test_throws ErrorException g(lattice(V))
 end
 
+@testset "Morphisms of spaces: equality and hashing" begin
+  # equal if domain, codomain and matrix agree
+  K, a = quadratic_field(5)
+  V = quadratic_space(K, K[1 0; 0 a + 3])
+  W = quadratic_space(K, K[1;;])
+  W2 = quadratic_space(K, K[1;;]; cached = false)
+  f = hom(W, V, K[1 0])
+  @test f == hom(W, V, K[1 0])
+  @test hash(f) == hash(hom(W, V, K[1 0]))
+  @test f != hom(W, V, K[0 1])
+  @test f != hom(W2, V, K[1 0])
+  @test hom(V, W, K[1; 0]) != hom(V, W2, K[1; 0])
+  @test length(unique([f, hom(W, V, K[1 0]), hom(W, V, K[0 1])])) == 2
+  @test haskey(Dict(f => 1), hom(W, V, K[1 0]))
+  E, b = cyclotomic_field_as_cm_extension(3)
+  H = hermitian_space(E, 2)
+  h = hom(H, H, E[0 1; 1 0])
+  @test h == hom(H, H, E[0 1; 1 0]) && h != hom(H, H, E[1 0; 0 1])
+  @test compose(h, h) == hom(H, H, identity_matrix(E, 2))
+  @test hash(compose(h, h)) == hash(hom(H, H, identity_matrix(E, 2)))
+  V1, inj, proj = biproduct(V, W)
+  @test compose(inj[1], proj[1]) == hom(V, V, identity_matrix(K, 2))
+  @test compose(inj[1], proj[2]) == hom(V, W, zero_matrix(K, 2, 1))
+end
+
 @testset "Isotropy at infinite places" begin
   # degenerate, rank one, complex and indefinite cases at the infinite places
   Qx, x = polynomial_ring(QQ, "x")

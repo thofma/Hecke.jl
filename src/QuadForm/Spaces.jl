@@ -23,6 +23,17 @@ end
 
 matrix(f::AbstractSpaceMor) = f.matrix
 
+function Base.:(==)(f::AbstractSpaceMor, g::AbstractSpaceMor)
+  return domain(f) === domain(g) && codomain(f) === codomain(g) &&
+         matrix(f) == matrix(g)
+end
+
+function Base.hash(f::AbstractSpaceMor, h::UInt)
+  h = hash(domain(f), h)
+  h = hash(codomain(f), h)
+  return hash(matrix(f), h)
+end
+
 function image(f::AbstractSpaceMor, v::Vector)
   V = domain(f)
   w = matrix(base_ring(V), 1, length(v), v) * f.matrix
