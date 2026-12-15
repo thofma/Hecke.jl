@@ -614,58 +614,95 @@ end
 #   F is the ambient function field
 
 # common setup for Riemann-Roch
-# B_fin and B_inf are coordinate matrices (basis elements in the power basis)
+# B_fin and B_inf are invertible row bases over k(x). Their intersection
+# over k[x] and the valuation ring at infinity gives the global sections.
+# See Montessinos, arXiv:2403.09449, Algorithm 1 and Theorem 4.3.2.
 function _riemann_roch_common_setup(B_fin, B_inf)
+  K = base_ring(B_fin)
+  @req K === base_ring(B_inf) "The base fields must agree"
+  @req(K isa Generic.RationalFunctionField{<:Any, <:PolyRingElem},
+       "Expected a univariate rational function field")
+  @req is_square(B_fin) && size(B_fin) == size(B_inf) "Invalid basis dimensions"
+
   # express B_fin in terms of B_inf
   M = solve(B_inf, B_fin; side = :left)
 
   # clear denominators
-  d = mapreduce(denominator, lcm, M)
+  d = mapreduce(denominator, lcm, M; init = denominator(one(K)))
 
   return change_base_ring(parent(d), d*M), degree(d)
 end
 
+# Distinct leading positions in weak Popov form prevent cancellation of
+# the highest degree terms. Count the allowed powers of x for row i.
+function _riemann_roch_row_length(T, i, d_deg)
+  d_i = maximum(degree(T[i, k]) for k in 1:ncols(T))
+  @req d_i >= 0 "Basis matrices must be invertible"
+  return max(0, d_deg - d_i + 1)
+end
+
+function _riemann_roch_reduced_generators(B_fin, B_inf)
+  dM, d_deg = _riemann_roch_common_setup(B_fin, B_inf)
+  T, U = _weak_popov_with_transform!(dM)
+  # Express the reduced generators in the original coordinates.
+  generators = change_base_ring(base_ring(B_fin), U) * B_fin
+  lengths = [_riemann_roch_row_length(T, i, d_deg) for i in 1:nrows(T)]
+  return generators, lengths
+end
+
 # computes the basis of the Riemann-Roch space
 function _riemann_roch_space(J_fin, J_inf, F)
-  x = gen(base_ring(F))
-  n = degree(F)
-
   B_fin = _coordinate_matrix(J_fin)
   B_inf = _coordinate_matrix(J_inf)
-  dM, d_deg = _riemann_roch_common_setup(B_fin, B_inf)
-
-  # weak Popov reduction of dM (no denominators)
-  T, U = _weak_popov_with_transform!(dM)
-
-  # v_i in Hess paper: rows have v_i coordinates in power basis
-  basis_gens = change_base_ring(base_ring(B_fin), U) * B_fin
-
-  RR_basis = elem_type(F)[]
-  for i in 1:n
-    d_i = maximum(degree(T[i, k]) for k in 1:n)
-    g = F(vec(collect(basis_gens[i, :])))
-    for _ in 0:(d_deg - d_i)
-      push!(RR_basis, g)
-      g = x*g # this is x^j * basis_gens[i] for j = 0 .. d_deg - d_i
+  generators, lengths = _riemann_roch_reduced_generators(B_fin, B_inf)
+  x = gen(base_ring(B_fin))
+  basis = elem_type(F)[]
+  sizehint!(basis, sum(lengths))
+  for i in eachindex(lengths)
+    lengths[i] == 0 && continue
+    g = F(generators[i, :])
+    for _ in 1:lengths[i]
+      push!(basis, g)
+      g = x * g
     end
   end
-  return RR_basis
+  return basis
+end
+
+# The rows of the result form a k-basis in the original coordinates.
+function _riemann_roch_space(B_fin::MatElem, B_inf::MatElem)
+  generators, lengths = _riemann_roch_reduced_generators(B_fin, B_inf)
+  K = base_ring(B_fin)
+  x = gen(K)
+  basis = zero_matrix(K, sum(lengths), ncols(B_fin))
+  r = 0
+  for i in eachindex(lengths)
+    lengths[i] == 0 && continue
+    g = generators[i, :]
+    for _ in 1:lengths[i]
+      r += 1
+      basis[r, :] = g
+      g = x .* g
+    end
+  end
+  return basis
 end
 
 # computes the dimension of the Riemann-Roch space
 function _riemann_roch_dim(J_fin, J_inf, F)
-  n = degree(F)
+  return _riemann_roch_dim(_coordinate_matrix(J_fin), _coordinate_matrix(J_inf))
+end
 
-  dM, d_deg = _riemann_roch_common_setup(_coordinate_matrix(J_fin), _coordinate_matrix(J_inf))
+function _riemann_roch_dim(B_fin::MatElem, B_inf::MatElem)
+  dM, d_deg = _riemann_roch_common_setup(B_fin, B_inf)
 
   # we need only weak Popov form itself, without transform
   T = _weak_popov!(dM)
 
   # same as above, but instead of constructing basis vectors we just count them
   dim = 0
-  for i in 1:n
-    d_i = maximum(degree(T[i, k]) for k in 1:n)
-    dim += max(0, d_deg - d_i + 1)
+  for i in 1:nrows(T)
+    dim += _riemann_roch_row_length(T, i, d_deg)
   end
 
   return dim
