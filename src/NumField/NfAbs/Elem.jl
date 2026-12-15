@@ -950,8 +950,8 @@ function conjugate_quad(a::AbsSimpleNumFieldElem)
   b = k()
   q = ZZRingElem()
   GC.@preserve a b k begin
-    a_ptr = reinterpret(Ptr{ZZRingElem}, pointer_from_objref(a))
-    b_ptr = reinterpret(Ptr{ZZRingElem}, pointer_from_objref(b))
+    a_ptr = Nemo._field_ptr(ZZRingElem, a, Val(:elem_coeffs))
+    b_ptr = Nemo._field_ptr(ZZRingElem, b, Val(:elem_coeffs))
     p_ptr = reinterpret(Ptr{ZZRingElem}, k.pol_coeffs)
     s = sizeof(Ptr{ZZRingElem})
 
@@ -971,7 +971,8 @@ function conjugate_quad(a::AbsSimpleNumFieldElem)
     # compute -y, store it as second coefficient for `b`
     neg!(b_ptr+s, a_ptr+s)
     # copy the denominator from `a` to `b`
-    set!(b_ptr+3*s, a_ptr+3*s)
+    set!(Nemo._field_ptr(ZZRingElem, b, Val(:elem_den)),
+         Nemo._field_ptr(ZZRingElem, a, Val(:elem_den)))
   end
   #TODO:
   # - write in c?

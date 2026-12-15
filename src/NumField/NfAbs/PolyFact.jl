@@ -144,7 +144,7 @@ function factor(C::HenselCtxPadic)
     #cannot use factor_to_dict as the order will be random (hashing!)
     #TODO: there is the option to return list rather than dict.
     g = parent(C.f)()
-    ccall((:fmpz_poly_set, libflint), Nothing, (Ref{ZZPolyRingElem}, Ref{fmpz_poly_raw}), h, C.X.LF.poly+(i-1)*sizeof(fmpz_poly_raw))
+    set!(h, Ptr{ZZPolyRingElem}(C.X.LF.poly) + (i - 1)*sizeof(fmpz_poly_raw))
     for j=0:degree(h)
       setcoeff!(g, j, Qp(coeff(h, j)))
     end
