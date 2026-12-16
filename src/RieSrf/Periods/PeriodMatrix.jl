@@ -90,7 +90,7 @@ function _big_period_matrix(RS::RiemannSurfaceModel)
       RS.bounds = ArbFieldElem[]
       all_paths = vcat(fundamental_group_of_punctured_P1(RS)[1],
                        isdefined(RS, :direct_inf_paths) ? RS.direct_inf_paths : CPath[])
-      for path in all_paths, subpath in unique(vcat([path], subpaths(path)))
+      for path in all_paths, subpath in vcat([path], subpaths(path))
         isdefined(subpath, :closest_disc_point_parameter) && empty!(subpath.bounds)
       end
       P = _compute_big_period_matrix(RS; resplit = false)
