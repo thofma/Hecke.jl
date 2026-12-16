@@ -269,7 +269,7 @@ function assure_valuation_function(p::AbsNumFieldOrderIdeal{AbsSimpleNumField, A
   end
   # The functions below read p.gen_one and p.gen_two, which are not set if p
   # was created from a basis
-  has_2_elem(p) || _assure_weakly_normal_presentation(p)
+  has_2_elem(p) || assure_2_normal(p)
   P = minimum(p)
   if degree(O) < 40 && p.splitting_type[1]*p.splitting_type[2] == degree(O)
     local val3
