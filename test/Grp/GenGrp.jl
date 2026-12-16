@@ -1,11 +1,11 @@
 
 @testset "Multiplication table group powers" begin
   # A generator of order three distinguishes the sign of the exponent.
-  _, to_group, _ = generic_group(0:2, (a, b) -> mod(a + b, 3))
+  G, to_group, _ = generic_group(0:2, (a, b) -> mod(a + b, 3))
   g = to_group[1]
-  for n in (typemin(Int64), -ZZ(2)^80)
-    @test g^n == g^mod(n, 3)
-  end
+  @test g^typemin(Int64) == g
+  @test g^(-ZZ(2)^80) == g*g
+  @test g^(3*ZZ(2)^80) == one(G)
 end
 
 @testset "Generic Group" begin
