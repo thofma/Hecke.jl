@@ -6,6 +6,9 @@
 
 function hom(V::AbstractSpace, W::AbstractSpace, B::MatElem; check::Bool = false)
   @req base_ring(V) === base_ring(W) "Spaces must have the same base field"
+  @req base_ring(B) === base_ring(V) """
+  Matrix must be defined over the base field of the spaces
+  """
   @req nrows(B) == dim(V) && ncols(B) == dim(W) """
   Dimension mismatch. Matrix ($(nrows(B))x$(ncols(B))) must be of
   dimensions $(dim(V))x$(dim(W)).

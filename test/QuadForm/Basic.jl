@@ -66,6 +66,8 @@ end
   @test hom(V, W, K[1; 0]) != hom(V, W2, K[1; 0])
   @test length(unique([f, hom(W, V, K[1 0]), hom(W, V, K[0 1])])) == 2
   @test haskey(Dict(f => 1), hom(W, V, K[1 0]))
+  @test_throws ArgumentError hom(W, V, QQ[1 0])
+  @test_throws ArgumentError hom(W, V, ZZ[1 0])
   E, b = cyclotomic_field_as_cm_extension(3)
   H = hermitian_space(E, 2)
   h = hom(H, H, E[0 1; 1 0])
