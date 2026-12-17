@@ -1,164 +1,5 @@
 ################################################################################
 #
-#  Local factor of a maximal lattice in K*L following Shimura and Gan-Hanke-Yu.
-#
-################################################################################
-
-function _local_factor_maximal(L, p)
-  m = rank(L)
-  r = div(m, 2)
-  if m == 1
-    return QQFieldElem(1)
-  end
-
-  w = witt_invariant(L, p)
-  d = discriminant(ambient_space(L))
-  q = norm(p)
-
-  if isodd(m)
-    if isodd(valuation(d, p))
-      return QQFieldElem(q^r + w, 2)
-    elseif w == -1 && iseven(valuation(d, p))
-      return divexact(QQFieldElem(q^(m-1) -1, q + 1), 2)
-    end
-  else
-    if isodd(valuation(d, p))
-      # ram
-      return QQFieldElem(1,2)
-    elseif is_local_square(d, p)
-      # split
-      if w == -1
-        return divexact(QQFieldElem((q^(r -1) - 1) * (q^r - 1), q + 1), 2)
-      end
-    elseif isodd(quadratic_defect(d, p))
-      # ram
-      return QQFieldElem(1, 2)
-    else
-      if w == -1
-        return divexact(QQFieldElem((q^(r -1) + 1) * (q^r + 1), q + 1), 2)
-      end
-    end
-  end
-  return QQFieldElem(1)
-end
-
-_get_eps(::PosInf) = 1
-
-_get_eps(::Any) = -1
-
-################################################################################
-#
-#  Local factor of a unimodular lattice
-#  See Kirschmer (2016), Theorems 4.4.6, 4.4.9 and 4.4.10.
-#
-################################################################################
-
-function _local_factor_unimodular(L::QuadLat, p)
-  local s::Vector{Int}
-  local G::Vector{dense_matrix_type(nf(base_ring(L)))}
-  d, s, w, a, _, G = data(_genus_symbol_kirschmer(L, p))
-  @assert s == Int[0] && is_dyadic(p)
-  d = d[1]::Int
-  b = w[1]::Int
-  a = valuation(a[1], p)::Int
-  q = norm(p)
-  e = ramification_index(p)
-
-  if iseven(d)
-    @assert b == e || isodd(a + b)
-    r = div(d, 2)
-    disc = (-1)^r * det(G[1])
-    c = quadratic_defect(disc, p)
-    if d == 2
-      if a < b && b == e && c >= 2 * e
-        @assert e - a - 1 >= 0
-        lf = QQFieldElem(q^div(e - a - 1, 2) * (q - _get_eps(c)))
-      elseif b == e && a + e + 1 <= c && c < 2 * e
-        @assert c - e - a >= 0
-        lf = QQFieldElem(2 * q^div(c - e - a, 2))
-      else
-        lf = QQFieldElem(1)
-      end
-    elseif iseven(a + b)
-      if e == a
-        lf = QQFieldElem(1)
-      elseif c >= 2 * e
-        lf = QQFieldElem(q^(Int((e - a)*(r - 1//2) - r)) * (q^r - _get_eps(c)))
-      elseif a + e + 1 <= c
-        lf = QQFieldElem(2 * q^(Int((c - e - a - 1) * (r - 1//2))))
-      else
-        lf = QQFieldElem(q^((c - e - a -1) * (r -1)))
-      end
-    else # a + b odd
-      # Relative factors from the table in Theorem 4.4.10.
-      if c == a + b
-        # c = a + b.
-        lf = QQFieldElem(1)
-      elseif c >= 2 * e
-        if b < e && c == 2 * e && iseven(e - b)
-          # The table selects the wrong c' row here (point 2 of #2709).
-          # Let local_factor use the lattice chain for this case.
-          return nothing
-        end
-
-        # We first compute the Hilbert symbol hs of (alpha, 1+gamma).
-        hs = (c isa PosInf || iseven(a)) ? 1 : -1
-        # Compute c'
-        if witt_invariant(L, p) == hs
-          cc = c
-        else
-          cc = c isa PosInf ? 2 *e : inf
-        end
-
-        if e == b && cc isa PosInf
-          # b = e and c' = inf.
-          ee = _get_eps(c)
-          lf = QQFieldElem(q^(Int((e - a - 1) * (r - 1//2))) * (q^r - ee) * (q^(r - 1) + ee), 2)
-        elseif e == b
-          # b = e and c' = 2e.
-          lf = QQFieldElem(q^(Int((e - a - 1) * (r - 1//2))) * (q + 1))
-        elseif cc isa PosInf && c == cc
-          # b < e and c = c' = inf.
-          ee = _get_eps(c)
-          lf = QQFieldElem(q^(Int((2 * e - b - a - 3) * (r - 1//2) + r)) * (q^r - ee) * (q^(2*r - 2) - ee), 2)
-        elseif cc isa PosInf
-          # b < e and c != c' = inf (so c = 2e).
-          # The proof supplies the missing factor q^(r - 1) - 1.
-          exponent = Int((2 * e - b - a - 3) * (r - 1//2) + r)
-          lf = QQFieldElem(q^exponent * (q^(r - 1) - 1) * (q + 1))
-        elseif c == cc
-          # b < e and c = c' = 2e.
-          ee = _get_eps(c)
-          lf = QQFieldElem(q^(Int((2 * e - b - a - 3) * (r - 1//2) + r)) * (q^(r - 1) + 1) * (q^r - ee) * (q^(r - 1) + ee), 2)
-        else
-          # b < e and c != c' = 2e (so c = inf).
-          lf = QQFieldElem(q^(Int((2 * e - b - a - 3) * (r - 1//2) + r)) * (q^(r - 1) + 1) * (q + 1))
-        end
-      elseif b == e
-        # a + b < c < 2b = 2e.
-        lf = QQFieldElem(2 * q^(Int((c - e - a) * (r - 1//2))))
-      else
-        # The remaining row has b < e and a + b < c < 2e.
-        lf = QQFieldElem(q^(2 *r - 2) - 1) * q^(Int((c - a - b - 2) * (r - 1//2) + 1))
-      end
-    end
-  else # odd dimension
-    @assert a == 0
-    r = div(d - 3, 2)
-    w = witt_invariant(L, p)
-    if e == b
-      lf = QQFieldElem(1)
-    elseif isodd(e)
-      lf = QQFieldElem((q^(r + 1) - w) * q^((r + 1) * (e - b - 1)))
-    else
-      lf = (w == 1 ? QQFieldElem(q^(2 * r +2) - 1, 2) : QQFieldElem(q + 1)) * QQFieldElem(q^((r + 1) * (e - b - 1)))
-    end
-  end
-  return _local_factor_maximal(rescale(L, 2;cached=false), p) * lf
-end
-
-################################################################################
-#
 #  Local factor of lattices at dyadic unramified primes, apres S. Cho.
 #
 ################################################################################
@@ -316,6 +157,200 @@ end
 
 ################################################################################
 #
+# Dyadic local densities after Cho, Lee and Lee (arXiv:2612.10202).
+#
+################################################################################
+
+# The Gram matrix of pi^(-i) h on A_i, in Jordan coordinates (2.6).
+# Compute the normalized order of O(B_i/Z_i) and whether its dimension is odd.
+function _dyadic_quotient_factor(G, scales, i, pi, e, p, k, red, q)
+  A = diagonal_matrix(eltype(G)[pi^(abs(i - scales[j])) * G[j] for j in eachindex(G)])
+  n = nrows(A)
+  vals = Union{Int, PosInf}[iszero(x) ? inf : valuation(x, p) for x in diagonal(A)]
+
+  # Adapt the basis as in Lemma 6.1. Cancel leading terms of the same
+  # parity until each remaining norm below 2 has a distinct parity.
+  while true
+    changed = false
+    for j in 1:n
+      vals[j] < e || continue
+      for l in 1:n
+        l == j && continue
+        if vals[j] <= vals[l] < e && iseven(vals[l] - vals[j])
+          power = pi^div(vals[l] - vals[j], 2)
+          unit = divexact(A[l, l], A[j, j] * power^2)
+          c = power * (red \ sqrt(red(unit)))
+          add_row!(A, -c, j, l)
+          add_column!(A, -c, j, l)
+          new_val = iszero(A[l, l]) ? inf : valuation(A[l, l], p)
+          @assert new_val > vals[l]
+          vals[l] = new_val
+          changed = true
+        end
+      end
+    end
+    changed || break
+  end
+
+  # Scale the adapted basis to a basis of B_i (6.7) and reduce h/(2 pi^i).
+  powers = typeof(pi)[v < e ? pi^cld(e - v, 2) : one(pi) for v in vals]
+  Q = zero_matrix(k, n, n)
+  for j in 1:n
+    Q[j, j] = red(divexact(powers[j]^2 * A[j, j], 2))
+    for l in (j + 1):n
+      Q[j, l] = red(powers[j] * powers[l] * A[j, l])
+    end
+  end
+
+  R = kernel(Q + transpose(Q); side = :left)
+  polar_rank = n - nrows(R)
+  # Q on the polar radical is the square of a linear form. The quotient
+  # retains one radical dimension exactly when this linear form is nonzero.
+  odd = any(!iszero, diagonal(R * Q * transpose(R)))
+  if odd
+    return group_order("O", polar_rank + 1, q) / 2, true
+  elseif iszero(polar_rank)
+    return QQFieldElem(1), false
+  end
+  _, R = rref(R)
+  C = _basis_complement(R)
+  kind = quadratic_form_type(C * Q * transpose(C)) == 1 ? "O+" : "O-"
+  return group_order(kind, polar_rank, q), false
+end
+
+# The Gram matrices are integral and have minimum scale 0.
+function _dyadic_local_density(G, scales, p, pi)
+  e = ramification_index(p)
+  q = norm(p)
+  ranks = Int[nrows(g) for g in G]
+  n = sum(ranks)
+  t = length(G)
+  norm_generators = Vector{typeof(pi)}(undef, t)
+  norms = Vector{Int}(undef, t)
+  weights = Vector{Int}(undef, t)
+  for j in 1:t
+    norm_generators[j], norms[j], weights[j] =
+      _dyadic_norm_weight(diagonal(G[j]), e + scales[j], p, pi)
+  end
+  defects = Matrix{Union{Int, PosInf}}(undef, t, t)
+  for j in 1:t
+    defects[j, j] = inf
+    for l in 1:(j - 1)
+      defect = relative_quadratic_defect(norm_generators[j] // norm_generators[l], p)
+      defects[j, l] = defects[l, j] = defect
+    end
+  end
+
+  # Theorem 6.7 uses the norm and weight of A_i at the occupied scales.
+  # Lemma 7.1 also gives these exponents between the occupied scales.
+  N = 0
+  ranks_above = n
+  previous_scale = 0
+  previous_norm = 0
+  previous_weight = 0
+  previous_generator = 0
+  components = 0
+  factors = QQFieldElem(1)
+  shifted_norms = zeros(Int, t)
+  next_block = 1
+  top = last(scales) + e
+  k, reduction = residue_field(order(p), p)
+  red = extend(reduction, base_ring(first(G)))
+  unit_grams = eltype(G)[pi^(-scales[j]) * G[j] for j in 1:t]
+
+  for i in 0:top
+    for j in eachindex(G)
+      shifted_norms[j] = norms[j] + 2 * max(0, i - scales[j])
+    end
+    norm_exp, generator = findmin(shifted_norms)
+    weight_exp = minimum(min(weights[j] + 2 * max(0, i - scales[j]),
+                             shifted_norms[j] + defects[j, generator])
+                         for j in eachindex(G))
+
+    # Each edge in the component graph removes one generator (7.7, 7.10).
+    if 1 <= i < top
+      val = e + i - 1
+      components -= val >= weight_exp || (val >= norm_exp && iseven(val - norm_exp))
+    end
+
+    if next_block > t || i != scales[next_block]
+      # Off the Jordan scales the polar form vanishes (Proposition 7.3).
+      val = e + i
+      components += val >= weight_exp || (val >= norm_exp && iseven(val - norm_exp))
+      continue
+    end
+
+    # Equation (6.20), with f from (6.5) for each pair of successive scales.
+    m = ranks[next_block]
+    ranks_above -= m
+    N += i * (div(m * (m + 1), 2) + m * ranks_above)
+    N += e + (m - 1) * (fld(norm_exp + weight_exp, 2) - i)
+    if next_block > 1
+      norm_sum = previous_norm + norm_exp
+      f = norm_sum - 2 * previous_scale
+      if iseven(norm_sum)
+        f = min(f + defects[previous_generator, generator],
+                previous_norm + weight_exp - 2 * previous_scale,
+                norm_exp + previous_weight - 2 * previous_scale,
+                e + div(norm_sum, 2) - previous_scale)
+      end
+      N -= max(0, e - fld(f, 2))
+    end
+    previous_scale, previous_norm, previous_weight = i, norm_exp, weight_exp
+    previous_generator = generator
+    next_block += 1
+
+    factor, odd = _dyadic_quotient_factor(unit_grams, scales, i, pi, e, p, k, red, q)
+    factors *= factor
+    components += odd
+  end
+
+  # Theorem 8.1. The factor of 2 for each even quotient is included in
+  # group_order, and the factor for each odd quotient was divided by 2.
+  return QQFieldElem(2)^(components - 1) * QQFieldElem(q)^N * factors
+end
+
+function _local_factor_dyadic(L::QuadLat, p)
+  _, G, scales = jordan_decomposition(L, p)
+  pi = elem_in_nf(uniformizer(p))
+  if !iszero(first(scales))
+    shift = first(scales)
+    scaling = pi^(-shift)
+    G = eltype(G)[scaling * g for g in G]
+    scales = scales .- shift
+  end
+  density = _dyadic_local_density(G, scales, p, pi)
+
+  # Convert density to the local mass factor using Kirschmer,
+  # Definition 4.2.6 (also Remark 8.4 of Cho, Lee and Lee for even rank).
+  n = rank(L)
+  e = ramification_index(p)
+  q = norm(p)
+  det_val = sum(scales[j] * nrows(G[j]) for j in eachindex(G))
+  twice_exp = (n + 1) * det_val
+  if isodd(n)
+    twice_exp += e * (n + 1)
+    H = group_order("O", n, q)
+  else
+    twice_exp += 2 * n * e
+    d = discriminant(rational_span(L))
+    defect = relative_quadratic_defect(d, p)
+    if defect isa PosInf
+      H = group_order("O+", n, q)
+    elseif defect == 2 * e
+      H = group_order("O-", n, q)
+    else
+      # In the ramified case the discriminant exponent is 2e+1-d(d),
+      # where the normalized defect is zero for odd valuation.
+      twice_exp -= (n - 1) * (2 * e + 1 - defect)
+      H = group_order("O", n - 1, q)
+    end
+  end
+  return QQFieldElem(q)^divexact(twice_exp, 2) * H / (2 * density)
+end
+
+################################################################################
+#
 #  Local factor
 #
 ################################################################################
@@ -329,69 +364,11 @@ function local_factor(L::QuadLat, p)
     return QQFieldElem(1)
   end
 
-  R = base_ring(L)
-  K = nf(R)
-
   if is_dyadic(p)
     if ramification_index(p) == 1
       return _local_factor_cho(L, p)
-    elseif is_maximal(L, p)[1]
-      ss = elem_in_nf(uniformizer(p))^(-valuation(norm(L), p))
-      return _local_factor_maximal(rescale(L, ss;cached=false), p)
-    elseif is_modular(L, p)[1]
-      ss = elem_in_nf(uniformizer(p))^(-valuation(scale(L), p))
-      lf = _local_factor_unimodular(rescale(L, ss;cached=false), p)
-      # Some unimodular cases lack a reliable formula in Theorem 4.4.10.
-      # Use the lattice chain below when the routine returns nothing.
-      if lf !== nothing
-        return lf
-      end
     end
-
-    # Count inclusions along a chain to a maximal integral lattice.
-    a = _isdefinite(rational_span(L))
-    def = !iszero(a)
-    ss = elem_in_nf(uniformizer(p))^(-valuation(norm(L), p))
-    if def
-      R = base_ring(L)
-      rlp = real_places(K)
-      A::FinGenAbGroup, _exp, _log = sign_map(R, _embedding.(rlp), p)
-      sa = ss * a
-      t = (1 + _exp(A(Int[ sign(sa, _embedding(rlp[j])) == 1 ? 0 : 1 for j in 1:length(rlp)]))::elem_type(R))
-      @assert t - 1 in p
-      @assert all(Bool[sign(t, _embedding(rlp[i])) == sign(sa, _embedding(rlp[i])) for i in 1:length(rlp)])
-      ss = ss * t
-    end
-    L = rescale(L, ss;cached=false)
-    chain = typeof(L)[L]
-    ok, LL = is_maximal_integral(L, p)
-    while !ok
-      push!(chain, LL)
-      ok, LL = is_maximal_integral(LL, p)
-    end
-    f = _local_factor_maximal(L, p)
-
-    for i in 1:(length(chain) - 1)
-      M, E = maximal_sublattices(chain[i + 1], p, use_auto = false)# should be use_auto = def)
-      _f = 0
-      for j in 1:length(M)
-        if is_locally_isometric(chain[i], M[j], p)
-          _f += E[j]
-        end
-      end
-      f = f * _f
-      #f = f * sum(Int[E[j] for j in 1:length(M) if is_locally_isometric(chain[i], M[j], p)])
-      M, E = minimal_superlattices(chain[i], p, use_auto = false)# should be use_auto = def)
-      _f = 0
-      for j in 1:length(M)
-        if is_locally_isometric(chain[i + 1], M[j], p)
-          _f += E[j]
-        end
-      end
-      f = divexact(f, _f)
-      #f = divexact(f, sum(Int[E[j] for j in 1:length(M) if is_locally_isometric(chain[i + 1], M[j], p)]))
-    end
-    return f
+    return _local_factor_dyadic(L, p)
   end
 
   # The odd primes
