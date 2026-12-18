@@ -167,7 +167,7 @@ function pmaximal_sublattices(L::ModAlgAssLat, p::Int; filter = nothing, composi
           if iszero(v[i])
             continue
           end
-          addmul!(k, k, v[i], H[i])
+          addmul!(k, v[i], H[i])
           #k = add!(k ,k, v[i] * H[i])
         end
       end
