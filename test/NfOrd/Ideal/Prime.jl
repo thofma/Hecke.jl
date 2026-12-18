@@ -448,6 +448,17 @@ let
   @test valuation((a + 70)^3//113, P) == 2
 end
 
+@testset "Valuation at a basis-defined inert prime" begin
+  # The norm-based valuation should preserve the ideal's basis presentation.
+  K, a = cyclotomic_field(3)
+  O = maximal_order(K)
+  P = ideal(O, 2 * identity_matrix(ZZ, degree(K)))
+  @test is_prime(P)
+  @test !Hecke.has_2_elem(P)
+  @test valuation(a, P) == 0
+  @test !Hecke.has_2_elem(P)
+end
+
 let
   # valuation for large degree, inert prime
   K, a = cyclotomic_real_subfield(101, :a)
