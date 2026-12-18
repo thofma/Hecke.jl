@@ -132,6 +132,20 @@ function is_principal_with_data(
   return true, divexact(data(a), denominator(I; copy = false))
 end
 
+# Let S = (P_1, ..., P_s) = _infinite_places(F) and let R be the ring of
+# functions in F regular outside S. Return an injection Z^(s-1) -> Z^s
+# whose matrix has rows forming a Z-basis of
+#   L = {(v_{P_1}(u), ..., v_{P_s}(u)) | u in R^*}.
+# Indeed, u in F^* belongs to R^* iff div(u) is supported on S. Thus
+#   L = ker(phi), where phi(m) = [sum_i m_i P_i] in Pic(F).
+# This kernel need not be saturated since Pic(F) can have torsion.
+function _unit_valuation_map(F::Generic.AbsSimpleFunctionField{<:FinFieldElem})
+  phi, _ = _infinite_place_class_map(F)
+  H, incl = kernel(phi, false)
+  _, beta = snf(H)
+  return compose(beta, incl)
+end
+
 @doc raw"""
     unit_group(O::FiniteFunctionFieldOrder) -> FinGenAbGroup, Map
 
@@ -157,11 +171,9 @@ function unit_group(O::FiniteFunctionFieldOrder)
     return T, MapFromFunc(T, O, t -> O(iK(mT(t))), preimage_constant_unit)
   end
 
-  phi, _ = _infinite_place_class_map(F)
-  H, incl = kernel(phi, false)
-  B, beta = snf(H)
-  valuation_map = compose(beta, incl)
-  V = domain(phi)
+  valuation_map = _unit_valuation_map(F)
+  B = domain(valuation_map)
+  V = codomain(valuation_map)
   divisors = divisor.(S)
   witnesses = elem_type(F)[]
   for b in gens(B)

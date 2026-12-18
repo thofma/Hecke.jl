@@ -96,6 +96,7 @@ import Hecke: divisor
     S = [P for (P, _) in Hecke.prime_decomposition(Oinf, gen(base_ring(Oinf)))]
     D = divisor(t)
     @test sort([valuation(D, P) for P in S]) == [-2, 2]
+    @test sort(matrix(Hecke._unit_valuation_map(F))[1, :]) == [-2, 2]
     @test abs(preimage(mU, O(t))[2]) == 1
     for e in (-3, 0, 3)
       a = O(F(2) * (e < 0 ? inv(t)^(-e) : t^e))

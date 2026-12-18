@@ -213,3 +213,51 @@ function _section_dimension(O::AssociativeAlgebraOrder,
   return K isa RationalFunctionField ? d :
          divexact(d, Hecke.constant_field_degree(K))
 end
+
+# Compute [O^*:R^*]. Let S be the places of K above infinity and R the
+# ring of functions regular outside S. Let k be the full constant field
+# of K and Q = |k|. Assume O is an R-order in a central simple K-algebra
+# of degree n that is division at every place in S.
+#
+# Write v_S(u) = (v_p(u))_{p in S} and L = {v_S(u) | u in R^*} in Z^S.
+# Since normred(u*x) = u^n*normred(x) for u in R^*, we get a homomorphism
+#   f: O^*/R^* -> L/nL,  [x] |-> v_S(normred(x)) + nL.
+#
+# For m = v_S(u) with u in R^*, consider the k-vector space
+#   V(m) = {x in O | v_p(normred(x)) >= m_p for all p in S}.
+# We claim that
+#   m + nL lies in im(f) iff V(m) != 0.
+#
+# If m + nL lies in im(f), there are x in O^* and c in R^* with
+# v_S(normred(x)) = m + n*v_S(c). Then c^(-1)*x is nonzero in V(m).
+#
+# Conversely, let x be nonzero in V(m). Then normred(x)/u is regular
+# outside S since normred(x) lies in R, and at S by the bounds defining
+# V(m). Since the algebra is division, this ratio is nonzero, hence in k^*.
+# Thus v_S(normred(x)) = m and normred(x) is a unit of R. The reduced
+# characteristic polynomial gives x^(-1) in O, so f([x]) = m + nL.
+#
+# Count h = |im(f)| by testing m = a*M, where the rows of M form a
+# Z-basis of L and 0 <= a_i < n. For |S| = 1 we have L = 0.
+# Since ker(v_S on R^*) = k^*, we have ker(f) = (V(0) - {0})/k^*.
+# Thus [O^*:R^*] = h*(Q^d - 1)/(Q - 1) for d = dim_k V(0)
+# (cf. Wei and Yu, Lemma 2.4 for one place).
+function _unit_group_modulo_scalars_order(O::AssociativeAlgebraOrder)
+  K = base_ring(algebra(O))
+  n, S, _ = _infinite_radical_powers(algebra(O))
+  d = _section_dimension(O, zeros(Int, length(S)))
+  Q = K isa RationalFunctionField ? order_of(base_ring(K)) :
+      order_of(Hecke.defining_constant_field(K))^Hecke.constant_field_degree(K)
+
+  h = ZZ(1) # The zero class
+  if length(S) > 1
+    M = matrix(Hecke._unit_valuation_map(K))
+    labels = Hecke.cartesian_product_iterator(0:n-1, length(S) - 1)
+    for a in Iterators.drop(labels, 1)
+      if !iszero(_section_dimension(O, a*M))
+        h += 1
+      end
+    end
+  end
+  return divexact(Q^d - 1, Q - 1)*h
+end
