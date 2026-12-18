@@ -31,6 +31,15 @@
     @test reproducible(E1)
   end
 
+  @testset "Smallest signed scalars" begin
+    # The curve has 24 points, so scalars can be reduced modulo 24.
+    P = E1([R1(3), R1(6)])
+    for T in (Int8, Int, Int128)
+      n = typemin(T)
+      @test n*P == mod(n, 24)*P
+    end
+  end
+
   @testset "Order computation (Exhaustive_search)" begin
     @test 24 == @inferred Hecke.order_via_exhaustive_search(E1)
   end

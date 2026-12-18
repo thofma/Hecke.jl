@@ -443,7 +443,7 @@ function powermod(a::AlgAssAbsOrdElem, i::Union{ZZRingElem, Int}, m::AlgAssAbsOr
   if i < 0
     b, a = is_divisible_mod_ideal(one(parent(a)), a, m)
     @assert b "Element is not invertible modulo the ideal"
-    return powermod(a, -i, m)
+    return powermod(a, i === typemin(Int) ? -ZZ(i) : -i, m)
   end
 
   if i == 0

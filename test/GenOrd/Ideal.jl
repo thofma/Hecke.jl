@@ -1060,6 +1060,11 @@ end
     @test is_one(norm(U)) && is_one(minimum(U))
     @test U == ideal(O, 1)
 
+    # The smallest Int exponent must work for integral and fractional ideals.
+    Ufrac = fractional_ideal(U)
+    @test U^typemin(Int) == Ufrac
+    @test Ufrac^typemin(Int) == Ufrac
+
     @test Z == Z + Z
     @test is_zero(Z + Z)
 

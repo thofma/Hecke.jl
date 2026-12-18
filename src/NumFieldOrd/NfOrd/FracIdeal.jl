@@ -543,6 +543,8 @@ function ^(A::AbsNumFieldOrderFractionalIdeal, a::Int)
   end
 
   if a < 0
+    # Negating typemin(Int) overflows, but it is even.
+    a == typemin(Int) && return (A*A)^div(a, 2)
     return inv(A^(-a))
   end
 

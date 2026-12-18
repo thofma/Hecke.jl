@@ -1113,7 +1113,10 @@ function mul!(R::EllipticCurvePoint, n::S, P::EllipticCurvePoint, C::EllipticCur
   set!(C,P)
   R.is_infinite = true
 
-  a = (n >= 0) ? n : -n
+  a = n
+  if n < 0
+    a = n isa Integer ? -widen(n) : -n
+  end
 
   while a != 0
     if !isodd(a)

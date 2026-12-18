@@ -19,6 +19,10 @@
     o = @inferred order(K)
     @test o == 27^2
     @test absolute_degree(K) == 6
+
+    # Compare against reduction modulo the multiplicative group order.
+    n = typemin(Int)
+    @test gK^n == gK^Int(mod(n, o - 1))
   end
 
   @testset "is_square" begin

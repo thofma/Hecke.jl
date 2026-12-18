@@ -320,22 +320,12 @@ end
 op(g::MultTableGroupElem, h::MultTableGroupElem) = g*h
 
 function ^(g::MultTableGroupElem, i::T) where T <: Union{Int64, ZZRingElem}
-  if i == 0
-    return id(parent(g))
-  end
-  if i > 0
-    res = g
-    for j in 2:i
-      res = res * g
-    end
-    return res
-  else
-    res = inv(g)
-    for j in 2:-i
-      res = res * inv(g)
-    end
-    return res
-  end
+  G = parent(g)
+  # By Lagrange's theorem, g^order(G) is the identity.
+  n = Int(mod(i, order(G)))
+  iszero(n) && return id(G)
+  isone(n) && return g
+  return Base.power_by_squaring(g, n)
 end
 
 ################################################################################

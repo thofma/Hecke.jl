@@ -53,9 +53,7 @@ end
 function _factor_base_divisor(F, factor_base, v)
   D = trivial_divisor(F)
   for i in eachindex(factor_base)
-    # Fractional ideal powering negates negative Int exponents.
     e = Int(v[i])
-    e == typemin(Int) && throw(OverflowError("Divisor exponent is too small"))
     iszero(e) || (D += e * factor_base[i])
   end
   return D

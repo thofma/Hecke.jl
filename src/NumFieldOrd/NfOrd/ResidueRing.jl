@@ -272,6 +272,8 @@ end
 #^(a::AbsSimpleNumFieldOrderQuoRingElem, f::Integer) = a^ZZRingElem(f)
 function ^(a::AbsSimpleNumFieldOrderQuoRingElem, b::Int)
   if b < 0
+    # Negating typemin(Int) overflows, but it is even.
+    b == typemin(Int) && return (a*a)^div(b, 2)
     a = inv(a)
     b = -b
   end

@@ -281,7 +281,7 @@ end
 
 function Base.:(^)(a::AbsNonSimpleNumFieldElem, b::Integer)
   if b < 0
-    return inv(a)^(-b)
+    return inv(a)^(-widen(b))
   elseif b == 0
     return one(parent(a))
   elseif b == 1

@@ -308,6 +308,8 @@ end
 
 function Base.:(^)(a::RelFinFieldElem, b::Int)
   if b < 0
+    # Negating typemin(Int) overflows, but it is even.
+    b == typemin(Int) && return (a*a)^div(b, 2)
     return inv(a)^(-b)
   elseif b == 0
     return parent(a)(1)

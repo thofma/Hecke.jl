@@ -7,6 +7,19 @@
   @test c^8 == b
 end
 
+@testset "Smallest Int residue ring exponent" begin
+  # Exercise both powering paths with an element of order three.
+  _, x = polynomial_ring(QQ, :x)
+  for f in (x^2 - 2, x^2 - 1//2)
+    K, _ = number_field(f)
+    O = maximal_order(K)
+    Q, _ = quo(O, ideal(O, 7))
+    a = Q(O(2))
+    n = typemin(Int)
+    @test a^n == a^mod(n, 3)
+  end
+end
+
 @testset "rand" begin
   Qx,  x = polynomial_ring(QQ, "x");
   K,  a = number_field(x,"a");

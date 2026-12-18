@@ -53,6 +53,9 @@
   @test m^-1 == inv(m)
   @test m^-3 == inv(m) * inv(m) * inv(m)
 
+  # This unit has order two.
+  @test m^typemin(Int) == o
+
   @test sprint(show, z) isa String
   @test sprint(show, "text/plain", z) isa String
   @test sprint(show, "text/plain", zero_matrix(R, 2, 2)) isa String
