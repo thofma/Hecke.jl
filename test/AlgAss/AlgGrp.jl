@@ -324,6 +324,34 @@
     @test sprint(show, MIME"text/plain"(), b) isa String
   end
 
+  let
+    # Elements print as sums of c*e(g), so the identity e([0, 0]) of an
+    # additive group differs from the zero element 0
+    G = abelian_group([0, 0])
+    g, h = gens(G)
+    A = group_algebra(ZZ, G; sparse = true, cached = false)
+    @test sprint(show, zero(A)) == "0"
+    @test sprint(show, one(A)) == "e([0, 0])"
+    @test sprint(show, 2*one(A)) == "2*e([0, 0])"
+    @test sprint(show, A(g) + A(h)) == "e([1, 0]) + e([0, 1])"
+    @test sprint(show, A(g + h)) == "e([1, 1])"
+    @test sprint(show, 3*A(g) - A(-h); context = :compact => true) ==
+      "3*e([1, 0]) - e([0, -1])"
+    Ax, x = polynomial_ring(A, :x; cached = false)
+    @test sprint(show, (A(g) + A(h))*x - A(g)) ==
+      "(e([1, 0]) + e([0, 1]))*x - e([1, 0])"
+
+    H = abelian_group([2, 2])
+    a, b = gens(H)
+    QH = group_algebra(QQ, H; sparse = false, cached = false)
+    @test sprint(show, zero(QH)) == "0"
+    @test sprint(show, one(QH)) == "e([0, 0])"
+    @test sprint(show, QH(b)) == "e([0, 1])"
+    y = -2*QH(a) + QQ(1, 2)*QH(a + b)
+    @test sprint(show, y; context = :compact => true) ==
+      "-2*e([1, 0]) + 1//2*e([1, 1])"
+  end
+
   # Sparse group algebras of infinite groups whose elements are mutable.
   @testset "Sparse, infinite group" begin
     G = abelian_group([0, 0, 0])
