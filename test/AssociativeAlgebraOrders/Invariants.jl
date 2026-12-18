@@ -97,22 +97,33 @@ end
   end
 end
 
-# Test reduced norm bounds at infinity, including characteristic dividing
-# the degree and the two places of x = z + 1/z, where V(div(z)) = <j, ij>.
-@testset "Sections of definite orders" begin
+# Test sections and unit indices of definite quaternion orders.
+@testset "Sections and unit indices of definite orders" begin
+  # For one place see Wei and Yu, Lemma 2.4 (arXiv:1208.5612).
+  # Here O is the skew polynomial ring over E = F_2[i] = F_4 with j^2 = x
+  # and j*c = c^2*j for c in E. Degrees in j add, so O^* = E^* has order 3.
+  # The suborder U meets E in F_2, giving index 1.
   F, x = rational_function_field(GF(2), :x)
   R = parent(numerator(x))
   A = quaternion_algebra(F, 1, x)
   O = AlgebraOrders.order(A, R, basis(A))
   dims = [AlgebraOrders._section_dimension(O, [i]) for i in -3:1]
   @test dims == [8, 6, 4, 2, 0]
+  @test (@inferred AlgebraOrders._unit_group_modulo_scalars_order(O)) == 3
   _, i, j, ij = basis(A)
   U = AlgebraOrders.order(A, R, [one(A), x*i, x*j, x*ij])
   @test (@inferred AlgebraOrders._section_dimension(U, [0])) == 1
+  @test AlgebraOrders._unit_group_modulo_scalars_order(U) == 1
   B = matrix_algebra(F, 2)
   M = AlgebraOrders.order(B, R, basis(B))
   @test_throws ArgumentError AlgebraOrders._section_dimension(M, [0])
+  @test_throws ArgumentError AlgebraOrders._unit_group_modulo_scalars_order(M)
 
+  # For x = z + 1/z we have R = F_5[z, 1/z]. Modulo R^*, the units of O
+  # are represented by c and c*j for c in F_5[i]^* = F_25^*, giving
+  # 2*(25-1)/(5-1) = 12 (Rungtanapirom, Stix and Vdovina, Proposition 2.1,
+  # arXiv:1808.03290). The c*j span V(div(z)) over F_5. Since x is a
+  # nonunit in R, U contains only the (25-1)/(5-1) = 6 constant classes.
   F, x = rational_function_field(GF(5), :x)
   K, z = function_field(polynomial(F, [1, -x, 1]))
   A = quaternion_algebra(K, 2, z)
@@ -124,9 +135,19 @@ end
   @test (@inferred AlgebraOrders._section_dimension(O, 3*m)) == 2
   V = Hecke._riemann_roch_space(AlgebraOrders._section_matrices(O, m)...)
   @test last(rref(V)) == identity_matrix(F, 8)[[5, 7], :]
+  @test (@inferred AlgebraOrders._unit_group_modulo_scalars_order(O)) == 12
+  _, i, j, ij = basis(A)
+  U = AlgebraOrders.order(A, base_ring(O), [one(A), i, K(x)*j, K(x)*ij])
+  @test AlgebraOrders._unit_group_modulo_scalars_order(U) == 6
 
-  K, _ = function_field(polynomial(F, [-2, 0, 1]))
+  K, a = function_field(polynomial(F, [-2, 0, 1]))
   A = matrix_algebra(K, 1)
   O = AlgebraOrders.order(A, finite_maximal_order(K), basis(A))
   @test AlgebraOrders._section_dimension(O, [ZZ(-1)]) == 2
+
+  # Here k = F_25 and a^2 = 2, so a has order 8 and is a nonsquare in k.
+  # As in the first case, O^* = k[i]^*, giving (25^2-1)/(25-1) = 26.
+  A = quaternion_algebra(K, a, K(x))
+  O = AlgebraOrders.order(A, finite_maximal_order(K), basis(A))
+  @test AlgebraOrders._unit_group_modulo_scalars_order(O) == 26
 end
