@@ -96,3 +96,37 @@ end
     end
   end
 end
+
+# Test reduced norm bounds at infinity, including characteristic dividing
+# the degree and the two places of x = z + 1/z, where V(div(z)) = <j, ij>.
+@testset "Sections of definite orders" begin
+  F, x = rational_function_field(GF(2), :x)
+  R = parent(numerator(x))
+  A = quaternion_algebra(F, 1, x)
+  O = AlgebraOrders.order(A, R, basis(A))
+  dims = [AlgebraOrders._section_dimension(O, [i]) for i in -3:1]
+  @test dims == [8, 6, 4, 2, 0]
+  _, i, j, ij = basis(A)
+  U = AlgebraOrders.order(A, R, [one(A), x*i, x*j, x*ij])
+  @test (@inferred AlgebraOrders._section_dimension(U, [0])) == 1
+  B = matrix_algebra(F, 2)
+  M = AlgebraOrders.order(B, R, basis(B))
+  @test_throws ArgumentError AlgebraOrders._section_dimension(M, [0])
+
+  F, x = rational_function_field(GF(5), :x)
+  K, z = function_field(polynomial(F, [1, -x, 1]))
+  A = quaternion_algebra(K, 2, z)
+  O = AlgebraOrders.order(A, finite_maximal_order(K), basis(A))
+  T = infinite_maximal_order(K)
+  m = [valuation(z*T, p) for p in Hecke._infinite_places(K)]
+  @test_throws ArgumentError AlgebraOrders._section_dimension(O, [0])
+  @test AlgebraOrders._section_dimension(O, [0, 1]) == 0
+  @test (@inferred AlgebraOrders._section_dimension(O, 3*m)) == 2
+  V = Hecke._riemann_roch_space(AlgebraOrders._section_matrices(O, m)...)
+  @test last(rref(V)) == identity_matrix(F, 8)[[5, 7], :]
+
+  K, _ = function_field(polynomial(F, [-2, 0, 1]))
+  A = matrix_algebra(K, 1)
+  O = AlgebraOrders.order(A, finite_maximal_order(K), basis(A))
+  @test AlgebraOrders._section_dimension(O, [ZZ(-1)]) == 2
+end

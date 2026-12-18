@@ -105,3 +105,111 @@ denominator_ideal(x::AssociativeAlgebraOrderElem, O::AssociativeAlgebraOrder) =
 
 denominator_ideal(I::AssociativeAlgebraOrderIdeal, O::AssociativeAlgebraOrder) =
   denominator_ideal(coefficient_lattice(I), O)
+
+function _infinite_radical_powers_type(A, K::Union{
+    RationalFunctionField{T, U}, AbsSimpleFunctionField{T, U}}) where {T, U}
+  R = Hecke.KInftyRing{T, U}
+  if K isa RationalFunctionField
+    P = elem_type(R)
+  else
+    R = order_type(typeof(K), R)
+    P = ideal_type(R)
+  end
+  I = ideal_type(order_type(AssociativeAlgebraLattice{R, typeof(A)}))
+  return Tuple{Int, Vector{P}, Vector{Vector{I}}}
+end
+
+# Assume K is k(x) or a finite separable extension of k(x), with k finite.
+# The K-algebra A must be central simple and remain a division algebra
+# over the completion K_v at every place v of K above infinity.
+#
+# Return (n, S, powers), where n is the degree of A and S lists the places
+# above infinity. Let T be a maximal order over the ring of functions regular
+# at S. For p = S[i], let J be the unique maximal two-sided ideal of T
+# containing p*T. For 0 <= r < n,
+#   powers[i][r + 1] = J^r = {a in T | v_p(normred(a)) >= r}.
+@attr _infinite_radical_powers_type(A, base_ring(A)) function
+_infinite_radical_powers(A::AbstractAssociativeAlgebra)
+  K = base_ring(A)
+  @req Hecke.is_central(A) "The algebra must be central"
+  n = Hecke.degree_as_central_simple_algebra(A)
+  if K isa RationalFunctionField
+    R = Hecke.localization(K, degree)
+    S = [gen(R)]
+  else
+    @req Hecke._is_separable(K) "The function field must be separable"
+    R = Hecke.infinite_maximal_order(K)
+    S = Hecke._infinite_places(K)
+  end
+  T = foldl(pmaximal_overorder, S; init = any_order(A, R))
+  powers = map(S) do p
+    J = pradical(T, p)
+    V, _ = quotient_vector_space(underlying_module(T), underlying_module(J), p)
+    # Let c be the matrix size in A_p = M_c(D), with D a division algebra.
+    # Over the residue field, dim(T/J) = c*n, so dim(V) = n iff c = 1.
+    # See Reiner, Maximal Orders, Sections 12-14 and 17.
+    @req dim(V) == n "The algebra must be division at every infinite place"
+    [J^r for r in 0:(n - 1)]
+  end
+  return n, S, powers
+end
+
+# Riemann-Roch needs both lattices in the same coordinates over k(x).
+# Return a matrix whose rows form a k[x]-basis of the finite lattice or
+# a basis of the infinite lattice over the valuation ring at infinity.
+# For K = k(x), basis_matrix(M) already has this form.
+_section_matrix(M::EmbeddedModule{_PID}) = basis_matrix(M)
+
+# For each summand I*b of the pseudo-basis, take a*b for a in a basis of I.
+# Expand each coordinate of a*b in the power basis of K over k(x).
+@attr dense_matrix_type(Hecke.base_field(Hecke.overring(M))) function
+_section_matrix(M::EmbeddedModule)
+  F = Hecke.base_field(Hecke.overring(M))
+  P = basis_pmatrix(M)
+  B = matrix(P)
+  rows = [reduce(vcat, coordinates.(a .* B[i, :]))
+          for (i, I) in enumerate(Hecke.coefficient_ideals(P))
+          for a in basis(I)]
+  return matrix(F, rows)
+end
+
+# Let S list the places of K above infinity. For K = k(x) there is one
+# such place. Otherwise S = Hecke._infinite_places(K).
+# The integer vector m gives a lower bound at each place in S.
+# At p = S[i], require v_p(normred(a)) >= m[i]. For example, m = [2, -1]
+# requires the reduced norm to vanish to order at least 2 at S[1] and
+# allows at most a simple pole at S[2].
+#
+# Return row bases for O and the lattice of elements of A satisfying these
+# bounds. Riemann-Roch computes their intersection V(m).
+function _section_matrices(O::AssociativeAlgebraOrder,
+                           m::AbstractVector{<:IntegerUnion})
+  R, K = base_ring(O), base_ring(algebra(O))
+  @req((R isa PolyRing{<:FinFieldElem} && K isa RationalFunctionField) ||
+       (R isa Hecke.FiniteFunctionFieldOrder && is_maximal(R)),
+       "Expected the finite maximal order of a global function field")
+  n, S, powers = _infinite_radical_powers(algebra(O))
+  @req length(m) == length(S) "Expected one exponent per infinite place"
+  # fldmod(e, n) returns (q, r) with q = floor(e/n) and e = q*n + r.
+  # Thus 0 <= r < n even for negative e, so J^r is in the table.
+  # In the division case J^n = p*T, hence J^e = p^q*J^r.
+  exps = [fldmod(Int(e), n) for e in m]
+  # Each J is the unit ideal away from its prime p.
+  I = prod(P[r + 1] for (P, (_, r)) in zip(powers, exps))
+  L = underlying_module(I)
+  for (p, (q, _)) in zip(S, exps)
+    if !iszero(q)
+      L = EmbeddedModules._scale_coefficient_prime_power(L, p, q)
+    end
+  end
+  return _section_matrix(underlying_module(O)), _section_matrix(L)
+end
+
+# Return the dimension of V(m) over the full constant field of K.
+function _section_dimension(O::AssociativeAlgebraOrder,
+                            m::AbstractVector{<:IntegerUnion})
+  d = Hecke._riemann_roch_dim(_section_matrices(O, m)...)
+  K = base_ring(algebra(O))
+  return K isa RationalFunctionField ? d :
+         divexact(d, Hecke.constant_field_degree(K))
+end
