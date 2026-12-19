@@ -969,30 +969,32 @@ end
 ################################################################################
 
 function show(io::IO, a::AbstractAssociativeAlgebraElem)
-  if _is_sparse(a)
-    sum = Expr(:call, :+)
-    if !iszero(a)
-      for (i, ci) in _coeffs_sparse(a)
-        push!(sum.args,
-              Expr(:call, :*, AbstractAlgebra.expressify(ci, context = io),
-                              AbstractAlgebra.expressify(parent(a).base_to_group[i], context = IOContext(io, :compact => true))))
-      end
-    end
-    print(io, AbstractAlgebra.expr_to_string(AbstractAlgebra.canonicalize(sum)))
+  if get(io, :compact, false)
+    print(io, coefficients(a, copy = false))
   else
-    if get(io, :compact, false)
-      print(io, coefficients(a, copy = false))
-    else
-      ve = Expr(:vect)
-      for ci in coefficients(a, copy = false)
-        push!(ve.args, AbstractAlgebra.expressify(ci, context = io))
-      end
-      print(io, AbstractAlgebra.expr_to_string(AbstractAlgebra.canonicalize(ve)))
+    ve = Expr(:vect)
+    for ci in coefficients(a, copy = false)
+      push!(ve.args, AbstractAlgebra.expressify(ci, context = io))
     end
+    print(io, AbstractAlgebra.expr_to_string(AbstractAlgebra.canonicalize(ve)))
   end
 end
 
-# TODO: Expressify?
+function show(io::IO, a::GroupAlgebraElem)
+  AbstractAlgebra.show_via_expressify(io, a; context = io)
+end
+
+# Elements are written as sums of `c*e(g)`, so that e.g. the identity `e(0)` of
+# an additive group is distinguishable from the zero element.
+function AbstractAlgebra.expressify(a::GroupAlgebraElem; context = nothing)
+  gcontext = IOContext(something(context, devnull), :compact => true)
+  sum = Expr(:call, :+)
+  for (c, g) in coefficients_and_support(a)
+    eg = Expr(:call, :e, AbstractAlgebra.expressify(g; context = gcontext))
+    push!(sum.args, Expr(:call, :*, AbstractAlgebra.expressify(c; context), eg))
+  end
+  return sum
+end
 
 ################################################################################
 #
