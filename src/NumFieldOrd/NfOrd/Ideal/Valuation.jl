@@ -276,7 +276,12 @@ function assure_valuation_function(p::AbsNumFieldOrderIdeal{AbsSimpleNumField, A
       end
     end
     p.valuation = val3
-  elseif mod(index(O), P) != 0 && ramification_index(p) == 1
+    return nothing
+  end
+
+  # The remaining valuation methods use the two-generator presentation.
+  has_2_elem(p) || assure_2_normal(p)
+  if mod(index(O), P) != 0 && ramification_index(p) == 1
     if fits(UInt, P^2)
       f1 = val_func_no_index_small(p)
       f2 = val_func_generic(p)
