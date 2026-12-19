@@ -207,6 +207,7 @@ export center
 export center_density
 export central_primitive_idempotents
 export chain_complex
+export character_group
 export class_group
 export class_number
 export classical_modular_polynomial
