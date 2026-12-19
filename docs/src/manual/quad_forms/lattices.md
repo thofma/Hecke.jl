@@ -685,6 +685,15 @@ automorphism_group_order(::AbstractLat)
 automorphism_group_generators(::AbstractLat)
 ```
 
+For automorphisms preserving additional forms, use
+[`lattice_with_forms(L, forms)`](@ref lattice_with_forms). Input matrices are
+expressed in the basis vectors of the pseudo-basis by default. The option
+`ambient = true` accepts ambient matrices and restricts them to the rational
+span. For hermitian lattices, the additional forms are sesquilinear with the
+lattice's involution, linear in the first argument. The same wrapper supports
+[`is_isometric`](@ref is_isometric(::LatticeWithForms, ::LatticeWithForms))
+and the computation of an isometry preserving the forms.
+
 ### Examples
 
 ```jldoctest; filter = r".*"

@@ -1431,12 +1431,22 @@ function assert_has_automorphisms(L::AbstractLat{<: NumField}; redo::Bool = fals
     return nothing
   end
 
+  gens, order = _automorphisms_of_trace_forms(L, []; depth, bacher_depth, algorithm)
+  L.automorphism_group_generators = gens
+  L.automorphism_group_order = order
+  return nothing
+end
+
+# The two trace forms attached to 1 and a primitive element enforce linearity
+# over the number field. For such maps, preserving Tr(F) is equivalent to
+# preserving F, by nondegeneracy of the trace pairing. See [PS97], Section 9(3).
+function _automorphisms_of_trace_forms(L::AbstractLat{<: NumField}, F::Vector;
+                                      depth::Int, bacher_depth::Int,
+                                      algorithm::Symbol)
   E = base_ring(ambient_space(L))
 
   if rank(L) == 0
-    L.automorphism_group_generators = [identity_matrix(E, 0)]
-    L.automorphism_group_order = one(ZZ)
-    return nothing
+    return [identity_matrix(E, 0)], one(ZZ)
   end
 
   ZgramL, scalarsL, BabsmatL, generatorsL = Zforms(L)
@@ -1448,75 +1458,16 @@ function assert_has_automorphisms(L::AbstractLat{<: NumField}; redo::Bool = fals
     ZgramL[1] = -ZgramL[1]
   end
 
-  # Make the Gram matrix small
-  Glll, T = lll_gram_with_transform(ZgramL[1])
-  Ttr = transpose(T)
-  ZgramLorig = copy(ZgramL)
-  for i in 1:length(ZgramL)
-    ZgramL[i] = T * ZgramL[i] * Ttr
-  end
-
-  # Create the automorphism context and compute generators as well as orders
-
-  if algorithm == :partition_backtrack
-    gens, order = LatticePartitionBacktrack.automorphism_group(ZgramL)
-  else
-    C = ZLatAutoCtx(ZgramL)
-    fl, Csmall = try_init_small(C, depth = depth, bacher_depth = bacher_depth)
-    if fl
-      auto(Csmall)
-      _gens, order = _get_generators(Csmall)
-      gens = ZZMatrix[matrix(ZZ, g) for g in _gens]
-    else
-      init(C, depth = depth, bacher_depth = bacher_depth)
-      auto(C)
-      gens, order = _get_generators(C)
-    end
-  end
-
-  @hassert :Lattice 1 begin
-    flag = true
-    for g in gens
-      gt = transpose(g)
-      for i in 1:length(ZgramL)
-        if g * ZgramL[i] * transpose(g) != ZgramL[i]
-          flag = false
-        end
-      end
-    end
-    flag
-  end
-
-  # Now undo the LLL transformation
-  Tinv = inv(T)
-  for i in 1:length(gens)
-    gens[i] = Tinv * gens[i] * T
-  end
-
-  # Now gens are with respect to the absolute basis of L
-  @hassert :Lattice 1 begin
-    flag = true
-    for j in 1:length(ZgramL)
-      for i in 1:length(gens)
-        if gens[i] * ZgramLorig[j] * transpose(gens[i]) != ZgramLorig[j]
-          flag = false
-        end
-      end
-    end
-    flag
-  end
-
-  # Now translate to get the automorphisms with respect to basis_matrix(L)
   BmatL = basis_matrix_of_rational_span(L)
-
   b1, s1 = can_solve_with_solution(BabsmatL, BmatL; side = :left)
   b2, s2 = can_solve_with_solution(BmatL, BabsmatL; side = :left)
-
-  t_gens = Vector{typeof(BmatL)}(undef, length(gens))
-
-  for i in 1:length(gens)
-    t_gens[i] = s1 * change_base_ring(E, gens[i]) * s2
+  @assert b1 && b2
+  if !isempty(F)
+    append!(ZgramL, _integral_forms(_Zforms_of_forms(F, s2, involution(L))))
   end
+
+  gens, order = _automorphisms_of_forms(ZgramL; depth, bacher_depth, algorithm)
+  t_gens = typeof(BmatL)[s1 * change_base_ring(E, g) * s2 for g in gens]
 
   G = gram_matrix_of_rational_span(L)
   @hassert :Lattice 1 all(g * G * _map(transpose(g), involution(L)) == G
@@ -1530,11 +1481,7 @@ function assert_has_automorphisms(L::AbstractLat{<: NumField}; redo::Bool = fals
                               for i in 1:nrows(g), j in 1:nrows(g))
   end
 
-  # Now set the generators and the order
-
-  L.automorphism_group_generators = t_gens
-  L.automorphism_group_order = order
-  return nothing
+  return t_gens, order
 end
 
 ################################################################################
@@ -1574,24 +1521,29 @@ function automorphism_group_generators(L::AbstractLat; ambient_representation::B
     end
     return copy(gens)
   else
-    bm = basis_matrix_of_rational_span(L)
-    bm2 = orthogonal_complement(ambient_space(L), bm)
-    B = vcat(bm2, bm)
-    ide = identity_matrix(base_field(L), nrows(bm2))
-    gens = [block_diagonal_matrix([ide, g]) for g in gens]
-    gens = typeof(bm)[inv(B)*g*B for g in gens]
-    @hassert :Lattice 1 begin
-      flag = true
-      Gamb = gram_matrix(ambient_space(L))
-      for g in gens
-        if g * Gamb * _map(transpose(g), involution(L)) != Gamb
-          flag = false
-        end
-      end
-      flag
-    end
-    return gens
+    return _automorphisms_in_ambient_space(L, gens)
   end
+end
+
+# Extend the action by the identity on the orthogonal complement.
+function _automorphisms_in_ambient_space(L::AbstractLat, gens)
+  bm = basis_matrix_of_rational_span(L)
+  bm2 = orthogonal_complement(ambient_space(L), bm)
+  B = vcat(bm2, bm)
+  ide = identity_matrix(base_field(L), nrows(bm2))
+  gens = [block_diagonal_matrix([ide, g]) for g in gens]
+  gens = typeof(bm)[inv(B)*g*B for g in gens]
+  @hassert :Lattice 1 begin
+    flag = true
+    Gamb = gram_matrix(ambient_space(L))
+    for g in gens
+      if g * Gamb * _map(transpose(g), involution(L)) != Gamb
+        flag = false
+      end
+    end
+    flag
+  end
+  return gens
 end
 
 ################################################################################
@@ -1681,11 +1633,17 @@ is_isometric_with_isometry(L::AbstractLat, M::AbstractLat; depth::Int = -1, bach
 function is_isometric_with_isometry(L::AbstractLat{<: NumField}, M::AbstractLat{<: NumField};
                                     depth::Int = -1, bacher_depth::Int = 0,
                                     algorithm::Symbol = :plesken_souvignier)
+  return _isometry_of_trace_forms(L, [], M, []; depth, bacher_depth, algorithm)
+end
+
+function _isometry_of_trace_forms(L::AbstractLat{<: NumField}, F::Vector,
+                                  M::AbstractLat{<: NumField}, H::Vector;
+                                  depth::Int, bacher_depth::Int,
+                                  algorithm::Symbol)
   @req algorithm in (:partition_backtrack, :plesken_souvignier) "Unknown algorithm"
   V = ambient_space(L)
   W = ambient_space(M)
   E = base_ring(V)
-  K = base_field(E)
   @assert base_ring(V) == base_ring(W)
   @assert base_ring(L) == base_ring(M)
   if rank(L) != rank(M)
@@ -1715,36 +1673,30 @@ function is_isometric_with_isometry(L::AbstractLat{<: NumField}, M::AbstractLat{
     ZgramM[1] = -ZgramM[1]
   end
 
-  ZgramLsmall = copy(ZgramL)
-  ZgramMsmall = copy(ZgramM)
-
-  # Make the Gram matrix small
-  _, TL = lll_gram_with_transform(ZgramL[1])
-  _, TM = lll_gram_with_transform(ZgramM[1])
-  TLtr = transpose(TL)
-  TMtr = transpose(TM)
-  for i in 1:length(ZgramL)
-    ZgramLsmall[i] = TL * ZgramL[i] * TLtr
-    ZgramMsmall[i] = TM * ZgramM[i] * TMtr
+  if !isempty(F)
+    fl, absL = can_solve_with_solution(basis_matrix_of_rational_span(L),
+                                      BabsmatL; side = :left)
+    @assert fl
+    fl, s2 = can_solve_with_solution(basis_matrix_of_rational_span(M),
+                                    BabsmatM; side = :left)
+    @assert fl
+    FL, FM = _integral_forms(_Zforms_of_forms(F, absL, involution(L)),
+                             _Zforms_of_forms(H, s2, involution(M)))
+    append!(ZgramL, FL)
+    append!(ZgramM, FM)
   end
-
-  if algorithm == :partition_backtrack
-    b, T = LatticePartitionBacktrack.isometry(ZgramLsmall, ZgramMsmall)
-  else
-    fl, CLsmall, CMsmall = _try_iso_setup_small(ZgramLsmall, ZgramMsmall, depth = depth, bacher_depth = bacher_depth)
-    if fl
-      b, _T = isometry(CLsmall, CMsmall)
-      T = matrix(ZZ, _T)
-    else
-      CL, CM = _iso_setup(ZgramLsmall, ZgramMsmall, depth = depth, bacher_depth = bacher_depth)
-      b, T = isometry(CL, CM)
-    end
-  end
+  b, T = _isometry_of_forms(ZgramL, ZgramM; depth, bacher_depth, algorithm,
+                            check_invariants = !isempty(F))
 
   if b
-    T = change_base_ring(QQ, inv(TL)*T*TM)
-    fl, s1 = can_solve_with_solution(BabsmatL, basis_matrix_of_rational_span(L); side = :left)
-    fl, s2 = can_solve_with_solution(basis_matrix_of_rational_span(M), BabsmatM; side = :left)
+    fl, s1 = can_solve_with_solution(BabsmatL,
+                                    basis_matrix_of_rational_span(L); side = :left)
+    @assert fl
+    if isempty(F)
+      fl, s2 = can_solve_with_solution(basis_matrix_of_rational_span(M),
+                                      BabsmatM; side = :left)
+      @assert fl
+    end
     T = s1 * change_base_ring(E, T) * s2
     @hassert :Lattice 1 T * gram_matrix(rational_span(M)) *
                             _map(transpose(T), involution(L)) ==
@@ -1753,6 +1705,181 @@ function is_isometric_with_isometry(L::AbstractLat{<: NumField}, M::AbstractLat{
   else
     return false, zero_matrix(E, 0, 0)
   end
+end
+
+################################################################################
+#
+#  Lattices with additional forms
+#
+################################################################################
+
+@doc raw"""
+    lattice_with_forms(L::AbstractLat, forms::AbstractVector;
+                       ambient::Bool = false) -> LatticeWithForms
+
+Equip `L` with an ordered list of additional forms. By default, their matrices
+are expressed in `basis_matrix_of_rational_span(L)`, which is the lattice basis
+for an integer lattice and the basis vectors of the pseudo-basis otherwise.
+With `ambient = true`, the matrices are expressed in the ambient space and are
+restricted to the rational span of `L`.
+
+The forms are bilinear for quadratic lattices and sesquilinear with respect to
+the involution of `L` for hermitian lattices, linear in the first argument.
+"""
+function lattice_with_forms(L::AbstractLat, forms::AbstractVector;
+                            ambient::Bool = false)
+  B = basis_matrix_of_rational_span(L)
+  n = ambient ? ncols(B) : nrows(B)
+  @req(all(f -> f isa MatElem && size(f) == (n, n), forms),
+       "The forms must be square matrices in the specified basis")
+  F = typeof(B)[deepcopy(change_base_ring(base_field(L), f)) for f in forms]
+  if ambient
+    Bstar = _map(transpose(B), involution(ambient_space(L)))
+    F = typeof(B)[B * f * Bstar for f in F]
+  end
+  return LatticeWithForms(L, F)
+end
+
+@doc raw"""
+    lattice(L::LatticeWithForms) -> AbstractLat
+
+Return the underlying lattice of `L`.
+"""
+lattice(L::LatticeWithForms) = L.lattice
+
+function Base.show(io::IO, L::LatticeWithForms)
+  print(io, "Lattice with ", length(L.forms), " additional forms")
+end
+
+@doc raw"""
+    automorphism_group_generators(L::LatticeWithForms;
+                                  ambient_representation::Bool = true,
+                                  depth::Int = -1, bacher_depth::Int = 0, kwargs...)
+
+Return generators for the automorphisms of `lattice(L)` preserving every
+additional form of `L`. With `ambient_representation = false`, the generators
+are expressed in the (pseudo-)basis used by [`lattice_with_forms`](@ref).
+
+By default, the generators act on the ambient space, extending the action by
+the identity on the orthogonal complement for the original lattice form.
+Preservation of additional forms is required on the rational span of the
+lattice, including when their input matrices were given on the ambient space.
+
+The `algorithm`, `depth` and `bacher_depth` keywords are as for
+[`automorphism_group_order(::AbstractLat)`](@ref).
+"""
+function automorphism_group_generators(L::LatticeWithForms;
+                                       ambient_representation::Bool = true,
+                                       depth::Int = -1, bacher_depth::Int = 0,
+                                       kwargs...)
+  if isempty(L.forms)
+    return automorphism_group_generators(L.lattice; ambient_representation,
+                                         depth, bacher_depth, kwargs...)
+  end
+  gens, _ = _automorphisms_of_lattice_with_forms(L; depth, bacher_depth, kwargs...)
+  if ambient_representation
+    return _automorphisms_in_ambient_space(L.lattice, gens)
+  end
+  return gens
+end
+
+@doc raw"""
+    automorphism_group_order(L::LatticeWithForms;
+                             depth::Int = -1, bacher_depth::Int = 0, kwargs...)
+                                                              -> ZZRingElem
+
+Return the order of the automorphism group of `lattice(L)` fixing every
+additional form of `L`. See
+[`automorphism_group_generators(::LatticeWithForms)`](@ref).
+"""
+function automorphism_group_order(L::LatticeWithForms;
+                                  depth::Int = -1, bacher_depth::Int = 0,
+                                  kwargs...)
+  if isempty(L.forms)
+    return automorphism_group_order(L.lattice; depth, bacher_depth, kwargs...)
+  end
+  return _automorphisms_of_lattice_with_forms(L; depth, bacher_depth, kwargs...)[2]
+end
+
+function _automorphisms_of_lattice_with_forms(
+  L::LatticeWithForms{<:AbstractLat{<:NumField}};
+  depth::Int = -1, bacher_depth::Int = 0,
+  algorithm::Symbol = :plesken_souvignier,
+)
+  @req algorithm in (:partition_backtrack, :plesken_souvignier) "Unknown algorithm"
+  @req rank(L.lattice) == 0 || is_definite(L.lattice) "The lattice must be definite"
+  return _automorphisms_of_trace_forms(L.lattice, L.forms;
+                                       depth, bacher_depth, algorithm)
+end
+
+# C expresses the absolute basis in the pseudo-basis where F is given.
+function _Zforms_of_forms(F::Vector, C::MatElem, inv)
+  Cstar = _map(transpose(C), inv)
+  return QQMatrix[map_entries(absolute_tr, C * f * Cstar) for f in F]
+end
+
+@doc raw"""
+    is_isometric_with_isometry(L::LatticeWithForms, M::LatticeWithForms;
+                               depth::Int = -1, bacher_depth::Int = 0, kwargs...)
+                                                           -> Bool, MatElem
+
+Return whether there is an isometry from `lattice(L)` to `lattice(M)` carrying
+each additional form of `M` to the form at the same index in `L`, together
+with such an isometry when one exists. The lists must have the same length.
+
+The returned matrix `T` is expressed in the two (pseudo-)bases. It satisfies
+$T G_M T^* = G_L$ for the original Gram matrices and $T H_k T^* = F_k$ for
+every pair of additional forms. Here $^*$ denotes transpose followed by the
+involution, which is trivial for quadratic lattices. On failure the second
+result is a zero-by-zero matrix.
+
+The `algorithm`, `depth` and `bacher_depth` keywords are as for
+[`is_isometric_with_isometry(::AbstractLat, ::AbstractLat)`](@ref).
+"""
+function is_isometric_with_isometry(L::LatticeWithForms, M::LatticeWithForms;
+                                    depth::Int = -1, bacher_depth::Int = 0,
+                                    kwargs...)
+  @req(length(L.forms) == length(M.forms),
+       "The lists of forms must have the same length")
+  @req(base_field(L.lattice) === base_field(M.lattice) &&
+       base_ring(L.lattice) == base_ring(M.lattice),
+       "The lattices must have the same base field and base ring")
+  @req(involution(ambient_space(L.lattice)) ==
+       involution(ambient_space(M.lattice)),
+       "The lattices must have the same involution")
+  if rank(L.lattice) != rank(M.lattice)
+    return false, zero_matrix(base_field(L.lattice), 0, 0)
+  end
+  if isempty(L.forms)
+    return is_isometric_with_isometry(L.lattice, M.lattice;
+                                      depth, bacher_depth, kwargs...)
+  end
+  return _isometry_of_lattices_with_forms(L, M; depth, bacher_depth, kwargs...)
+end
+
+function _isometry_of_lattices_with_forms(
+  L::LatticeWithForms{<:AbstractLat{<:NumField}},
+  M::LatticeWithForms{<:AbstractLat{<:NumField}};
+  depth::Int = -1, bacher_depth::Int = 0,
+  algorithm::Symbol = :plesken_souvignier,
+)
+  return _isometry_of_trace_forms(L.lattice, L.forms, M.lattice, M.forms;
+                                  depth, bacher_depth, algorithm)
+end
+
+@doc raw"""
+    is_isometric(L::LatticeWithForms, M::LatticeWithForms;
+                 depth::Int = -1, bacher_depth::Int = 0, kwargs...) -> Bool
+
+Return whether there is an isometry preserving the ordered additional forms.
+See [`is_isometric_with_isometry(::LatticeWithForms, ::LatticeWithForms)`](@ref).
+"""
+function is_isometric(L::LatticeWithForms, M::LatticeWithForms;
+                      depth::Int = -1, bacher_depth::Int = 0, kwargs...)
+  if isempty(L.forms) && isempty(M.forms)
+    return is_isometric(L.lattice, M.lattice; depth, bacher_depth, kwargs...)
+  end
+  return is_isometric_with_isometry(L, M; depth, bacher_depth, kwargs...)[1]
 end
 
 ################################################################################
