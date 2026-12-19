@@ -104,6 +104,24 @@ automorphism_group_order(L::ZZLat)
 is_isometric(L::ZZLat, M::ZZLat)
 is_locally_isometric(L::ZZLat, M::ZZLat, p::Int)
 ```
+
+### Additional forms
+
+Use `lattice_with_forms(L, forms)` to require isometries and automorphisms to
+preserve an ordered list of additional bilinear forms. The constructor accepts
+matrices in the lattice basis by default. With `ambient = true`, it restricts
+forms expressed in ambient coordinates to the lattice span.
+
+```@docs
+LatticeWithForms
+lattice_with_forms
+lattice(::LatticeWithForms)
+automorphism_group_generators(::LatticeWithForms)
+automorphism_group_order(::LatticeWithForms)
+is_isometric(::LatticeWithForms, ::LatticeWithForms)
+is_isometric_with_isometry(::LatticeWithForms, ::LatticeWithForms)
+```
+
 # Root lattices
 ```@docs
 root_lattice_recognition(L::ZZLat)

@@ -709,3 +709,124 @@ end
     @test allunique(Gs)
   end
 end
+
+@testset "Number field lattices with forms" begin
+  # Check pseudo-basis coordinates, trace forms and the hermitian involution.
+  _, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^2 - 5, "a")
+  E, b = number_field(x^2 + 5, "b")
+  _, y = polynomial_ring(K, "y")
+  Erel, brel = number_field(y^2 + 1, "brel")
+  for (F, c, constructor) in ((K, a, quadratic_lattice),
+                             (E, b, hermitian_lattice),
+                             (Erel, brel, hermitian_lattice))
+    G = identity_matrix(F, 3)
+    B = matrix(F, [1 c 0; 0 2 0])
+    L = constructor(F, B; gram = G)
+    invol = involution(L)
+    Bstar = map_entries(invol, transpose(B))
+    H = matrix(F, [1 c 3; 0 2 4; 5 6 7])
+    HB = B * H * Bstar
+    A = @inferred lattice_with_forms(L, [H]; ambient = true)
+    C = lattice_with_forms(L, [HB])
+    @test (@inferred lattice(A)) === L
+    @test A.forms == C.forms
+    @test is_isometric(A, C)
+    fl, T = is_isometric_with_isometry(A, C)
+    @test fl
+    @test T * HB * map_entries(invol, transpose(T)) == HB
+    @test_throws ArgumentError lattice_with_forms(L, [HB]; ambient = true)
+    @test_throws ArgumentError lattice_with_forms(L, [H])
+    @test_throws ArgumentError is_isometric(A, lattice_with_forms(L, []))
+
+    U = matrix(F, [1 c; 0 1])
+    M = constructor(F, U * B; gram = G)
+    D = lattice_with_forms(M, [U * HB * map_entries(invol, transpose(U))])
+    for (X, Y) in ((A, D), (D, A))
+      fl, T = is_isometric_with_isometry(X, Y)
+      @test fl
+      Tstar = map_entries(invol, transpose(T))
+      @test T * gram_matrix(rational_span(Y.lattice)) * Tstar ==
+            gram_matrix(rational_span(X.lattice))
+      @test T * Y.forms[1] * Tstar == X.forms[1]
+    end
+    @test !is_isometric(A, lattice_with_forms(L, [2 * HB]))
+    @test automorphism_group_order(A) == automorphism_group_order(D)
+    gs = automorphism_group_generators(A; ambient_representation = false)
+    @test all(g * HB * map_entries(invol, transpose(g)) == HB for g in gs)
+    @test automorphism_group_order(A; algorithm = :partition_backtrack) ==
+          automorphism_group_order(A)
+    fl, T = is_isometric_with_isometry(A, D; algorithm = :partition_backtrack)
+    @test fl
+    @test T * D.forms[1] * map_entries(invol, transpose(T)) == HB
+    gs = automorphism_group_generators(A)
+    @test all(g * G * map_entries(invol, transpose(g)) == G for g in gs)
+    @test all(B * g * H * map_entries(invol, transpose(g)) * Bstar == HB
+              for g in gs)
+
+    L = constructor(F; gram = identity_matrix(F, 2))
+    G = gram_matrix(rational_span(L))
+    order = automorphism_group_order(L)
+    for H in (G, c * G, zero_matrix(F, 2, 2))
+      A = lattice_with_forms(L, [H])
+      @test automorphism_group_order(A) == order
+      @test is_isometric(A, A)
+    end
+    H = diagonal_matrix(F, [1, 2])
+    A = lattice_with_forms(L, [H])
+    gs = automorphism_group_generators(L; ambient_representation = false)
+    full_group = Hecke.closure(gs, *, identity_matrix(F, 2))
+    @test automorphism_group_order(A) ==
+          count(g -> g * H * map_entries(invol, transpose(g)) == H, full_group)
+    @test automorphism_group_order(L) == order
+    @test automorphism_group_order(lattice_with_forms(L, [])) == order
+    @test automorphism_group_generators(lattice_with_forms(L, [])) ==
+          automorphism_group_generators(L)
+    @test is_isometric(lattice_with_forms(L, []), lattice_with_forms(L, []))
+    @test is_isometric(lattice_with_forms(L, []), lattice_with_forms(L, []);
+                       algorithm = :partition_backtrack)
+    @test is_isometric_with_isometry(lattice_with_forms(L, []),
+                                    lattice_with_forms(L, []))[1]
+    N = rescale(L, -1)
+    @test automorphism_group_order(lattice_with_forms(N, [H])) ==
+          automorphism_group_order(A)
+    @test !is_isometric(A, lattice_with_forms(N, [H]))
+    Z = constructor(F, []; gram = identity_matrix(F, 3))
+    ZF = lattice_with_forms(Z, [identity_matrix(F, 3)]; ambient = true)
+    @test automorphism_group_order(ZF) == 1
+    @test automorphism_group_generators(ZF) == [identity_matrix(F, 3)]
+    @test automorphism_group_generators(ZF; ambient_representation = false) ==
+          [identity_matrix(F, 0)]
+    @test is_isometric_with_isometry(ZF, ZF) == (true, zero_matrix(F, 0, 0))
+    for (X, Y) in ((A, ZF), (ZF, A))
+      @test is_isometric_with_isometry(X, Y) == (false, zero_matrix(F, 0, 0))
+    end
+    I = constructor(F; gram = diagonal_matrix(F, [1, -1]))
+    IF = lattice_with_forms(I, [H])
+    @test_throws ArgumentError automorphism_group_order(IF)
+    @test_throws ArgumentError is_isometric(IF, IF)
+  end
+
+  O = maximal_order(E)
+  I = ideal(O, 2, b + 1)
+  B = matrix(E, [1 b; 0 1])
+  L = hermitian_lattice(E, pseudo_matrix(B, [I, ideal(O, 1)]))
+  invol = involution(L)
+  H = matrix(E, [0 b; 1 0])
+  A = lattice_with_forms(L, [H]; ambient = true)
+  B = basis_matrix_of_rational_span(L)
+  C = lattice_with_forms(L, [B * H * map_entries(invol, transpose(B))])
+  fl, T = is_isometric_with_isometry(A, C)
+  @test fl
+  @test T * C.forms[1] * map_entries(invol, transpose(T)) == A.forms[1]
+  @test automorphism_group_order(A) == automorphism_group_order(C)
+  gs = automorphism_group_generators(A; ambient_representation = false)
+  ideals = coefficient_ideals(L)
+  @test all(g[i, j] in ideals[j] * inv(ideals[i])
+            for g in gs for i in 1:2 for j in 1:2)
+
+  L = quadratic_lattice(K; gram = identity_matrix(K, 2))
+  M = hermitian_lattice(E; gram = identity_matrix(E, 2))
+  @test_throws ArgumentError is_isometric(lattice_with_forms(L, [QQ[1 0; 0 2]]),
+                                        lattice_with_forms(M, [QQ[1 0; 0 2]]))
+end
