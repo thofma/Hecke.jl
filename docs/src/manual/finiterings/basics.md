@@ -1,9 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
-
 # Basics
 
 Finite rings and their elements implement the ring interface.

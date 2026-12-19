@@ -1,7 +1,3 @@
-```@meta
-CurrentModule = Hecke
-DocTestSetup = Hecke.doctestsetup()
-```
 # Getting started
 
 To use Hecke, a julia version of 1.0 is necessary (the latest stable julia version will do).

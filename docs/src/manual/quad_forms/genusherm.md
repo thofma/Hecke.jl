@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # Genera for hermitian lattices
 
 ## Local genus symbols
