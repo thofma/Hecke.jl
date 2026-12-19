@@ -72,6 +72,7 @@ export K1_generators
 export KInftyElem
 export KInftyRing
 export KodairaSymbol
+export LatticeWithForms
 export MSet
 export Map
 export MapFromFunc
@@ -680,6 +681,7 @@ export lattice_automorphism_group_order
 export lattice_database
 export lattice_in_same_ambient_space
 export lattice_name
+export lattice_with_forms
 export lattice_with_local_conditions
 export lcm
 export leading_coefficient
