@@ -831,24 +831,65 @@ function prime_dec_nonindex(O::GenOrd{S, T}, p::RingElem; degree_limit::Int, low
   return result
 end
 
+# Helper for _valuation_anti_uniformizer: divides every entry of M by c in place.
+# Return false as soon as an entry is not divisible by c and true otherwise
+function _divexact_entries!(M::MatElem{T}, c::T) where {T <: RingElem}
+  for i in 1:nrows(M), j in 1:ncols(M)
+    fl, q = divides(M[i, j], c)
+    fl || return false
+    M[i, j] = q
+  end
+  return true
+end
+
+# This is an algorithm from Section 4.8.3 of [Coh93].
+# We assume P has a P-normal two-element presentation, in an order that is maximal at P.
+function _valuation_anti_uniformizer(A::GenOrdIdl{S, T}, P::GenOrdIdl{S, T}) where {S, T}
+  O = order(A)
+  K = field(O)
+
+  p = minimum(P; copy = false)
+
+  # From the multiplicativity of the norm: f(P) * v_P(A) <= v_P( N(A) )
+  #   so we get the bound v_P(A) <= V
+  V = div(valuation(norm(A; copy = false), p), inertia_degree(P))
+  iszero(V) && return 0
+  q = p^(V + 1)
+
+  # For an anti-uniformizer a, we write a = beta / p.
+  # v_P(A) is the largest k with a^k * A in O, which is the largest k with
+  #   a^k * b in O for every row b of the basis matrix of A
+  # We are multiplying rows by beta and divide by p while possible
+  anum = K(O(p)) * anti_uniformizer(P)
+  beta = mod(O(anum), p)
+
+  Rb = representation_matrix(beta)
+  M = map_entries(c -> mod(c, q), basis_matrix(A; copy = false))
+
+  for k in 0:V-1
+    M = M * Rb
+    _divexact_entries!(M, p) || return k
+    # Note that the valuation of elements of q*O = p^(V + 1 - k) * O is
+    #   at least V + 1 - k > v_P(a^k * A), so the minimum valuation does not change
+    q = divexact(q, p)
+    map_entries!(c -> mod(c, q), M, M)
+  end
+  return V
+end
+
 function Hecke.valuation(A::GenOrdIdl{S, T}, p::GenOrdIdl{S, T}) where {S, T}
   @req !is_zero(A) "A is zero"
+  @req order(A) === order(p) "Ideals must belong to the same order"
 
-  O = order(A)
+  if has_2_elem_normal(p) && is_prime(p)
+    return _valuation_anti_uniformizer(A, p)
+  end
+
   e = 0
-  if has_2_elem_normal(p)
-    beta = Hecke.numerator(inv(O.F(_gen_two(p))), O)
-    newA = fractional_ideal(beta*A, _gen_one(p))
-    while is_integral(newA)
-      e += 1
-      newA = fractional_ideal(numerator(beta*newA; copy = false), _gen_one(p))
-    end
-  else
-    newA = Hecke.colon(A,p)
-    while is_integral(newA)
-      e+=1
-      newA = Hecke.colon(newA,fractional_ideal(p))
-    end
+  newA = Hecke.colon(A,p)
+  while is_integral(newA)
+    e += 1
+    newA = Hecke.colon(newA,fractional_ideal(p))
   end
   return e
 end
