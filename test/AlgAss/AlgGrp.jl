@@ -352,6 +352,21 @@
       "-2*e([1, 0]) + 1//2*e([1, 1])"
   end
 
+  let
+    # Elements of multiplicative groups print without e(...)
+    S = SymmetricGroup(3)
+    s, t = S([2, 1, 3]), S([2, 3, 1])
+    for sparse in [false, true]
+      A = group_algebra(QQ, S; sparse, cached = false)
+      @test sprint(show, zero(A)) == "0"
+      @test sprint(show, one(A)) == "()"
+      @test sprint(show, 2*A(s) - A(t)) == "2*(1,2) - (1,2,3)"
+      Ax, x = polynomial_ring(A, :x; cached = false)
+      @test sprint(show, (A(s) + A(t))*x - A(s)) ==
+        "((1,2) + (1,2,3))*x - (1,2)"
+    end
+  end
+
   # Sparse group algebras of infinite groups whose elements are mutable.
   @testset "Sparse, infinite group" begin
     G = abelian_group([0, 0, 0])
