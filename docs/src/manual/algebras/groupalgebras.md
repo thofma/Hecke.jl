@@ -20,8 +20,7 @@ group_algebra(::Field, ::Group)
 
 Given a group algebra `A` and an element of a group `g`, the corresponding group algebra element
 can be constructed using the syntax `A(g)`. Elements are printed as linear
-combinations of group elements. Elements `g` of additive groups are written as
-`e(g)`, to distinguish e.g. the identity `e(0)` from the zero element `0`.
+combinations `c*e(g)` of the basis elements `e(g)`.
 
 ```jldoctest grpalgex1
 julia> G = abelian_group([2, 2]); a = G([0, 1]);

@@ -984,16 +984,13 @@ function show(io::IO, a::GroupAlgebraElem)
   AbstractAlgebra.show_via_expressify(io, a; context = io)
 end
 
-# Elements of additive groups are written as `e(g)`, so that e.g. the identity
-# `e(0)` is distinguishable from the zero element.
+# Elements are written as sums of `c*e(g)`, so that e.g. the identity `e(0)` of
+# an additive group is distinguishable from the zero element.
 function AbstractAlgebra.expressify(a::GroupAlgebraElem; context = nothing)
   gcontext = IOContext(something(context, devnull), :compact => true)
   sum = Expr(:call, :+)
   for (c, g) in coefficients_and_support(a)
-    eg = AbstractAlgebra.expressify(g; context = gcontext)
-    if g isa AbstractAlgebra.AdditiveGroupElem
-      eg = Expr(:call, :e, eg)
-    end
+    eg = Expr(:call, :e, AbstractAlgebra.expressify(g; context = gcontext))
     push!(sum.args, Expr(:call, :*, AbstractAlgebra.expressify(c; context), eg))
   end
   return sum
