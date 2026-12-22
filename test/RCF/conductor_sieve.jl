@@ -330,13 +330,19 @@
               [typemax(Int), typemax(Int)])
       @test_throws ArgumentError Hecke.conductors_iterator(Q, a, 1)
     end
-    P = only(prime_decomposition(Q, 3))[1]
+    P3 = only(prime_decomposition(Q, 3))[1]
     @test isempty(Hecke.conductors_iterator(Q, [3], 0))
-    @test (1, Dict(P => 2)) in Hecke.conductors_iterator(Q, [3], 81)
-    @test !((1, Dict(P => 2)) in Hecke.conductors_iterator(Q, [3], 80))
-    P = only(prime_decomposition(Q, 2))[1]
-    @test (1, Dict(P => 4)) in Hecke.conductors_iterator(Q, [4], 256)
-    @test !((1, Dict(P => 4)) in Hecke.conductors_iterator(Q, [4], 255))
+    @test (1, Dict(P3 => 2)) in Hecke.conductors_iterator(Q, [3], 81)
+    @test !((1, Dict(P3 => 2)) in Hecke.conductors_iterator(Q, [3], 80))
+    P2 = only(prime_decomposition(Q, 2))[1]
+    @test (1, Dict(P2 => 4)) in Hecke.conductors_iterator(Q, [4], 256)
+    @test !((1, Dict(P2 => 4)) in Hecke.conductors_iterator(Q, [4], 255))
+
+    # Both primes ramify wildly, and 3 also admits tame inertia.
+    target = (3, Dict(P2 => 2, P3 => 2))
+    bound = ZZ(2)^6 * ZZ(3)^8
+    @test count(==(target), Hecke.conductors_iterator(Q, [6], bound)) == 1
+    @test !(target in Hecke.conductors_iterator(Q, [6], bound - 1))
 
     O = maximal_order(fields[2])
     P = only(prime_decomposition(O, 2))[1]

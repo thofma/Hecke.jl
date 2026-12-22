@@ -403,9 +403,10 @@ end
                         bound::IntegerUnion, tame::Bool = false;
                         unramified_outside = ZZRingElem[])
 
-Return an iterator over conductor candidates for abelian extensions with
-invariants `a` in Smith normal form and relative discriminant norm at most
-`bound`. Assume that `O` is maximal and `nf(O)` is normal.
+Return an iterator over conductor candidates for abelian extensions $L/K$
+with invariants `a` in Smith normal form and relative discriminant norm at
+most `bound`. Here `K = nf(O)`. Assume that `O` is maximal and that both
+$K/\mathbf{Q}$ and $L/\mathbf{Q}$ are normal.
 
 Each candidate is a pair consisting of the squarefree tame part and a
 dictionary of wild conductor exponents. Set `tame = true` to omit wild
