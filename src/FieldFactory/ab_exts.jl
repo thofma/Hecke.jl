@@ -176,15 +176,10 @@ function abelian_normal_extensions(K::AbsSimpleNumField, gtype::Vector{Int}, abs
   cgrp = !is_coprime(n, order(Cl))
   AbstractAlgebra.allow_cache!(mCl)
 
-  #Getting conductors
-  l_conductors = conductors(O, gtype, bound, tame)
-  @vprintln :AbExt 1 "Number of conductors: $(length(l_conductors))"
-
+  conds = conductors_iterator(O, gtype, bound, tame)
   ctx = rayclassgrp_ctx(O, expo)
-  #Now, the big loop
-  for (i, k) in enumerate(l_conductors)
-    @vprintln :AbExt 1 "Conductor: $k"
-    @vprintln :AbExt 1 "Left: $(length(l_conductors) - i)"
+  for (i, k) in enumerate(conds)
+    @vprintln :AbExt 1 "Conductor $i: $k"
     r, mr = ray_class_group_quo(O, k[1], k[2], inf_plc, ctx)
     if !has_quotient(r, gtype)
       continue
