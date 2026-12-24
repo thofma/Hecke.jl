@@ -236,9 +236,9 @@ end
 Direct factorisation over a number field, using either Zassenhaus' approach
 with the potentially exponential recombination or a van Hoeij like approach using LLL.
 The decision is based on the number of local factors.
-If `split_roots` is set and the polynomial has linear factors modulo every
-prime tried, its roots are computed first and only the remaining factor is
-passed to the recombination.
+If `split_roots` is set, van Hoeij's approach is chosen and the polynomial
+has linear factors modulo every prime tried, its roots are computed first and
+only the remaining factor is passed to the recombination.
 """
 function factor_new(f::PolyRingElem{AbsSimpleNumFieldElem}; split_roots::Bool = true)
   k = base_ring(f)
@@ -309,11 +309,14 @@ function factor_new(f::PolyRingElem{AbsSimpleNumFieldElem}; split_roots::Bool = 
     end
   end
   @vprintln :PolyFactor 1 "possible degrees: $s"
+  use_zassenhaus = br < 5 #TODO calibrate, the 5 is random...
 
-  # Hensel lifting of roots needs far less precision than the recombination,
-  # which pays for every local factor.
+  # Hensel lifting of roots needs far less precision than van Hoeij, which
+  # pays for every local factor; Zassenhaus with few local factors is cheaper
+  # than finding the roots.
   # roots falls back to factor for a defining polynomial that is not nice.
-  if split_roots && max_roots > 0 && is_defining_polynomial_nice(k)
+  if split_roots && !use_zassenhaus && max_roots > 0 &&
+      is_defining_polynomial_nice(k)
     rts = roots(forig; max_roots = max_roots, is_squarefree = true)
     if !isempty(rts)
       @vprintln :PolyFactor 1 "splitting off $(length(rts)) linear factors"
@@ -324,14 +327,11 @@ function factor_new(f::PolyRingElem{AbsSimpleNumFieldElem}; split_roots::Bool = 
         return lin
       end
       rest *= inv(leading_coefficient(rest))
-      if degree(rest) < degree(k)
-        return vcat(lin, factor_trager(rest))
-      end
       return vcat(lin, factor_new(rest; split_roots = false))
     end
   end
 
-  if br < 5 #TODO calibrate, the 5 is random...
+  if use_zassenhaus
     return zassenhaus(f, bp, degset = s)
   else
     return van_hoeij(f, bp)
