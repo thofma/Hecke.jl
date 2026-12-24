@@ -140,6 +140,21 @@
     @test norm(discriminant(field)) == 729
   end
 
+  @testset "Wild normal extensions" begin
+    # Q(zeta_8) over Q(i) is wild at 2 and has absolute discriminant 256.
+    K, = quadratic_field(-1)
+    O = maximal_order(K)
+    P = only(prime_decomposition(O, 2))[1]
+    fields = abelian_normal_extensions(K, [2], ZZ(256))
+    @test sort!([discriminant(C, QQ) for C in fields]) == [144, 256]
+    C = only(filter(C -> discriminant(C, QQ) == 256, fields))
+    @test conductor(C)[1] == P^4
+    for fields in (abelian_normal_extensions(K, [2], ZZ(255)),
+                   abelian_normal_extensions(K, [2], ZZ(256); tame = true))
+      @test [discriminant(C, QQ) for C in fields] == [144]
+    end
+  end
+
   @testset "Cyclic sextic discriminants" begin
     # Complete LMFDB list of C6 fields over Q with absolute discriminant <= 10^6.
     # https://www.lmfdb.org/NumberField/?galois_group=6T1
