@@ -312,6 +312,71 @@
           [(1, ZZ(1)), (5, ZZ(625))]
   end
 
+  @testset "Normal conductor iterator" begin
+    # Compare candidate sets and check local choices at their weight bounds.
+    fields = [rationals_as_number_field()[1], quadratic_field(5)[1],
+              cyclotomic_field(12)[1]]
+    for K in fields, a in ([2], [3], [4], [6], [2, 6]),
+        bound in (1, 64, 1000, 10000), tame in (false, true)
+      O = maximal_order(K)
+      expected = Hecke.conductors(O, a, ZZ(bound), tame)
+      values = collect(Hecke.conductors_iterator(O, a, bound, tame))
+      @test Set(values) == Set(expected)
+      @test length(values) == length(expected)
+    end
+
+    Q = maximal_order(fields[1])
+    for a in (Int[], [1], [0, 2], [-2, 2], [1, 2], [2, 3], [6, 2],
+              [typemax(Int), typemax(Int)])
+      @test_throws ArgumentError Hecke.conductors_iterator(Q, a, 1)
+    end
+    P3 = only(prime_decomposition(Q, 3))[1]
+    @test isempty(Hecke.conductors_iterator(Q, [3], 0))
+    @test (1, Dict(P3 => 2)) in Hecke.conductors_iterator(Q, [3], 81)
+    @test !((1, Dict(P3 => 2)) in Hecke.conductors_iterator(Q, [3], 80))
+    P2 = only(prime_decomposition(Q, 2))[1]
+    @test (1, Dict(P2 => 4)) in Hecke.conductors_iterator(Q, [4], 256)
+    @test !((1, Dict(P2 => 4)) in Hecke.conductors_iterator(Q, [4], 255))
+
+    # Both primes ramify wildly, and 3 also admits tame inertia.
+    target = (3, Dict(P2 => 2, P3 => 2))
+    bound = ZZ(2)^6 * ZZ(3)^8
+    @test count(==(target), Hecke.conductors_iterator(Q, [6], bound)) == 1
+    @test !(target in Hecke.conductors_iterator(Q, [6], bound - 1))
+
+    O = maximal_order(fields[2])
+    P = only(prime_decomposition(O, 2))[1]
+    target = (14, Dict(P => 2))
+    bound = ZZ(4)^6 * ZZ(7)^6
+    for allowed in ([2, 7], [2], [7])
+      values = collect(Hecke.conductors_iterator(O, [6], bound;
+                                                unramified_outside = allowed))
+      @test (target in values) == (length(allowed) == 2)
+      @test all(c -> all(p -> p in allowed, prime_divisors(c[1])) &&
+                     all(P -> minimum(P) in allowed, keys(c[2])), values)
+    end
+    @test !(target in Hecke.conductors_iterator(O, [6], bound - 1))
+    @test !(target in Hecke.conductors_iterator(O, [6], bound, true))
+
+    # Preserve the weight used by the eager merge for noncyclic groups.
+    bound = ZZ(5)^3 * ZZ(9)^6
+    target = (15, Dict{Hecke.AbsSimpleNumFieldOrderIdeal, Int}())
+    @test target in Hecke.conductors_iterator(O, [2, 6], bound, true)
+    @test !(target in Hecke.conductors_iterator(O, [2, 6], bound - 1, true))
+
+    O = maximal_order(quadratic_field(17)[1])
+    it = Hecke.conductors_iterator(O, [2], 16)
+    _, s = iterate(it)
+    _, t = iterate(it)
+    x, s = iterate(it, s)
+    y, t = iterate(it, t)
+    @test x == y == (1, Dict(P => 2 for (P, _) in prime_decomposition(O, 2)))
+    empty!(x[2])
+    @test length(y[2]) == 2
+    @test iterate(it, s)[1] == iterate(it, t)[1]
+    @test first(Hecke.conductors_iterator(O, [2], typemax(Int))) == (1, empty(y[2]))
+  end
+
   @testset "abelian extensions && related examples" begin
 
     Qx, x = polynomial_ring(QQ, "x")

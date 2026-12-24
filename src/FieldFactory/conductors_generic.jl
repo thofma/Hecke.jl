@@ -361,6 +361,167 @@ function conductors_tame(O::AbsSimpleNumFieldOrder, n::Int, bound::ZZRingElem; u
   return final_list
 end
 
+function _wild_conductor_exponent_bound(n::Int, expo::Int, q::ZZRingElem,
+    sq::ZZRingElem, r::Int, bound::ZZRingElem)
+  v = valuation(expo, q)
+  qv = q^v
+  # Bound the discriminant valuation in the cyclic subextension of degree q^v.
+  # Sircana's thesis, Lemmas 1.37-1.39 and Proposition 1.40.
+  obound = flog(iroot(bound, Int(divexact(n, qv))), sq)
+  nbound = qv + r*v*qv - 1
+  bound_max_exp = div(min(nbound, obound), (q - 1)*q^(v - 1))
+
+  # Bound from the ramification groups.
+  ram_groups_bound = div(r*qv, q - 1) - divexact(qv - q, q - 1) + v
+  return min(ram_groups_bound, bound_max_exp)
+end
+
+struct _ConductorPrimeOptions
+  # Rational prime if tame inertia is possible, otherwise 1.
+  tame_factor::Int
+  # All prime ideals above this prime receive the chosen wild exponent.
+  primes::Vector{AbsSimpleNumFieldOrderIdeal}
+  # Pairs of conductor exponent and pruning weight. Exponent 0 skips the
+  # prime, exponent 1 is tame, and larger exponents are wild.
+  choices::Vector{Tuple{Int, ZZRingElem}}
+end
+
+# Sieve the part coprime to the group order. For each candidate, traverse the
+# choices at primes dividing the order depth first, pruning by the product of
+# the weights as in conductors. Build the wild exponent dictionary only when
+# yielding a candidate.
+struct ConductorsIterator{F}
+  tame::TameConductorsIterator{F}
+  # Local conductor exponents and weights at primes dividing the group order.
+  # Keep one entry per rational prime with a nonzero admissible exponent.
+  prime_options::Vector{_ConductorPrimeOptions}
+  bound::ZZRingElem
+end
+
+@doc raw"""
+    conductors_iterator(O::AbsSimpleNumFieldOrder, a::Vector{Int},
+                        bound::IntegerUnion, tame::Bool = false;
+                        unramified_outside = ZZRingElem[])
+
+Return an iterator over conductor candidates for abelian extensions $L/K$
+with invariants `a` in Smith normal form and relative discriminant norm at
+most `bound`. Here `K = nf(O)`. Assume that `O` is maximal and that both
+$K/\mathbf{Q}$ and $L/\mathbf{Q}$ are normal.
+
+Each candidate is a pair consisting of the squarefree tame part and a
+dictionary of wild conductor exponents. Set `tame = true` to omit wild
+choices. A nonempty `unramified_outside` restricts the rational primes.
+"""
+function conductors_iterator(O::AbsSimpleNumFieldOrder, a::Vector{Int},
+    bound::IntegerUnion, tame::Bool = false;
+    unramified_outside::AbstractVector{<:IntegerUnion} = ZZRingElem[])
+  @req !isempty(a) && last(a) >= 2 "The group exponent must be at least 2"
+  @req all(>(0), a) && _issnf(a) "The group invariants must be positive and in Smith normal form"
+  @req bound >= 0 "The bound must be nonnegative"
+  B = ZZ(bound)
+  group_order = prod(ZZ, a)
+  @req fits(Int, group_order) "The group order must fit in Int"
+  n = Int(group_order)
+  expo = last(a)
+  tame_it = conductors_tame_iterator(O, expo, iroot(B, divexact(n, expo));
+                                    unramified_outside)
+
+  # Store the choices at each prime dividing n. Combine them during iteration.
+  prime_options = _ConductorPrimeOptions[]
+  for p in prime_divisors(expo)
+    if p > B || (!isempty(unramified_outside) && !(p in unramified_outside))
+      continue
+    end
+    lp = prime_decomposition(O, p)
+    P, r = first(lp)
+    pp = ZZ(p)
+    sq = pp^divexact(degree(O), r)
+    limit = flog(B, sq)
+    iszero(limit) && continue
+
+    # A wild choice also carries the tame factor when tame inertia is possible.
+    h = gcd(norm(P, copy = false) - 1, expo)
+    tame_factor = isone(h) ? 1 : p
+    choices = Tuple{Int, ZZRingElem}[(0, ZZ(1))]
+    if !isone(h)
+      k = Int(minimum(prime_divisors(h)))
+      e = (k - 1)*divexact(n, k)
+      if e <= limit
+        push!(choices, (1, sq^e))
+      end
+    end
+    if !tame
+      e = (p - 1)*divexact(n, p)
+      max_exp = min(div(limit, e),
+                    _wild_conductor_exponent_bound(n, expo, pp, sq, r, B))
+      for i in 2:Int(max_exp)
+        push!(choices, (i, sq^(i*e)))
+      end
+    end
+    if length(choices) > 1
+      push!(prime_options, _ConductorPrimeOptions(tame_factor, first.(lp), choices))
+    end
+  end
+  return ConductorsIterator(tame_it, prime_options, B)
+end
+
+Base.IteratorSize(::Type{<:ConductorsIterator}) = Base.SizeUnknown()
+Base.eltype(::Type{<:ConductorsIterator}) =
+  Tuple{Int, Dict{AbsSimpleNumFieldOrderIdeal, Int}}
+
+function Base.iterate(it::ConductorsIterator)
+  next = iterate(it.tame)
+  next === nothing && return nothing
+  (m, w), tame_state = next
+  # Use the same tame weight as the final merge in conductors.
+  stack = Tuple{Int, ZZRingElem}[(1, div(it.bound, w))]
+  return iterate(it, (m, tame_state, stack))
+end
+
+function Base.iterate(it::ConductorsIterator, state)
+  m, tame_state, stack = state
+  while true
+    if isempty(stack)
+      next = iterate(it.tame, tame_state)
+      next === nothing && return nothing
+      (m, w), tame_state = next
+      push!(stack, (1, div(it.bound, w)))
+    end
+
+    # Each frame stores the next choice and the budget at its depth.
+    depth = length(stack)
+    if depth > length(it.prime_options)
+      pop!(stack)
+      conductor = m
+      wild = Dict{AbsSimpleNumFieldOrderIdeal, Int}()
+      for i in eachindex(it.prime_options)
+        local_options = it.prime_options[i]
+        e, _ = local_options.choices[stack[i][1] - 1]
+        iszero(e) && continue
+        conductor = Base.checked_mul(conductor, local_options.tame_factor)
+        if e > 1
+          for P in local_options.primes
+            wild[P] = e
+          end
+        end
+      end
+      return (conductor, wild), (m, tame_state, stack)
+    end
+
+    choice, budget = last(stack)
+    choices = it.prime_options[depth].choices
+    if choice > length(choices)
+      pop!(stack)
+      continue
+    end
+    _, w = choices[choice]
+    stack[depth] = (choice + 1, budget)
+    if w <= budget
+      push!(stack, (1, div(budget, w)))
+    end
+  end
+end
+
 function conductors(O::AbsSimpleNumFieldOrder, a::Vector{Int}, bound::ZZRingElem, tame::Bool=false; unramified_outside::Vector{ZZRingElem} = ZZRingElem[])
 
   #Careful: I am assuming that a is in snf!
@@ -418,27 +579,7 @@ function conductors(O::AbsSimpleNumFieldOrder, a::Vector{Int}, bound::ZZRingElem
       Consequently, we get
         v_p(m)<= (q*ap)/(h_(m,C)*(q-1))
     =#
-    v = valuation(expo, q)
-    # First, we compute the bound coming from the bound on the discriminant
-    boundsubext = iroot(bound, Int(divexact(n, q^v))) #The bound on the norm of the discriminant on the subextension
-                                                     # of order q^v
-    #Bound coming from the bound on the discriminant
-    obound = ZZRingElem(flog(boundsubext, sq))
-
-    #Bound coming from the analysis on the different in a local extension
-    nbound = q^v + lp[1][2] * v * q^v - 1
-
-    bound_max_ap = min(nbound, obound)  #bound on ap
-    bound_max_exp = div(bound_max_ap, (q-1)*q^(v-1)) #bound on the exponent in the conductor
-
-    #Ramification groups bound
-    max_nontrivial_ramification_group = div(lp[1][2]*(q^v), q-1)
-    if v > 1
-      ram_groups_bound = max_nontrivial_ramification_group - sum(q^i for i = 1:v-1) + v
-    else
-      ram_groups_bound = max_nontrivial_ramification_group + 1
-    end
-    bound_max_exp = min(ram_groups_bound, bound_max_exp)
+    bound_max_exp = _wild_conductor_exponent_bound(n, expo, q, sq, lp[1][2], bound)
 
     for i=2:bound_max_exp
       d1=Dict{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}, Int}()
