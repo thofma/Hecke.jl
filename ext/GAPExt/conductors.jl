@@ -70,7 +70,7 @@ end
 #
 ################################################################################
 
-function _conductors_using_cocycles(F::FieldsTower, st::Vector{Int}, l_cond::Vector)
+function _conductors_using_cocycles(F::FieldsTower, st::Vector{Int}, l_cond)
   lp = ramified_primes(F)
   auts = automorphism_list(F.field, copy = false)
   projections = F.projections_for_conductors
@@ -125,9 +125,7 @@ function _conductors_using_cocycles(F::FieldsTower, st::Vector{Int}, l_cond::Vec
     cant_ramify[s] = not_ramify_here
   end
   #Now, we use what we found.
-  l_new = typeof(l_cond)()
-  for i = 1:length(l_cond)
-    tp, wp = l_cond[i]
+  return Iterators.filter(l_cond) do (tp, wp)
     satisfies_emb = trues(length(projections))
     for j = 1:length(projections)
       possible_emb = true
@@ -186,20 +184,17 @@ function _conductors_using_cocycles(F::FieldsTower, st::Vector{Int}, l_cond::Vec
         break
       end
     end
-    if any(satisfies_emb)
-      push!(l_new, l_cond[i])
-    end
+    return any(satisfies_emb)
   end
-  return l_new
 end
 
 function conductors_with_restrictions(F::FieldsTower, st::Vector{Int}, IdG::GAP.GapObj, bound::ZZRingElem; unramified_outside::Vector{ZZRingElem} = ZZRingElem[])
 
   O = maximal_order(F)
-  l_cond = Hecke.conductors(O, st, bound, unramified_outside = unramified_outside)
+  l_cond = Hecke.conductors_iterator(O, st, bound, unramified_outside = unramified_outside)
   G = GAP.Globals.SmallGroup(IdG)
   new_conds = _conductors_using_cocycles(F, st, l_cond)
-  if length(st) != 1 || !is_prime(st[1]) || isempty(new_conds)
+  if length(st) != 1 || !is_prime(st[1])
     return new_conds
   end
   #If the extension is cyclic, I take care of the discriminant being a square or not for the wild ramification
@@ -213,11 +208,14 @@ function conductors_with_restrictions(F::FieldsTower, st::Vector{Int}, IdG::GAP.
     if is_square && is_square_disc_base_field
       return new_conds
     elseif is_square
-      return typeof(new_conds)()
+      return eltype(new_conds)[]
     else
       return new_conds
     end
   end
+  # The tame discriminant check below uses the prime support of the whole list.
+  new_conds = collect(new_conds)
+  isempty(new_conds) && return new_conds
   #Now, p must be 2.
   if is_square && is_square_disc_base_field
     #Only the even exponents are allowed!
