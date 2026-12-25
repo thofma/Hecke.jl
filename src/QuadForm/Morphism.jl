@@ -2224,6 +2224,142 @@ end
 
 ################################################################################
 #
+#  Several forms
+#
+################################################################################
+
+# Scale the k-th forms of G and H by a common positive rational number, so that
+# they become integral and primitive together; this changes no isometry.
+function _integral_forms(G::Vector{QQMatrix}, H::Vector{QQMatrix})
+  @req length(G) == length(H) "The lists must have the same length"
+  GZ = ZZMatrix[]
+  HZ = ZZMatrix[]
+  for (g, h) in zip(G, H)
+    d = lcm(denominator(g), denominator(h))
+    gZ = change_base_ring(ZZ, d * g)
+    hZ = change_base_ring(ZZ, d * h)
+    c = gcd(content(gZ), content(hZ))
+    if !iszero(c)
+      gZ = divexact(gZ, c)
+      hZ = divexact(hZ, c)
+    end
+    push!(GZ, gZ)
+    push!(HZ, hZ)
+  end
+  return GZ, HZ
+end
+
+function _integral_forms(G::Vector{QQMatrix})
+  GZ = ZZMatrix[]
+  for g in G
+    gZ = change_base_ring(ZZ, denominator(g) * g)
+    c = content(gZ)
+    push!(GZ, iszero(c) ? gZ : divexact(gZ, c))
+  end
+  return GZ
+end
+
+# The search of [PS97](@cite) for integral forms G[1], ..., G[r] of the same
+# size, the first symmetric and positive definite, the others arbitrary
+# (Section 9(2) and 9(3) there). The callers check these conditions.
+
+# Return generators and the order of the group of all g in GL_n(ZZ) with
+# g * G[k] * g^t == G[k] for all k.
+function _automorphisms_of_forms(G::Vector{ZZMatrix}; depth::Int,
+                                 bacher_depth::Int, algorithm::Symbol)
+  if iszero(nrows(G[1]))
+    return ZZMatrix[identity_matrix(ZZ, 0)], one(ZZ)
+  end
+  # The search enumerates the short vectors of the first form, so make it
+  # small (Section 10(1) of [PS97](@cite)).
+  _, T = lll_gram_with_transform(G[1])
+  Ttr = transpose(T)
+  Gred = ZZMatrix[T * g * Ttr for g in G]
+  if algorithm == :partition_backtrack
+    gens, order = LatticePartitionBacktrack.automorphism_group(Gred)
+  else
+    C = ZLatAutoCtx(Gred)
+    fl, Csmall = try_init_small(C; depth, bacher_depth)
+    if fl
+      auto(Csmall)
+      _gens, order = _get_generators(Csmall)
+      gens = ZZMatrix[matrix(ZZ, g) for g in _gens]
+    else
+      init(C; depth, bacher_depth)
+      auto(C)
+      gens, order = _get_generators(C)
+    end
+  end
+  Tinv = inv(T)
+  for i in eachindex(gens)
+    gens[i] = Tinv * gens[i] * T
+  end
+  @hassert :Lattice 1 all(g * G[k] * transpose(g) == G[k]
+                         for g in gens, k in 1:length(G))
+  return gens, order
+end
+
+# Return whether there is T in GL_n(ZZ) with T * H[k] * T^t == G[k] for all k,
+# and such a T; H must have the length of G and its first form must be
+# symmetric and positive definite as well. If `choose_side` is set, the search
+# starts from the side whose reduced first form has the smaller largest
+# diagonal entry, since it enumerates the vectors up to that entry on both
+# sides.
+function _isometry_of_forms(G::Vector{ZZMatrix}, H::Vector{ZZMatrix};
+                            depth::Int, bacher_depth::Int, algorithm::Symbol,
+                            choose_side::Bool = false,
+                            check_invariants::Bool = true)
+  if nrows(G[1]) != nrows(H[1])
+    return false, zero_matrix(ZZ, 0, 0)
+  end
+  if check_invariants
+    for k in eachindex(G, H)
+      if is_symmetric(G[k]) != is_symmetric(H[k]) || det(G[k]) != det(H[k])
+        return false, zero_matrix(ZZ, 0, 0)
+      end
+    end
+  end
+  if iszero(nrows(G[1]))
+    return true, zero_matrix(ZZ, 0, 0)
+  end
+  _, TG = lll_gram_with_transform(G[1])
+  _, TH = lll_gram_with_transform(H[1])
+  TGtr = transpose(TG)
+  THtr = transpose(TH)
+  Gred = ZZMatrix[TG * g * TGtr for g in G]
+  Hred = ZZMatrix[TH * h * THtr for h in H]
+  if choose_side && maximum(diagonal(Hred[1])) < maximum(diagonal(Gred[1]))
+    # T * G[k] * T^t == H[k], so inv(T) is an isometry the other way
+    fl, T = _isometry_of_reduced_forms(Hred, Gred; depth, bacher_depth, algorithm)
+    fl && (T = inv(T))
+  else
+    fl, T = _isometry_of_reduced_forms(Gred, Hred; depth, bacher_depth, algorithm)
+  end
+  if !fl
+    return false, zero_matrix(ZZ, 0, 0)
+  end
+  T = inv(TG) * T * TH
+  @hassert :Lattice 1 all(T * H[k] * transpose(T) == G[k] for k in 1:length(G))
+  return true, T
+end
+
+function _isometry_of_reduced_forms(G::Vector{ZZMatrix}, H::Vector{ZZMatrix};
+                                    depth::Int, bacher_depth::Int,
+                                    algorithm::Symbol)
+  if algorithm == :partition_backtrack
+    return LatticePartitionBacktrack.isometry(G, H)
+  end
+  fl, CG, CH = _try_iso_setup_small(G, H; depth, bacher_depth)
+  if fl
+    b, T = isometry(CG, CH)
+    return b, matrix(ZZ, T)
+  end
+  CG, CH = _iso_setup(G, H; depth, bacher_depth)
+  return isometry(CG, CH)
+end
+
+################################################################################
+#
 #  Rewrite
 #
 ################################################################################
