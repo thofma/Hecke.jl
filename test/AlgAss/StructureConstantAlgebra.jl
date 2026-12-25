@@ -286,7 +286,7 @@ end
     @testset "$name" for (name, M) in cases
       A = structure_constant_algebra(base_ring(M), multiplication_table(M);
                                      check = false)
-      idempotents = Hecke._primitive_idempotents(A)
+      idempotents = primitive_idempotents(A)
       @test length(idempotents) == 2
       e, f = idempotents
       # Any nontrivial idempotent in M_2(D) is primitive.
@@ -296,7 +296,7 @@ end
 
     @testset "Division algebra" begin
       S, _ = Hecke.StructureConstantAlgebra(H)
-      @test Hecke._primitive_idempotents(S) == [one(S)]
+      @test primitive_idempotents(S) == [one(S)]
       @test_throws "No nontrivial idempotent found in the basis search" begin
         Hecke._find_non_trivial_idempotent_from_basis(S)
       end
@@ -315,20 +315,19 @@ end
                             QQ[0 0 0; 0 1 1; 0 0 0],
                             QQ[0 0 1; 0 0 0; 0 0 1],
                             e12, e13, e23]; is_basis = true)
-    B, _ = StructureConstantAlgebra(T)
-
     K = GF(2)
     _, t = polynomial_ring(K, "t")
     D = structure_constant_algebra((t^2 + t + 1)^2)
     C, _ = StructureConstantAlgebra(matrix_algebra(K, D, 2))
-    @test Hecke._primitive_idempotents(D) == [one(D)]
-    @test isempty(Hecke._primitive_idempotents(zero_algebra(K)))
+    @test primitive_idempotents(D) == [one(D)]
+    @test isempty(primitive_idempotents(zero_algebra(K)))
 
-    cases = (("Polynomial quotient", A, 2), ("Triangular", B, 3),
+    cases = (("Polynomial quotient", A, 2), ("Triangular", T, 3),
              ("Matrix quotient over a larger center", C, 2))
     @testset "$name" for (name, S, n) in cases
-      idempotents = Hecke._primitive_idempotents(S)
+      idempotents = primitive_idempotents(S)
       @test length(idempotents) == n
+      @test all(e -> parent(e) === S, idempotents)
       @test all(e -> !iszero(e) && is_idempotent(e), idempotents)
       @test all(iszero(e*f) for e in idempotents for f in idempotents if e != f)
       @test sum(idempotents) == one(S)

@@ -755,8 +755,7 @@ function _find_non_trivial_idempotent_from_basis(A::StructureConstantAlgebra)
   error("No nontrivial idempotent found in the basis search")
 end
 
-# Return a complete set of pairwise orthogonal primitive idempotents.
-function _primitive_idempotents(A::StructureConstantAlgebra)
+function primitive_idempotents(A::StructureConstantAlgebra)
   @req base_ring(A) isa Field "The base ring must be a field"
   @req has_one(A) "The algebra must have an identity"
   is_zero(A) && return elem_type(A)[]

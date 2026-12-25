@@ -63,3 +63,9 @@ center(::Hecke.AbstractAssociativeAlgebra)
 dimension_of_center(::Hecke.AbstractAssociativeAlgebra)
 dimension_over_center(::Hecke.AbstractAssociativeAlgebra)
 ```
+
+## Primitive idempotents
+
+```@docs
+primitive_idempotents(::AbstractAssociativeAlgebra)
+```
