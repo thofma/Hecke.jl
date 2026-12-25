@@ -303,6 +303,38 @@ end
     end
   end
 
+  # Include quotient representatives that need correction or are not orthogonal.
+  @testset "Primitive idempotents with Jacobson radical" begin
+    _, x = polynomial_ring(QQ, "x")
+    A = structure_constant_algebra(x^2*(x - 1)^2)
+
+    e12 = QQ[0 1 0; 0 0 0; 0 0 0]
+    e13 = QQ[0 0 1; 0 0 0; 0 0 0]
+    e23 = QQ[0 0 0; 0 0 1; 0 0 0]
+    T = matrix_algebra(QQ, [QQ[1 1 0; 0 0 0; 0 0 0],
+                            QQ[0 0 0; 0 1 1; 0 0 0],
+                            QQ[0 0 1; 0 0 0; 0 0 1],
+                            e12, e13, e23]; is_basis = true)
+    B, _ = StructureConstantAlgebra(T)
+
+    K = GF(2)
+    _, t = polynomial_ring(K, "t")
+    D = structure_constant_algebra((t^2 + t + 1)^2)
+    C, _ = StructureConstantAlgebra(matrix_algebra(K, D, 2))
+    @test Hecke._primitive_idempotents(D) == [one(D)]
+    @test isempty(Hecke._primitive_idempotents(zero_algebra(K)))
+
+    cases = (("Polynomial quotient", A, 2), ("Triangular", B, 3),
+             ("Matrix quotient over a larger center", C, 2))
+    @testset "$name" for (name, S, n) in cases
+      idempotents = Hecke._primitive_idempotents(S)
+      @test length(idempotents) == n
+      @test all(e -> !iszero(e) && is_idempotent(e), idempotents)
+      @test all(iszero(e*f) for e in idempotents for f in idempotents if e != f)
+      @test sum(idempotents) == one(S)
+    end
+  end
+
   @testset "Splitting at infinite place" begin
     G = small_group(8, 4)
     Qx, x = polynomial_ring(QQ, "x")

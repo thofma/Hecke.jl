@@ -755,8 +755,66 @@ function _find_non_trivial_idempotent_from_basis(A::StructureConstantAlgebra)
   error("No nontrivial idempotent found in the basis search")
 end
 
-# Assumes that A is central simple over its base field.
+# Return a complete set of pairwise orthogonal primitive idempotents.
 function _primitive_idempotents(A::StructureConstantAlgebra)
+  @req base_ring(A) isa Field "The base ring must be a field"
+  @req has_one(A) "The algebra must have an identity"
+  is_zero(A) && return elem_type(A)[]
+  if A.issemisimple == 1 || A.is_simple == 1
+    return _primitive_idempotents_semisimple(A)
+  end
+
+  J = radical(A)
+  if iszero(J)
+    A.issemisimple = 1
+    return _primitive_idempotents_semisimple(A)
+  end
+
+  Q, AtoQ = quo(A, J)
+  Q.issemisimple = 1
+  idempotents = _primitive_idempotents_semisimple(Q)
+
+  # See Lam, A First Course in Noncommutative Rings, Sec. 21.
+  # In the corner cut out by f, the correction stays orthogonal to the
+  # earlier lifts. The last complement has the required image in Q.
+  # Each lift is primitive since the nilpotent radical contains no nonzero
+  # idempotent.
+  lifts = elem_type(A)[]
+  f = one(A)
+  for i in 1:(length(idempotents) - 1)
+    x = preimage(AtoQ, idempotents[i])
+    e = FiniteRings._lift_idempotent(f*x*f)
+    push!(lifts, e)
+    f -= e
+  end
+  push!(lifts, f)
+  return lifts
+end
+
+# A is nonzero and semisimple.
+function _primitive_idempotents_semisimple(A::StructureConstantAlgebra)
+  if dim(first(center(A))) == 1
+    return _primitive_idempotents_central_simple(A)
+  end
+
+  idempotents = elem_type(A)[]
+  for (B, BtoA) in decompose(A)
+    if is_commutative(B)
+      push!(idempotents, BtoA(one(B)))
+    elseif dim(first(center(B))) == 1
+      append!(idempotents, BtoA.(_primitive_idempotents_central_simple(B)))
+    else
+      C, CtoB = _as_algebra_over_center(B)
+      idems = _primitive_idempotents_central_simple(C)
+      append!(idempotents, (BtoA(CtoB(e)) for e in idems))
+    end
+  end
+  return idempotents
+end
+
+# A is central simple over its base field.
+function _primitive_idempotents_central_simple(A::StructureConstantAlgebra)
+  dim(A) == 1 && return [one(A)]
   if is_finite(base_ring(A))
     return _primitive_idempotents(A, 1, _find_non_trivial_idempotent)
   end
