@@ -52,6 +52,19 @@
     end
   end
 
+  @testset "Conductors in abelian layers" begin
+    # Check cubic layers and a quadratic layer with empty candidate lists.
+    _, x = polynomial_ring(QQ, "x")
+    for (f, bound, primes) in ((x^3 - x - 1, 23^3, [23]),
+                               (x^3 - 2, 2^4*3^7, [2, 3]))
+      fields = Hecke.fields(6, 1, ZZ(bound); unramified_outside = ZZ.(primes))
+      @test length(fields) == 1
+      K = splitting_field(f)
+      @test any(F -> is_isomorphic(number_field(F), K), fields)
+    end
+    @test length(Hecke.fields(8, 3, ZZ(10)^9)) == 40
+  end
+
   println("Quadratic Fields")
   @time begin
     @testset "Quadratic Fields" begin

@@ -201,9 +201,8 @@ function _abelian_normal_extensions(F::FieldsTower, gtype::Vector{Int}, absbound
   bound = div(absbound, abs(discriminant(O))^n)
   @vprintln :Fields 2 ""
   @vtime :Fields 2 l_conductors = conductors_with_restrictions(F, gtype, IdG, bound, unramified_outside = unramified_outside)
-  @vprintln :Fields 1 "   Number of conductors: $(length(l_conductors))"
-  @vprintln :FieldsNonFancy 1 "Number of conductors: $(length(l_conductors))"
-  if length(l_conductors) == 0
+  next = iterate(l_conductors)
+  if next === nothing
     @vprintln :Fields 1 ""
     return Vector{Hecke.ClassField{Hecke.MapRayClassGrp, FinGenAbGroupHom}}[]
   end
@@ -216,21 +215,28 @@ function _abelian_normal_extensions(F::FieldsTower, gtype::Vector{Int}, absbound
     inf_plc = real_places(K)
   end
   expo = lcm(gtype)
-  if length(l_conductors) == 1 && isone(l_conductors[1][1]) && isempty(l_conductors[1][2]) && !is_divisible_by(order(Cl)* (2^length(inf_plc)), ZZRingElem(n))
-    @vprintln :Fields 1 ""
-    return Vector{Hecke.ClassField{Hecke.MapRayClassGrp, FinGenAbGroupHom}}[]
+  (m, wild), state = next
+  if isone(m) && isempty(wild) &&
+      !is_divisible_by(order(Cl)*ZZ(2)^length(inf_plc), n)
+    next = iterate(l_conductors, state)
+    if next === nothing
+      @vprintln :Fields 1 ""
+      return Vector{Hecke.ClassField{Hecke.MapRayClassGrp, FinGenAbGroupHom}}[]
+    end
   end
   AbstractAlgebra.allow_cache!(mCl)
   @vtime :Fields 3 rcg_ctx = Hecke.rayclassgrp_ctx(O, expo)
   @vprintln :Fields 1 ""
-  j = -1
+  j = 0
   #first_group = true
   autos = F.generators_of_automorphisms
   class_fields_with_act = Tuple{ClassField{MapRayClassGrp, FinGenAbGroupHom}, Vector{FinGenAbGroupHom}}[]
   fun_sub = (x, y) -> quo(x, y, false)[2]
-  for k in l_conductors
+  while next !== nothing
+    k, state = next
+    next = iterate(l_conductors, state)
     j += 1
-    @vprintln :Fields 1 "\e[1FConductors to test: $(length(l_conductors)-j)"
+    @vprintln :Fields 1 "\e[1FConductor $j$(Hecke.clear_to_eol())"
     @vprintln :Fields 3 "\n"
     @vtime :Fields 3 r, mr = Hecke.ray_class_group_quo(O, k[1], k[2], inf_plc, rcg_ctx)
     S, mS = snf(r)
@@ -270,6 +276,7 @@ function _abelian_normal_extensions(F::FieldsTower, gtype::Vector{Int}, absbound
     end
     @vprintln :Fields 3 "\n"
   end
+  @vprintln :FieldsNonFancy 1 "Conductors tested: $j"
   if isempty(class_fields_with_act)
     return Vector{Hecke.ClassField{Hecke.MapRayClassGrp, FinGenAbGroupHom}}[]
   end
