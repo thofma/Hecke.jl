@@ -727,36 +727,60 @@ function _find_idempotent_via_squarefree_poly(A::StructureConstantAlgebra{T}, a:
   return e
 end
 
-# TODO: fix the type
-function _primitive_idempotents(A::StructureConstantAlgebra{T}) where { T } #<: Union{fpFieldElem, EuclideanRingResidueFieldElem{ZZRingElem}, FqPolyRepFieldElem, fqPolyRepFieldElem} }
-  if dim(A) == 1
+function _find_non_trivial_idempotent_from_basis(A::StructureConstantAlgebra)
+  B = basis(A)
+  # In dimension d, the basis elements and both combinations of each pair
+  # give d^2 candidates.
+  combinations = (op(B[i], B[j]) for i in eachindex(B)
+                  for j in (i + 1):length(B) for op in (+, -))
+  for a in Iterators.flatten((B, combinations))
+    if iszero(a) || isone(a)
+      continue
+    end
+    if is_idempotent(a)
+      return a
+    end
+    f = minpoly(a)
+    factors = factor(f)
+    if length(factors) < 2
+      continue
+    end
+    p, k = first(factors)
+    # Use the full primary factor so the two CRT moduli are coprime.
+    g = p^k
+    h = divexact(f, g)
+    projector = crt(one(f), g, zero(f), h)
+    return projector(a)
+  end
+  error("No nontrivial idempotent found in the basis search")
+end
+
+# Assumes that A is central simple over its base field.
+function _primitive_idempotents(A::StructureConstantAlgebra)
+  if is_finite(base_ring(A))
+    return _primitive_idempotents(A, 1, _find_non_trivial_idempotent)
+  end
+  # Every nonzero corner has the same division part by Artin-Wedderburn.
+  division_dim = schur_index(A)^2
+  return _primitive_idempotents(
+    A, division_dim, _find_non_trivial_idempotent_from_basis,
+  )
+end
+
+function _primitive_idempotents(
+    A::StructureConstantAlgebra, division_dim::Int, find_idempotent,
+  )
+  if dim(A) == division_dim
     return [ one(A) ]
   end
-
-  e = _find_non_trivial_idempotent(A)
-
-  idempotents = Vector{elem_type(A)}()
-
-  eA, m1 = _subalgebra(A, e, true, :left)
-  eAe, m2 = _subalgebra(eA, m1\e, true, :right)
-  if dim(eAe) == dim(A)
-    push!(idempotents, e)
-  else
-    idems = _primitive_idempotents(eAe)
-    append!(idempotents, [ m1(m2(idem)) for idem in idems ])
+  e = find_idempotent(A)
+  idempotents = elem_type(A)[]
+  for f in (e, one(A) - e)
+    fA, fAtoA = _subalgebra(A, f, true, :left)
+    fAf, fAftofA = _subalgebra(fA, preimage(fAtoA, f), true, :right)
+    idems = _primitive_idempotents(fAf, division_dim, find_idempotent)
+    append!(idempotents, (fAtoA(fAftofA(idem)) for idem in idems))
   end
-
-  f = (1 - e)
-  fA, n1 = _subalgebra(A, f, true, :left)
-  fAf, n2 = _subalgebra(fA, n1\f, true, :right)
-
-  if dim(fAf) == dim(A)
-    push!(idempotents, f)
-  else
-    idems = _primitive_idempotents(fAf)
-    append!(idempotents, [ n1(n2(idem)) for idem in idems ])
-  end
-
   return idempotents
 end
 
@@ -834,7 +858,7 @@ end
 # TODO: fix the type
 function _as_matrix_algebra(A::StructureConstantAlgebra{T}) where { T } # <: Union{fpFieldElem, EuclideanRingResidueFieldElem{ZZRingElem}, FqPolyRepFieldElem, fqPolyRepFieldElem}, S <: AssociativeAlgebraElem{T, StructureConstantAlgebra{T}} }
 
-  idempotents = _primitive_idempotents(A)
+  idempotents = _primitive_idempotents(A, 1, _find_non_trivial_idempotent)
   @assert length(idempotents)^2 == dim(A)
   Fq = base_ring(A)
 

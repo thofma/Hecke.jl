@@ -267,6 +267,42 @@ end
     test_mat_alg_morphism(BtoC, 2)
   end
 
+  @testset "Primitive idempotents over number fields" begin
+    H = quaternion_algebra(QQ, -1, -1)
+    B = matrix_algebra(QQ, H, 2)
+
+    # This change of basis forces the search to try combinations.
+    z = matrix(H, 2, 2, [zero(H), one(H), H[2], one(H)])
+    C = matrix_algebra(QQ, H, [matrix(3*x) + z for x in basis(B)]; is_basis = true)
+    @test all(x -> is_irreducible(minpoly(x)), basis(C))
+
+    D = quaternion_algebra(QQ, -1, -3)
+    K, _ = quadratic_field(5)
+    H_K = quaternion_algebra(K, -one(K), -one(K))
+    cases = (("Reported basis", B), ("Changed basis", C),
+             ("Other quaternion component", matrix_algebra(QQ, D, 2)),
+             ("Split component", matrix_algebra(QQ, 2)),
+             ("Quadratic center", matrix_algebra(K, H_K, 2)))
+    @testset "$name" for (name, M) in cases
+      A = structure_constant_algebra(base_ring(M), multiplication_table(M);
+                                     check = false)
+      idempotents = Hecke._primitive_idempotents(A)
+      @test length(idempotents) == 2
+      e, f = idempotents
+      # Any nontrivial idempotent in M_2(D) is primitive.
+      @test is_idempotent(e) && !iszero(e) && !isone(e)
+      @test f == one(A) - e
+    end
+
+    @testset "Division algebra" begin
+      S, _ = Hecke.StructureConstantAlgebra(H)
+      @test Hecke._primitive_idempotents(S) == [one(S)]
+      @test_throws "No nontrivial idempotent found in the basis search" begin
+        Hecke._find_non_trivial_idempotent_from_basis(S)
+      end
+    end
+  end
+
   @testset "Splitting at infinite place" begin
     G = small_group(8, 4)
     Qx, x = polynomial_ring(QQ, "x")
