@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # $p$-rationality
 
 Hecke provides predicates for testing whether an absolute simple number field

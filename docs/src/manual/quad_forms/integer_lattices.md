@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # Integer Lattices
 
 An integer lattice $L$ is a finitely generated $\mathbb{Z}$-submodule of a quadratic
