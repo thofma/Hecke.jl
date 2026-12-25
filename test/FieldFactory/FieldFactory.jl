@@ -28,6 +28,30 @@
     end
   end
 
+  @testset "Tame conductor parity" begin
+    # Keep the unramified quadratic extension while removing tame part 3.
+    GAPExt = Base.get_extension(Hecke, :GAPExt)
+    _, x = QQ[:x]
+    K = splitting_field(x^3 - 3*x - 6)
+    G = GAP.Globals.DirectProduct(GAP.Globals.SmallGroup(6, 1),
+                                 GAP.Globals.SmallGroup(2, 1))
+    C2 = GAP.Globals.Kernel(GAP.Globals.Projection(G, 1))
+    L = GAP.GapObj([G, C2, GAP.Globals.TrivialSubgroup(G)])
+    F = only(Hecke.check_obstruction([Hecke.field_context(K)], L, 2, [2]))
+    conds = GAPExt.conductors_with_restrictions(
+      F, [2], GAP.Globals.IdGroup(G), ZZ(3);
+      unramified_outside = ZZRingElem[3],
+    )
+    @test first.(conds) == [1]
+
+    O = maximal_order(F)
+    expected, _, _ = compositum(K, quadratic_field(2)[1])
+    @test any(conds) do (m, _)
+      C = ray_class_field(m*O; n_quo = 2)
+      is_isomorphic(number_field(AbsSimpleNumField, C), expected)
+    end
+  end
+
   @testset "Conductors in abelian layers" begin
     # Check cubic layers and a quadratic layer with empty candidate lists.
     _, x = polynomial_ring(QQ, "x")

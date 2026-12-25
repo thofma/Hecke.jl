@@ -275,7 +275,7 @@ function conductors_with_restrictions(F::FieldsTower, st::Vector{Int}, IdG::GAP.
       newest_conds = typeof(new_conds)()
       for i = 1:length(newer_conds)
         if !iszero(mod(newer_conds[i][1], q))
-          push!(newer_conds, newer_conds[i])
+          push!(newest_conds, newer_conds[i])
         end
       end
     elseif is_square

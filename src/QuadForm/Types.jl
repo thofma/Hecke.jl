@@ -10,6 +10,17 @@ abstract type AbstractSpace{S} end
 # abstract lattices
 abstract type AbstractLat{S} end
 
+@doc raw"""
+    LatticeWithForms
+
+A lattice equipped with an ordered list of additional forms. Construct one
+with [`lattice_with_forms`](@ref).
+"""
+struct LatticeWithForms{T <: AbstractLat, S <: MatElem}
+  lattice::T
+  forms::Vector{S}
+end
+
 ################################################################################
 #
 #  DictWrapper

@@ -568,28 +568,32 @@ function automorphism_group_generators(
   if !ambient_representation
     return QQMatrix[ change_base_ring(QQ, g) for g in gens]
   else
-    # Now translate to get the automorphisms with respect to basis_matrix(L)
-    bm = basis_matrix(L)
-    V = ambient_space(L)
-    if rank(L) == rank(V)
-      bminv = inv(bm)
-      res = QQMatrix[bminv * change_base_ring(QQ, g) * bm for g in gens]
-    else
-      # Extend trivially to the orthogonal complement of the rational span
-      !is_regular(V) &&
-        error(
-          """Can compute ambient representation only if ambient space is
-             regular""")
-      C = orthogonal_complement(V, basis_matrix(L))
-      C = vcat(basis_matrix(L), C)
-      Cinv = inv(C)
-      D = identity_matrix(QQ, rank(V) - rank(L))
-      res = QQMatrix[Cinv * diagonal_matrix(change_base_ring(QQ, g), D) * C for g in gens]
-    end
-    @hassert :Lattice 1 all(g * gram_matrix(V) * transpose(g) == gram_matrix(V)
-                            for g in res)
-    return res
+    return _automorphisms_in_ambient_space(L, gens)
   end
+end
+
+function _automorphisms_in_ambient_space(L::ZZLat, gens)
+  # Now translate to get the automorphisms with respect to basis_matrix(L)
+  bm = basis_matrix(L)
+  V = ambient_space(L)
+  if rank(L) == rank(V)
+    bminv = inv(bm)
+    res = QQMatrix[bminv * change_base_ring(QQ, g) * bm for g in gens]
+  else
+    # Extend trivially to the orthogonal complement of the rational span
+    !is_regular(V) &&
+      error(
+        """Can compute ambient representation only if ambient space is
+           regular""")
+    C = orthogonal_complement(V, basis_matrix(L))
+    C = vcat(basis_matrix(L), C)
+    Cinv = inv(C)
+    D = identity_matrix(QQ, rank(V) - rank(L))
+    res = QQMatrix[Cinv * diagonal_matrix(change_base_ring(QQ, g), D) * C for g in gens]
+  end
+  @hassert :Lattice 1 all(g * gram_matrix(V) * transpose(g) == gram_matrix(V)
+                          for g in res)
+  return res
 end
 
 # documented in ../Lattices.jl
@@ -843,6 +847,58 @@ function __is_isometric_with_isometry_definite(L::ZZLat, M::ZZLat; depth::Int = 
   else
     return false, zero_matrix(QQ, 0, 0)
   end
+end
+
+################################################################################
+#
+#  Lattices with additional forms
+#
+################################################################################
+
+function _forms(L::LatticeWithForms{ZZLat})
+  G = gram_matrix(L.lattice)
+  if nrows(G) > 0 && G[1, 1] < 0
+    G = -G
+  end
+  return vcat(QQMatrix[G], L.forms)
+end
+
+function _automorphism_group(L::LatticeWithForms{ZZLat};
+                             depth::Int = -1, bacher_depth::Int = 0,
+                             algorithm::Symbol = :partition_backtrack)
+  @req algorithm in (:partition_backtrack, :plesken_souvignier) "Unknown algorithm"
+  @req rank(L.lattice) == 0 || is_definite(L.lattice) "The lattice must be definite"
+  G = _integral_forms(_forms(L))
+  if algorithm == :partition_backtrack && !all(LatticePartitionBacktrack.fits_int, G)
+    algorithm = :plesken_souvignier
+  end
+  gens, order = _automorphisms_of_forms(G; depth, bacher_depth, algorithm)
+  return QQMatrix[change_base_ring(QQ, g) for g in gens], order
+end
+
+function _isometry(L::LatticeWithForms{ZZLat}, M::LatticeWithForms{ZZLat};
+                   depth::Int = -1, bacher_depth::Int = 0,
+                   algorithm::Symbol = :partition_backtrack)
+  @req algorithm in (:partition_backtrack, :plesken_souvignier) "Unknown algorithm"
+  if rank(L.lattice) == 0
+    return true, zero_matrix(QQ, 0, 0)
+  end
+  definite_L = is_definite(L.lattice)
+  definite_M = is_definite(M.lattice)
+  @req definite_L || definite_M "Only implemented for definite lattices"
+  if definite_L != definite_M ||
+     is_positive_definite(L.lattice) != is_positive_definite(M.lattice)
+    return false, zero_matrix(QQ, 0, 0)
+  end
+  GL, GM = _integral_forms(_forms(L), _forms(M))
+  if algorithm == :partition_backtrack &&
+     !(all(LatticePartitionBacktrack.fits_int, GL) &&
+       all(LatticePartitionBacktrack.fits_int, GM))
+    algorithm = :plesken_souvignier
+  end
+  fl, T = _isometry_of_forms(GL, GM; depth, bacher_depth, algorithm,
+                            choose_side = true)
+  return fl, change_base_ring(QQ, T)
 end
 
 ################################################################################

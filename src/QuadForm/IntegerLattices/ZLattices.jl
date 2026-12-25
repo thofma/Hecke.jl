@@ -10,6 +10,9 @@ ambient quadratic space of $L$.
 basis_matrix(L::ZZLat) = L.basis_matrix
 
 # Documentation in ../Lattices.jl
+basis_matrix_of_rational_span(L::ZZLat) = basis_matrix(L)
+
+# Documentation in ../Lattices.jl
 absolute_basis_matrix(L::ZZLat) = basis_matrix(L)
 
 absolute_basis(L::ZZLat) = [basis_matrix(L)[i, :] for i in 1:rank(L)]
