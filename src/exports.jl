@@ -825,6 +825,7 @@ export prime_ideals_up_to
 export primes
 export primitive_closure
 export primitive_extension
+export primitive_idempotents
 export primitive_root
 export principal_generator
 export principal_subfields

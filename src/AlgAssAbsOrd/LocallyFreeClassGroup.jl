@@ -290,7 +290,7 @@ function K1_semisimple(A::StructureConstantAlgebra{<:FinFieldElem}; do_units::Bo
     else
       # Consider C as a matrix algebra over F. Then the matrices with a one somewhere
       # on the diagonal are given by primitive idempotents (see also _as_matrix_algebra).
-      prim_idems = _primitive_idempotents(C)
+      prim_idems = primitive_idempotents(C)
       a = primitive_element(F)
       # aC is the identity matrix with a at position (1, 1)
 

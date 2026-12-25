@@ -267,6 +267,73 @@ end
     test_mat_alg_morphism(BtoC, 2)
   end
 
+  @testset "Primitive idempotents over number fields" begin
+    H = quaternion_algebra(QQ, -1, -1)
+    B = matrix_algebra(QQ, H, 2)
+
+    # This change of basis forces the search to try combinations.
+    z = matrix(H, 2, 2, [zero(H), one(H), H[2], one(H)])
+    C = matrix_algebra(QQ, H, [matrix(3*x) + z for x in basis(B)]; is_basis = true)
+    @test all(x -> is_irreducible(minpoly(x)), basis(C))
+
+    D = quaternion_algebra(QQ, -1, -3)
+    K, _ = quadratic_field(5)
+    H_K = quaternion_algebra(K, -one(K), -one(K))
+    cases = (("Reported basis", B), ("Changed basis", C),
+             ("Other quaternion component", matrix_algebra(QQ, D, 2)),
+             ("Split component", matrix_algebra(QQ, 2)),
+             ("Quadratic center", matrix_algebra(K, H_K, 2)))
+    @testset "$name" for (name, M) in cases
+      A = structure_constant_algebra(base_ring(M), multiplication_table(M);
+                                     check = false)
+      idempotents = primitive_idempotents(A)
+      @test length(idempotents) == 2
+      e, f = idempotents
+      # Any nontrivial idempotent in M_2(D) is primitive.
+      @test is_idempotent(e) && !iszero(e) && !isone(e)
+      @test f == one(A) - e
+    end
+
+    @testset "Division algebra" begin
+      S, _ = Hecke.StructureConstantAlgebra(H)
+      @test primitive_idempotents(S) == [one(S)]
+      @test_throws "No nontrivial idempotent found in the basis search" begin
+        Hecke._find_non_trivial_idempotent_from_basis(S)
+      end
+    end
+  end
+
+  # Include quotient representatives that need correction or are not orthogonal.
+  @testset "Primitive idempotents with Jacobson radical" begin
+    _, x = polynomial_ring(QQ, "x")
+    A = structure_constant_algebra(x^2*(x - 1)^2)
+
+    e12 = QQ[0 1 0; 0 0 0; 0 0 0]
+    e13 = QQ[0 0 1; 0 0 0; 0 0 0]
+    e23 = QQ[0 0 0; 0 0 1; 0 0 0]
+    T = matrix_algebra(QQ, [QQ[1 1 0; 0 0 0; 0 0 0],
+                            QQ[0 0 0; 0 1 1; 0 0 0],
+                            QQ[0 0 1; 0 0 0; 0 0 1],
+                            e12, e13, e23]; is_basis = true)
+    K = GF(2)
+    _, t = polynomial_ring(K, "t")
+    D = structure_constant_algebra((t^2 + t + 1)^2)
+    C, _ = StructureConstantAlgebra(matrix_algebra(K, D, 2))
+    @test primitive_idempotents(D) == [one(D)]
+    @test isempty(primitive_idempotents(zero_algebra(K)))
+
+    cases = (("Polynomial quotient", A, 2), ("Triangular", T, 3),
+             ("Matrix quotient over a larger center", C, 2))
+    @testset "$name" for (name, S, n) in cases
+      idempotents = primitive_idempotents(S)
+      @test length(idempotents) == n
+      @test all(e -> parent(e) === S, idempotents)
+      @test all(e -> !iszero(e) && is_idempotent(e), idempotents)
+      @test all(iszero(e*f) for e in idempotents for f in idempotents if e != f)
+      @test sum(idempotents) == one(S)
+    end
+  end
+
   @testset "Splitting at infinite place" begin
     G = small_group(8, 4)
     Qx, x = polynomial_ring(QQ, "x")

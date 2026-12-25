@@ -1282,9 +1282,23 @@ end
 
 ################################################################################
 #
-#  Central primitive idempotents
+#  Primitive idempotents
 #
 ################################################################################
+
+@doc raw"""
+    primitive_idempotents(A::AbstractAssociativeAlgebra) -> Vector
+
+Return a complete family of pairwise orthogonal primitive idempotents of
+`A` summing to `one(A)`. Return an empty vector for the zero algebra.
+
+For infinite base fields, the algorithm is probabilistic and may raise an
+error if it cannot find a complete family.
+"""
+function primitive_idempotents(A::AbstractAssociativeAlgebra)
+  B, BtoA = StructureConstantAlgebra(A)
+  return BtoA.(primitive_idempotents(B))
+end
 
 @doc raw"""
     central_primitive_idempotents(A::AbstractAssociativeAlgebra) -> Vector
