@@ -216,6 +216,14 @@
     E = @inferred elliptic_curve_from_j_invariant(GF(2,4)(0))
     @test j_invariant(E) == 0
 
+    # A curve built from j keeps j itself, in each case of the construction
+    # (0, 1728, any other j; characteristics 0, 2, 3 and above).
+    let (L, b) = number_field(polynomial_ring(QQ, :x)[2]^3 - 2, :b)
+      for j in (QQ(23), QQ(0), QQ(1728), b + 1, GF(7)(3), GF(3, 2)(0),
+                GF(2, 4)(0), GF(2, 4)(1))
+        @test j_invariant(elliptic_curve_from_j_invariant(j)) === j
+      end
+    end
   end
 
   @testset "Point arithmetic" begin
