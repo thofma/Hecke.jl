@@ -98,6 +98,18 @@ function JorDec(p, sc::Vector{Int}, rks::Vector{Int}, normgens::Vector{AbsSimple
   return z
 end
 
+# Norm generator, norm exponent and weight exponent of a dyadic lattice
+# from its Gram diagonal and the exponent of twice its scale.
+function _dyadic_norm_weight(diag, two_scale, p, pi)
+  norm_exp, j = findmin(Union{Int, PosInf}[iszero(x) ? inf : valuation(x, p) for x in diag])
+  if norm_exp >= two_scale
+    return pi^two_scale, two_scale, two_scale
+  end
+  a = diag[j]
+  weight_exp = min(two_scale, minimum(norm_exp + quadratic_defect(x // a, p) for x in diag))
+  return a, norm_exp, weight_exp
+end
+
 # Construction of abstract Jordan decomposition from a concrete Jordan decomposition
 function JorDec(J, G, E, p)
   O = order(p)
@@ -131,15 +143,10 @@ function JorDec(J, G, E, p)
       push!(dets, det(G[i]))
       push!(witt, witt_invariant(quadratic_space(K, G[i];cached=false), p))
       #GG = diagonal_matrix(eltype(G)[ j < i ? unif^(2*(sL[i] - sL[j])) * G[j] : G[j] for j in 1:t])
-      D = diagonal(G[i])
-      m, pos = findmin(Union{PosInf, Int}[iszero(d) ? inf : valuation(d, p) for d in D])
-      if e + sL[i] <= m
-        push!(aL, unif^(e + sL[i]))
-      else
-        push!(aL, D[pos])
-      end
-      push!(uL, valuation(aL[i], p))
-      push!(wL, min(e + sL[i], minimum(Union{PosInf, Int}[uL[i] + quadratic_defect(d//aL[i], p) for d in D])))
+      a, u, w = _dyadic_norm_weight(diagonal(G[i]), e + sL[i], p, unif)
+      push!(aL, a)
+      push!(uL, u)
+      push!(wL, w)
     end
     _normgen = aL
     _weight = wL

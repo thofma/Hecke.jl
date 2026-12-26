@@ -722,3 +722,41 @@ end
   @test mass(L) == 1215
   @test Hecke.local_factor(rescale(L, t^2), p) == 240
 end
+
+@testset "General dyadic local density" begin
+  # Cho, Lee and Lee (arXiv:2612.10202, Remark 8.4).
+  _, x = polynomial_ring(QQ, "x")
+  K, a = number_field(x^3 - 8*x^2 + 8*x - 2, "a")
+  G = diagonal_matrix([identity_matrix(K, 2), K[a 1; 1 8*a-a^2]])
+  L = quadratic_lattice(K; gram = G)
+  p, = only(prime_decomposition(base_ring(L), 2))
+  pi = Hecke.elem_in_nf(uniformizer(p))
+  _, grams, scales = Hecke.jordan_decomposition(L, p)
+  @test Hecke._dyadic_local_density(grams, scales, p, pi) == 16
+  @test Hecke.local_factor(L, p) == 240
+  @test mass(L) == 25
+end
+
+@testset "General dyadic density at unramified primes" begin
+  # Compare with Cho's unramified formula, including a gap in the scales.
+  K, a = quadratic_field(5)
+  H = K[0 1; 1 0]
+  A = K[2 1; 1 2]
+  p, = only(prime_decomposition(maximal_order(K), 2))
+  for G in (A, diagonal_matrix([H, 8*A]),
+            diagonal_matrix([H, 4*A, K[32;;]]),
+            diagonal_matrix(K, K.([1, 3, 4, 8])))
+    L = quadratic_lattice(K; gram = G)
+    @test Hecke._local_factor_dyadic(L, p) == Hecke._local_factor_cho(L, p)
+  end
+end
+
+@testset "Ramified dyadic mass with several Jordan scales" begin
+  # The two binary blocks have scales 0 and 3 and opposite residual types.
+  K, pi = quadratic_field(2)
+  p, = only(prime_decomposition(maximal_order(K), 2))
+  G = diagonal_matrix([K[2 1; 1 2], pi^3 * K[0 1; 1 0]])
+  L = quadratic_lattice(K; gram = G)
+  @test Hecke.local_factor(L, p) == 40
+  @test Hecke.local_factor(rescale(L, pi^(-5)), p) == 40
+end
