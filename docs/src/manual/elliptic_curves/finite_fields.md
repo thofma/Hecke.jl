@@ -41,6 +41,9 @@ trace_of_frobenius(::EllipticCurve{<:FinFieldElem})
 trace_of_frobenius(::EllipticCurve{<:FinFieldElem}, ::Int)
 ```
 
+The discriminant of the endomorphism ring of an ordinary curve is given by
+[`cm_discriminant`](@ref cm_discriminant(::EllipticCurve{<:FinFieldElem})).
+
 ## Group structure of rational points
 
 ```@docs

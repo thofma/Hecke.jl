@@ -578,6 +578,36 @@ function _modular_polynomial_at(Fx::fpPolyRing, T::fpMatrix, j::fpFieldElem)
   return Fx(mul!(Vector{UInt}(undef, nrows(T)), T, pw))
 end
 
+# The table of Phi_ell over the finite field F, for a prime ell. For
+# ell <= 59 it comes from the database; above, from
+# classical_modular_polynomial modulo the characteristic. That polynomial is
+# computed over the prime field, whose polynomial ring is cached, so it is
+# computed once for each characteristic.
+function _modular_polynomial_table(F::FinField, ell::Int)
+  if ell <= 59
+    return matrix(F, _modular_polynomial_table(ell))
+  end
+  R, _ = polynomial_ring(GF(characteristic(F)), [:x, :y])
+  phi = classical_modular_polynomial(R, ell)
+  T = zero_matrix(F, ell + 2, ell + 2)
+  for (c, e) in zip(coefficients(phi), exponent_vectors(phi))
+    T[e[1] + 1, e[2] + 1] = F(lift(ZZ, c))
+  end
+  return T
+end
+
+# Phi(X, j) in Fx, where T is the table of Phi over the field of j, for any
+# finite field. Computed by Horner's rule in Y.
+function _modular_polynomial_at(Fx::PolyRing{E}, T::MatElem{E},
+                                j::E) where {E <: FinFieldElem}
+  n = ncols(T)
+  cs = [T[a, n] for a in 1:nrows(T)]
+  for b in (n - 1):-1:1, a in eachindex(cs)
+    cs[a] = cs[a] * j + T[a, b]
+  end
+  return Fx(cs)
+end
+
 # The n j-invariants j_0, j_1, ... of the 2-isogeny cycle from j0 on the
 # surface of its 2-volcano of depth 1 ([Sut11], Section 4.2, WalkSurfacePath
 # with d = 1); j_1 is second if given (one of the two surface neighbours of

@@ -216,6 +216,7 @@ export clebsch_invariants
 export close_vectors
 export close_vectors_iterator
 export closure
+export cm_discriminant
 export cm_type
 export cm_types
 export cochain_complex
