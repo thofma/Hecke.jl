@@ -170,6 +170,8 @@ function __init__()
   add_verbosity_scope(:AlgAssOrd)
   add_assertion_scope(:AlgAssOrd)
 
+  add_assertion_scope(:Amitsur)
+
   add_verbosity_scope(:Automorphisms)
 
   add_verbosity_scope(:ClassField)
