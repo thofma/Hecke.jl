@@ -29,22 +29,16 @@ function unit_group_disc_log(x::FacElem{AbsSimpleNumFieldElem, AbsSimpleNumField
     y *= U.units[i]^-r[i]
   end
 
-  K = nf(order(U))
-
+  O = order(U)
   p = next_prime(2^30)
   while (p-1) % U.torsion_units_order != 0
     p = next_prime(p)
   end
-  P = prime_decomposition(order(U), p)[1][1]
-  F, mF = residue_field(order(U), P)
-  mK = extend(mF, K)
-
-  yp = F(1)
-  for (k,v) = y.fac
-    yp *= mK(k)^v
-  end
-
-  zp = mF(U.torsion_units_gen)
+  P = prime_decomposition(O, p)[1][1]
+  Q, mQ = quo(O, P)
+  # Individual factors can have nonzero valuation at P even though y is a unit.
+  yp = mod(y, Q)
+  zp = mQ(U.torsion_units_gen)
   res = ZZRingElem[]
   for i=0:U.torsion_units_order-1
     if zp^i == yp

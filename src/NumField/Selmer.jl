@@ -1,294 +1,319 @@
-module SelmerModule
-using Hecke
-
-#TODO: should be exported, but at this point, index is not yet a symbol, so it can't be extended.
-#Should move to GrpAb
-function index(G::FinGenAbGroup, U::FinGenAbGroup; check::Bool = true)
-  return divexact(order(G), order(U))
-end
+# Let U be the unit group of the maximal order of K, let C = Cl(K), and
+# let C_S be the quotient of C by the classes of the primes in S.
+#
+#   0 -> U/U^n -> K(empty,n) -> C[n] -> 0
+#   0 -> K(empty,n) -> K(S,n) -> V -> 0
+#   0 -> V -> (Z/nZ)^S -> C/nC -> C_S/nC_S -> 0
+#
+# The map to C[n] sends the class of x to [A] when (x) = A^n.
+# The map to V records the valuations at S modulo n. In the last
+# sequence, the basis vector for P maps to the class of P modulo nC.
+#
+# The first sequence always splits. If [A] is a class group generator of
+# order d and A^d = (a), the class of a^(n/g) lifts [A^(d/g)] and has order
+# g = gcd(d,n). All three sequences split for squarefree n.
+#
+# The second and third can be nonsplit.
+#
+# The first sequence is the S = empty case of the Kummer sequence in
+# Cremona and Lingham, Exp. Math. 16 (2007), Sec. 2.
+# https://johncremona.github.io/papers/egros.pdf
+# For exponent two, see Stoll, Acta Arith. 98 (2001), Sec. 4, Lemma 4.9
+# and Steps (3.1)-(3.2.3), https://doi.org/10.4064/aa98-3-4.
+# For prime exponents, see Cohen, Advanced Topics in Computational Number
+# Theory (2000), Prop. 5.2.8, Thm. 5.2.9 and Alg. 5.3.11.
+# https://doi.org/10.1007/978-1-4419-8489-0
 
 @doc raw"""
-    pselmer_group_fac_elem(p::Int, S::Vector{<:AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}; check::Bool = true, algo::Symbol = :raw)
+    selmer_group(K, n::Int, S = []; check::Bool = true, algo::Symbol = :raw)
+    selmer_group(n::Int, S; check::Bool = true, algo::Symbol = :raw)
 
-Let $K$ be the number field of the prime ideals in $S$. Then the $p$-Selmer group is a subgroup of
-$K^*$ modulo $p$-th powers of elements such that all valuations outside $S$ are divisible by $p$.
+Return the group $K(S,n)$ and a map from it to representatives in $K$.
+Here $n$ is positive, and $K(S,n)$ consists of the classes of nonzero
+$x \in K$ modulo $n$-th powers for which $n$ divides $v_P(x)$ at every
+finite prime $P$ outside $S$.
 
-This parametrises the maximal radical $p$-extension unramified outside $S$.
+Use `preimage(m, x)` to return the class of a representative $x$.
+By default this checks the valuation condition. With `check = false`,
+the caller guarantees that $x$ represents a class in $K(S,n)$.
+Set `algo = :compRep` to reduce representatives modulo $n$-th powers.
 
-In this version, the eelements are returned in factored form. The `algo` parameter can be set
-to `:raw` or `:compRep`, in the latter case, the representatives will be reduced modulo $p$-th powers.
-The support of the principl ideal can be random though.
+See also [`selmer_group_fac_elem`](@ref).
 
-`check` controls if the pre-image map tests if the elements are actually in the codomain.
+# Examples
 
-See also `pselmer_group`
-
-# Example
 ```jldoctest
-julia> k, a = wildanger_field(3, 13);
+julia> G, m = selmer_group(QQ, 4, [2]);
 
-julia> zk = maximal_order(k);
+julia> elementary_divisors(G)
+2-element Vector{ZZRingElem}:
+ 2
+ 4
 
-julia> S = collect(keys(factor(6*zk)));
-
-julia> Sel, map = pselmer_group_fac_elem(2, S);
-
-julia> g = evaluate(map(Sel[3]));
-
-julia> K, _ = radical_extension(2, g);
-
-julia> ZK = maximal_order(K);
-
-julia> issubset(Set(keys(factor(discriminant(ZK)))) , S)
+julia> preimage(m, QQ(-2//81)) == preimage(m, QQ(-2))
 true
-
 ```
 """
-function pselmer_group_fac_elem(p::Int, S::Vector{<:AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}; check::Bool = true, algo::Symbol = :raw)
-  @assert all(x->order(x) == order(S[1]), S)
-  @assert is_prime(p) #maybe not necessary
+function selmer_group(K::Union{AbsSimpleNumField, QQField}, n::Int,
+                      S::AbstractVector = []; kwargs...)
+  return _evaluated_selmer_map(selmer_group_fac_elem(K, n, S; kwargs...))
+end
 
-  #TODO: need primes above p as well?
-  ZK = order(S[1])
-  K = number_field(ZK)
+function selmer_group(n::Int, S::AbstractVector; kwargs...)
+  return _evaluated_selmer_map(selmer_group_fac_elem(n, S; kwargs...))
+end
 
-  C, mC = class_group(ZK)
-  s, ms = sub(C, map(pseudo_inv(mC), S))
-  P = PrimesSet(100, -1)
-  pr, pos = iterate(P)
-  D = AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}[]
-  while gcd(index(C, s), p) != 1
-    lp = prime_decomposition(ZK, pr)
-    for (pi, ei) = lp
-      (norm(pi) < 1000 || degree(pi) == 1) || continue
-      c = preimage(mC, pi)
-      has_preimage_with_preimage(ms, c)[1] && continue
-      ms_old = ms
-      s, ms = sub(C, vcat([ms_old(g) for g in gens(s)], [c]))
-      push!(D, pi)
-    end
-    pr, pos = iterate(P, pos)
-  end
-
-  if length(D) + length(S) == 0
-    U, mU = Hecke.unit_group_fac_elem(ZK)
-  else
-    U, mU = Hecke.sunit_group_fac_elem(vcat(S, D))
-  end
-
-  if length(D) == 0
-    k = U
-    mk = hom(U, U, gens(U))
-  else
-    A = abelian_group([p for i = D])
-    h = hom(U, A, [A([valuation(mU(g), pi) for pi = D]) for g = gens(U)])
-    k, mk = kernel(h)
-  end
-  # For T = S union D, the T-class group has order prime to p. The
-  # Kummer exact sequence then gives K(T, p) = U/pU. See Cremona and
-  # Lingham, Section 2, https://johncremona.github.io/papers/egros.pdf.
-  # Vanishing valuations modulo p at D cut out K(S, p) as the image of
-  # k in U/pU. Since pU is contained in k, this image is k/pU.
-  Sel0, mSel0 = quo(k, [preimage(mk, p * g) for g in gens(U)])
-  Sel, m = snf(Sel0)
-  mSel = mSel0 * pseudo_inv(m)
-
-  #the forward map has a couple of possibilities:
-  # - take any lift to k, map to U map to K
-  # -                            U and when mapping to K, reduce exponents
-  # -                                                     use comp. rep.
-  #
-  # the backward map is more tricky, but the indirect route via
-  # class field theory (Frobenius) works for Magma - it should work here.
-
-  function toK(x::FinGenAbGroupElem; algo::Symbol = algo)
-    @assert parent(x) == Sel
-    @assert algo in [:compRep, :raw]
-    x = preimage(mSel, x)
-    x = mk(x)
-    y = mU(x)
-
-    if algo == :raw
-      return y
-    else
-      y = Hecke.reduce_mod_powers(y, p, vcat(S, D))
-      return y
-    end
-  end
-
-  disc_log_data = Dict{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}, Tuple{Map, Vector{Int}}}()
-  function toSel(x::AbsSimpleNumFieldElem; check::Bool = check)
-    return toSel(FacElem([x], [1], check = check))
-  end
-  function toSel(x::FacElem{AbsSimpleNumFieldElem, AbsSimpleNumField}; check::Bool = check)
-    if check
-      IA = ideal(ZK, x)
-      for P = S
-        IA = IA*FacElem([P//1], [-valuation(IA, P)])
-      end
-      I = evaluate(IA)
-      n, d = integral_split(I)
-      fl, _ = is_power(n, p)
-      fl || error("not in the image")
-      fl, _ = is_power(d, p)
-      fl || error("not in the image")
-    end
-
-    Fp = GF(p)
-    dl = matrix(Fp, 0, ngens(Sel), [])
-    dx = matrix(Fp, 0, 1, [])
-    for (P, T) = disc_log_data
-      v = try T[1](x)[1]
-          catch e
-            isa(e, Hecke.BadPrime) || rethrow(e)
-            -1
-          end
-      if v == -1
-        continue
-      end
-      dx = vcat(dx, matrix(Fp, 1, 1, [v]))
-      dl = vcat(dl, matrix(Fp, 1, ngens(Sel), T[2]))
-    end
-    if length(keys(disc_log_data)) == 0
-      sp = PrimesSet(100, -1, p, 1)
-    else
-      sp = PrimesSet(Int(maximum(minimum(P) for P = keys(disc_log_data))), -1, p, 1)
-    end
-    q, qpos = iterate(sp)
-    while rank(dl) < ngens(Sel)
-      lp = prime_decomposition(ZK, q)
-      for (pi, ei) = lp
-        ei > 1 && continue
-        F, mF0 = Hecke.ResidueFieldSmall(ZK, pi)
-        u, mu = unit_group(F, n_quo = p)
-        mF = Hecke.extend_easy(mF0, K)
-        va = try [preimage(mu, mF(toK(g)))[1] for g = gens(Sel)]
-             catch e
-               isa(e, Hecke.BadPrime) || rethrow(e)
-               nothing
-             end
-        va === nothing && continue
-        disc_log_data[pi] = (mF*pseudo_inv(mu), va)
-        v = try preimage(mu, mF(x))[1]
-            catch e
-              isa(e, Hecke.BadPrime) || rethrow(e)
-              -1
-            end
-        v == -1 && continue
-        dx = vcat(dx, matrix(Fp, 1, 1, [v]))
-        dl = vcat(dl, matrix(Fp, 1, ngens(Sel), va))
-      end
-      q, qpos = iterate(sp, qpos)
-    end
-    fl, sol = can_solve_with_solution(dl, dx; side = :right)
-    @assert fl
-    return Sel(map(x -> lift(ZZ, x), vec(collect(sol))))
-  end
-
-  return Sel, map_from_func(Sel, codomain(mU), toK, toSel)
+function _evaluated_selmer_map((G, m))
+  R = codomain(m)
+  return G, map_from_func(G, base_ring(R), x -> evaluate(m(x)),
+                           x -> preimage(m, R(x)))
 end
 
 @doc raw"""
-    pselmer_group(p::Int, S::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}; check::Bool = true, algo::Symbol = :raw)
+    selmer_group_fac_elem(K, n::Int, S = []; check::Bool = true,
+                         algo::Symbol = :raw)
+    selmer_group_fac_elem(n::Int, S; check::Bool = true, algo::Symbol = :raw)
 
-Similar to the `pselmer_group_fac_elem`, the difference is that the elements here are evaluated,
-ie. returned explicitly wrt the basis of the number field.
+Like [`selmer_group`](@ref), with factored representatives in
+`FacElemMon(K)`.
 """
-function pselmer_group(p::Int, S::Vector{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}; check::Bool = true, algo::Symbol = :raw)
-  G, mp = pselmer_group_fac_elem(p, S, check = check, algo = algo)
-  return G, map_from_func(G, number_field(order(S[1])), x->evaluate(mp(x)), y->preimage(mp, FacElem([y], ZZRingElem[1])))
+function selmer_group_fac_elem(K::AbsSimpleNumField, n::Int,
+                               S::AbstractVector = [];
+                               check::Bool = true, algo::Symbol = :raw)
+  @req n > 0 "The exponent must be positive"
+  @req algo in (:raw, :compRep) "Unknown representative algorithm"
+  @req all(P -> P isa AbsSimpleNumFieldOrderIdeal, S) "Expected prime ideals"
+  R = FacElemMon(K)
+  if !isempty(S)
+    O = order(first(S))
+    @req nf(O) === K && is_maximal(O) "Expected a maximal order of the field"
+    @req all(P -> order(P) === O && is_prime(P), S) "Expected primes in the same maximal order"
+  end
+  if n == 1
+    G = abelian_group(Int[])
+    m = map_from_func(G, R, _ -> R(), _ -> zero(G))
+    return _selmer_map(m)
+  end
+
+  O = isempty(S) ? maximal_order(K) : order(first(S))
+  _, mC = class_group(O)
+  m0 = _selmer_kernel_map(mC, R, n, check)
+  m = if isempty(S)
+    m0
+  else
+    primes = AbsSimpleNumFieldOrderIdeal[P for P in unique(S)]
+    mV = _selmer_valuation_map(mC, m0, n, primes, check)
+    exact_sequence(m0, mV)
+  end
+
+  if algo == :compRep
+    # The lifts can have support outside S, with valuations divisible by n.
+    return _selmer_map(m, x -> reduce_mod_powers(x, n))
+  end
+  return _selmer_map(m)
+end
+
+function selmer_group_fac_elem(n::Int,
+                               S::AbstractVector{<:AbsSimpleNumFieldOrderIdeal};
+                               kwargs...)
+  @req !isempty(S) "Specify the number field when S is empty"
+  return selmer_group_fac_elem(nf(order(first(S))), n, S; kwargs...)
+end
+
+function _selmer_map(m, reduce_rep = identity)
+  A, R = domain(m), codomain(m)
+  function to_field(g)
+    return iszero(g) ? R() : reduce_rep(m(g))
+  end
+  function to_group(x)
+    @req all(!iszero(b) || iszero(e) for (b, e) in x) "Zero is not a Selmer representative"
+    return preimage(m, x)
+  end
+  G, iso = snf(A)
+  return G, iso * map_from_func(A, R, to_field, to_group)
+end
+
+function _selmer_kernel_map(mC, R, n, check)
+  C = domain(mC)
+  ideals = FacElemMon(codomain(mC))
+  O = order(ideals)
+  K = base_ring(R)
+
+  U, mU = unit_group_fac_elem(O)
+  Un, qU = quo(U, n, false)
+  d = elementary_divisors(C)
+  g = gcd.(d, n)
+  indices = findall(!isone, g)
+  T = abelian_group(g[indices])
+  if !isempty(indices)
+    _assure_princ_gen(mC)
+  end
+  steps = [divexact(d[i], g[i]) for i in indices]
+  roots = [mC.princ_gens[i][1]^s for (i, s) in zip(indices, steps)]
+  lifts = [mC.princ_gens[i][2]^divexact(n, g[i]) for i in indices]
+  A, projections, injections = biproduct(Un, T)
+  A0, iso = snf(A)
+
+  function lift(a)
+    u, t = projections[1](a), projections[2](a)
+    x = mU(preimage(qU, u))
+    for j in eachindex(lifts)
+      if !iszero(t[j])
+        mul!(x, x, lifts[j]^t[j])
+      end
+    end
+    return x
+  end
+
+  function coordinates(x)
+    if !check && is_trivial(A0)
+      return zero(A)
+    end
+    x = RelSaturate._mod_exponents(x, n)
+    ok, B = is_power(evaluate(ideal(O, x)), n)
+    @req ok "Valuations outside S must be divisible by the Selmer exponent"
+    N = numerator(B, copy = false)
+    c = isempty(indices) ? zero(C) : preimage(mC, N)
+    t = T([divexact(c[i], s) for (i, s) in zip(indices, steps)])
+    if is_trivial(Un)
+      return injections[2](t)
+    end
+
+    # B = N/(denominator(B)). Remove the ideal roots of the class lifts
+    # from N and principalize the remaining ideal to obtain a unit.
+    I = ideals(N)
+    for j in eachindex(lifts)
+      if !iszero(t[j])
+        x = x * lifts[j]^-t[j]
+        I = I * roots[j]^-t[j]
+      end
+    end
+    a = principal_generator_fac_elem(I)
+    u = x * (R(K(denominator(B, copy = false))) * inv(a))^n
+    return injections[1](qU(preimage(mU, u))) + injections[2](t)
+  end
+
+  return iso * map_from_func(A, R, lift, coordinates)
+end
+
+function _selmer_valuation_map(mC, m0, n, S, check)
+  C, R = domain(mC), codomain(m0)
+  Q, qC = quo(C, n, false)
+  F = abelian_group(fill(n, length(S)))
+  classes = [preimage(mC, P) for P in S]
+  V0, j0 = kernel(hom(F, Q, map(qC, classes)), false)
+  V, iso = snf(V0)
+  j = iso * j0
+  ideals = FacElemMon(codomain(mC))
+  times_n = n * id_hom(C)
+
+  function lift_prime_product(v)
+    e = ZZRingElem[v[i] for i in eachindex(S)]
+    I = FacElem(base_ring(ideals), S, e; parent = ideals)
+    c = sum((e[i]*classes[i] for i in eachindex(S)); init = zero(C))
+    J = mC(preimage(times_n, c))
+    return principal_generator_fac_elem(I * ideals(J)^(-n))
+  end
+  lifts = [lift_prime_product(j(v)) for v in gens(V)]
+
+  function lift(v)
+    return prod((lifts[i]^v[i] for i in eachindex(lifts) if !iszero(v[i]));
+                init = R())
+  end
+
+  function coordinates(x)
+    v = preimage(j, F(ZZRingElem[valuation(x, P) for P in S]))
+    if check && is_trivial(domain(m0))
+      # exact_sequence uses only this inverse when the kernel is trivial.
+      preimage(m0, x * inv(lift(v)))
+    end
+    return v
+  end
+
+  return map_from_func(V, R, lift, coordinates)
+end
+
+function selmer_group_fac_elem(::QQField, n::Int, S::AbstractVector = [];
+                               check::Bool = true, algo::Symbol = :raw)
+  @req n > 0 "The exponent must be positive"
+  @req algo in (:raw, :compRep) "Unknown representative algorithm"
+  @req all(p -> p isa IntegerUnion && p > 1 && is_prime(ZZ(p)), S) "Expected positive rational primes"
+  primes = unique(ZZRingElem[p for p in S])
+  if iseven(n)
+    pushfirst!(primes, ZZ(-1))
+  end
+  return _rational_selmer_group(n, primes, check)
+end
+
+function selmer_group_fac_elem(n::Int, S::AbstractVector{<:IntegerUnion};
+                               kwargs...)
+  return selmer_group_fac_elem(QQ, n, S; kwargs...)
+end
+
+# The sign, when requested, is represented by -1 in the list of generators.
+function _rational_selmer_group(n, S, check)
+  R = FacElemMon(QQ)
+  G = abelian_group([p == -1 ? 2 : n for p in S])
+  bases = QQ.(S)
+  function lift(g)
+    return FacElem(QQ, bases, ZZRingElem[g[i] for i in eachindex(S)]; parent = R)
+  end
+  function coordinates(x)
+    v = ZZRingElem[p == -1 ? sign(x) < 0 : valuation(x, p) for p in S]
+    g = G(v)
+    if check
+      @req is_power(x * inv(lift(g)), n)[1] "Not a Selmer representative"
+    end
+    return g
+  end
+  return _selmer_map(map_from_func(G, R, lift, coordinates))
 end
 
 @doc raw"""
-    pselmer_group_fac_elem(p::Int, S::Vector{<:Integer}; algo::Symbol = :raw, check::Bool = true)
+    pselmer_group_fac_elem(p::Int, S; check::Bool = true, algo::Symbol = :raw)
 
-The Selmer group of Q - with the elements in factored form. For $p=2$, $-1$ can be included into $S$.
+Return the prime-exponent Selmer group with factored representatives.
+For prime ideals, this is [`selmer_group_fac_elem`](@ref) with exponent $p$.
+For rational primes, include `-1` in $S$ to request the sign factor when
+$p = 2$.
 
 # Example
 ```jldoctest
-julia> k, a = wildanger_field(3, 13);
+julia> K, a = wildanger_field(3, 13);
 
-julia> zk = maximal_order(k);
+julia> O = maximal_order(K);
 
-julia> S = collect(keys(factor(6*zk)));
+julia> S = collect(keys(factor(6*O)));
 
-julia> Sel, map = pselmer_group_fac_elem(2, S);
+julia> G, m = pselmer_group_fac_elem(2, S);
 
-julia> sel, mmap = pselmer_group_fac_elem(2, [-1, 2, 3]);
+julia> H, n = pselmer_group_fac_elem(2, [-1, 2, 3]);
 
-julia> h = hom(Sel, sel, [preimage(mmap, Hecke.factored_norm(map(g), parent = codomain(mmap))) for g = gens(Sel)]);
+julia> h = hom(G, H, [preimage(n, Hecke.factored_norm(m(g), parent = codomain(n))) for g in gens(G)]);
 
-julia> k, mk = kernel(h);
-
+julia> kernel(h);
 ```
 """
-function pselmer_group_fac_elem(p::Int, S::Vector{ZZRingElem}; algo::Symbol = :raw, check::Bool = true)
-  R = FacElemMon(QQ)
-  @assert all(x->(x == -1) || is_prime(x), S)
-  if -1 in S
-    @assert p == 2
-  end
-  G = abelian_group([p for i = S])
-  function toQ(a::FinGenAbGroupElem)
-    @assert parent(a) == G
-    return FacElem(QQ, map(QQFieldElem, S), [a[i] for i = 1:ngens(G)], parent = R)
-  end
-  function toG(a::FacElem{QQFieldElem, QQField}; check::Bool = check)
-    v = ZZRingElem[x == -1 ? sign(a)<0 : valuation(a, x) for x = S]
-    if check
-      b = a*FacElem(QQ, QQFieldElem[x for x = S], [-x for x = v], parent = R)
-      is_power(b, p)[1] || error("not in the codomain")
-    end
-    return G(v)
-  end
-  function toG(a::QQFieldElem)
-    return toF(FacElem(QQ, [a], ZZRingElem[1]), parent = R)
-  end
-  function toG(a::ZZRingElem)
-    return toF(FacElem(QQ, QQFieldElem[a], ZZRingElem[1]), parent = R)
-  end
-  function toG(a::Integer)
-    return toF(FacElem(QQ, QQFieldElem[a], ZZRingElem[1]), parent = R)
-  end
-  return G, map_from_func(G, R, toQ, toG)
+function pselmer_group_fac_elem(p::Int,
+                                S::AbstractVector{<:AbsSimpleNumFieldOrderIdeal};
+                                check::Bool = true, algo::Symbol = :raw)
+  @req p > 1 && is_prime(p) "The exponent must be prime"
+  return selmer_group_fac_elem(p, S; check, algo)
 end
 
-function pselmer_group_fac_elem(p::Int, S::Vector{<:Integer}; algo::Symbol = :raw, check::Bool = true)
-  return pselmer_group_fac_elem(p, map(ZZRingElem, S), algo = algo, check = check)
+function pselmer_group_fac_elem(p::Int, S::AbstractVector{<:IntegerUnion};
+                                check::Bool = true, algo::Symbol = :raw)
+  @req p > 1 && is_prime(p) "The exponent must be prime"
+  @req algo in (:raw, :compRep) "Unknown representative algorithm"
+  @req all(q -> (q == -1 && p == 2) || (q > 1 && is_prime(ZZ(q))), S) "Expected rational primes, with -1 allowed for exponent 2"
+  return _rational_selmer_group(p, unique(ZZRingElem[q for q in S]), check)
 end
 
-#trivia... but was missing. Maybe move?
-Hecke.valuation(a::FacElem{QQFieldElem, QQField}, p::ZZRingElem) = reduce(+, [v*valuation(k,p) for (k,v) = a], init = ZZRingElem(0))
-Hecke.valuation(a::FacElem{QQFieldElem, QQField}, p::Integer) = reduce(+, [v*valuation(k,p) for (k,v) = a], init = ZZRingElem(0))
+@doc raw"""
+    pselmer_group(p::Int, S; check::Bool = true, algo::Symbol = :raw)
 
-function Hecke.is_power(a::FacElem{QQFieldElem, QQField}, p::Int)
-  b = simplify(a)
-  K = QQFieldElem[]
-  V = ZZRingElem[]
-  for (k,v) = b
-    if v % p == 0
-      push!(K, k)
-      push!(V, divexact(v, p))
-    else
-      fl, r = is_power(k, p)
-      fl || return false, a
-      push!(K, r)
-      push!(V, v)
-    end
-  end
-  return true, FacElem(QQ, K, V, parent = parent(a))
+Like [`pselmer_group_fac_elem`](@ref), with evaluated representatives.
+"""
+function pselmer_group(p::Int, S::AbstractVector; kwargs...)
+  return _evaluated_selmer_map(pselmer_group_fac_elem(p, S; kwargs...))
 end
-
-function pselmer_group(p::Int, S::Vector{ZZRingElem}; check::Bool = true, algo::Symbol = :raw)
-  G, mp = pselmer_group_fac_elem(p, S, check = check, algo = algo)
-  return G, map_from_func(G, QQ, x->evaluate(mp(x)), y->preimage(mp, FacElem(QQ, QQFieldElem[y], ZZRingElem[1], parent = codomain(mp))))
-end
-function pselmer_group(p::Int, S::Vector{<:Integer}; check::Bool = true, algo::Symbol = :raw)
-  return pselmer_group(p, map(ZZRingElem, S), check = check, algo = algo)
-end
-
-export pselmer_group, pselmer_group_fac_elem
-
-end # SelmerModule
-
-using .SelmerModule
