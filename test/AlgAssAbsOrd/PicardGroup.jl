@@ -167,6 +167,30 @@ end
   @test !is_trivial(UU3)
 end
 
+@testset "Projection of factored elements" begin
+  # The distinct bases 2 and 2 + z have the same image at z = 0.
+  _, t = polynomial_ring(QQ, "t")
+  A = StructureConstantAlgebra(t * (t - 1))
+  z = A[2]
+  f = only(f for (_, f) in Hecke.as_number_fields(A) if iszero(f(z)))
+  a = FacElem(2 * one(A))
+  b = FacElem(2 * one(A) + z)
+
+  x = a * b
+  @test evaluate(Hecke._image_fac_elem(f, x)) == f(evaluate(x))
+
+  x = div(a, b)
+  y = Hecke._image_fac_elem(f, x)
+  @test isempty(y)
+  @test evaluate(y) == f(evaluate(x))
+
+  @test evaluate(Hecke._image_fac_elem(f, a^0)) == one(codomain(f))
+
+  _, mU = unit_group_fac_elem(maximal_order(A))
+  u = FacElem(-one(A)) * FacElem(2 * z - one(A))
+  @test evaluate(mU(mU \ u)) == evaluate(u)
+end
+
 @testset "Unit generators of non maximal algebra orders" begin
   Qx, x = QQ["x"]
   A = StructureConstantAlgebra((x^2 - 5)*(x^2 - 13))

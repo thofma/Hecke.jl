@@ -43,7 +43,11 @@ end
 
 function _image_fac_elem(f, x)
   K = codomain(f)
-  D = Dict{elem_type(K), ZZRingElem}(image(f, b) => e for (b, e) in x)
+  D = Dict{elem_type(K), ZZRingElem}()
+  for (b, e) in x
+    iszero(e) && continue
+    add_to_key!(D, image(f, b), e)
+  end
   return FacElem(K, D)
 end
 
