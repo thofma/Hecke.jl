@@ -177,3 +177,41 @@ function isone(A::FacElemQ)
   C = simplify(A)
   return all(iszero, values(C.fac)) || all(isone, keys(C.fac))
 end
+
+function valuation(a::FacElem{QQFieldElem, QQField}, p::IntegerUnion)
+  return sum((e*valuation(b, p) for (b, e) in a if !iszero(e)); init = ZZ(0))
+end
+
+function is_power(a::FacElem{QQFieldElem, QQField}, n::Int)
+  @req n > 0 "The exponent must be positive"
+  if n == 1
+    return true, a
+  end
+  if any(iszero(b) && e > 0 for (b, e) in a)
+    return true, a
+  end
+  s = sign(a)
+  if iseven(n) && s < 0
+    return false, a
+  end
+  bases = QQFieldElem[]
+  exponents = ZZRingElem[]
+  if s < 0
+    push!(bases, QQ(-1))
+    push!(exponents, ZZ(1))
+  end
+  # With pairwise coprime positive bases, each base can be tested separately.
+  for (b, e) in simplify(abs(a))
+    iszero(e) && continue
+    g = gcd(e, n)
+    ok, r = is_power(b, divexact(n, Int(g)))
+    if !ok
+      return false, a
+    end
+    if !isone(r)
+      push!(bases, r)
+      push!(exponents, divexact(e, g))
+    end
+  end
+  return true, FacElem(QQ, bases, exponents; parent = parent(a))
+end

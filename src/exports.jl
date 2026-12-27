@@ -927,6 +927,8 @@ export scale_row_right!
 export scales
 export schur_index
 export schur_index_over_center
+export selmer_group
+export selmer_group_fac_elem
 export semi_global_minimal_model
 export set_assertion_level
 export set_var!
