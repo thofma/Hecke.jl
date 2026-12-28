@@ -51,7 +51,13 @@ end
 function inv(A::MatElem{T}) where {T <: Union{AbsSimpleNumFieldOrderQuoRingElem, LocalFieldValuationRingResidueRingElem}}
   !is_square(A) && error("Matrix not invertible")
   H, U = howell_form_with_transformation(A)
-  !is_one(H) && error("Matrix not invertible")
+  # For an invertible input, the Howell form is diagonal with unit pivots.
+  for i in 1:nrows(H)
+    pivot = H[i, i]
+    isone(pivot) && continue
+    is_unit(pivot) || error("Matrix not invertible")
+    multiply_row!(U, inv(pivot), i)
+  end
   return U
 end
 
@@ -257,7 +263,7 @@ function _strong_echelon_form_split(M::MatElem{AbsSimpleNumFieldOrderQuoRingElem
 
     @hassert :PseudoHnf 1 ideal(R, lift(R, gI)) + modulus == I
 
-    g, a, b, e, f = gcdxx(l, gI)
+    g, a, b, e, f = AbstractAlgebra.gcdxx(l, gI)
     #gg = g
     ginv = inv(g)
     #mul!(e, e, gg)

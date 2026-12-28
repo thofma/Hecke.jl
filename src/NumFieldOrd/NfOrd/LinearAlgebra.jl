@@ -14,9 +14,8 @@ function _max_max(M::Generic.Mat{AbsSimpleNumFieldOrderElem})
   for i in 1:nrows(M)
     for j in 1:ncols(M)
       if !iszero(M[i, j])
-        v = coordinates(M[i, j])
-        for k in degree(base_ring(M))
-          d = max(d, abs(v[k]))
+        for c in coordinates(M[i, j], copy = false)
+          d = max(d, abs(c))
         end
       end
     end
@@ -58,30 +57,40 @@ end
 #end
 
 function det(M::Generic.Mat{AbsSimpleNumFieldOrderElem})
+  AbstractAlgebra.check_square(M)
   O = base_ring(M)::AbsSimpleNumFieldOrder
+  nrows(M) == 0 && return one(O)
   K = nf(O)
+  # Reconstruction in the power basis requires an integral generator in O.
+  if !(is_defining_polynomial_nice(K) && contains_equation_order(O))
+    return O(det(change_base_ring(K, M)))
+  end
+
   B = _det_bound(M)
-  p = next_prime(p_start) #global
+  p = p_start
   P = ZZRingElem(1)
   i = 1
   res = O()
   t_det = 0.0
   t_reducing = 0.0
-  t_splitting = 0.0
   used_primes = Vector{UInt}()
   tmp_polys = Vector{AbsSimpleNumFieldElem}()
 
   while P < 2*B
+    p = next_prime(p)
     # reject some bad primes
     if is_index_divisor(O, p)
       continue
     end
 
-    ttt = @elapsed me = modular_init(K, p)
+    me = try
+      modular_init(K, p)
+    catch e
+      e isa BadPrime || rethrow()
+      continue
+    end
 
     push!(used_primes, UInt(p))
-
-    t_splitting += ttt
 
     detmodp = zzModPolyRingElem(UInt(p))
 
@@ -95,7 +104,6 @@ function det(M::Generic.Mat{AbsSimpleNumFieldOrderElem})
     push!(tmp_polys, detmodp)
 
     P = P*p
-    p = next_prime(p)
     i += 1
   end
 
@@ -126,7 +134,6 @@ function det(M::Generic.Mat{AbsSimpleNumFieldOrderElem})
 
   #println("Modular determinant time: $t_det");
   #println("Time for reducing: $t_reducing");
-  #println("Time for splitting: $t_splitting");
   #println("Used $(length(used_primes)) primes")
 
   return res
