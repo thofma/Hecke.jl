@@ -341,13 +341,19 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   gram_roots = gram*transpose(roots)
   res = ZZMatrix[roots[i:i, :] for i in 1:nr]
 
-  # the vectors of minimal norm of the non-trivial cosets of `P/R`, where `P`
-  # is the primitive closure of `R` in `L`, are characteristic vectors
-  BP = saturate(roots)
+  # A basis `B` of `L` whose first `nr` vectors span the primitive closure
+  # `P` of `R`: for `H = U*transpose(roots)` in Hermite normal form, the roots
+  # are `transpose(H)*transpose(inv(U))` and only the first `nr` columns of
+  # `transpose(H)` are non-zero.
+  H, U = hnf_with_transform(transpose(roots))
+  B = transpose(inv(U))
+  BP = B[1:nr, :]
+  # the vectors of minimal norm of the non-trivial cosets of `P/R` are
+  # characteristic vectors
   cosets = ZZMatrix[zero_matrix(ZZ, 1, n)]
-  # the square of the index of `R` in `P`
-  if !isone(divexact(det(cartan), det(BP*gram*transpose(BP))))
-    for a in abelian_group(solve(BP, roots; side=:left))
+  # the index of `R` in `P` is the product of the diagonal entries of `H`
+  if !all(i -> isone(H[i, i]), 1:nr)
+    for a in abelian_group(transpose(H[1:nr, :]))
       is_zero(a) && continue
       push!(cosets, a.coeff*BP)
     end
@@ -361,24 +367,23 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   # the remaining characteristic vectors are the lifts of minimal norm of the
   # characteristic vectors of the projection `L2` of `L` to the orthogonal
   # complement of `R`
-  # The projection onto the orthogonal complement of `R`, which is the one of
-  # `P` since the two span the same space. It is `1 - G*roots^t*cartan^-1*roots`,
-  # and `cartan^-1` is `dweights` divided by `dd`, so there is nothing to
-  # invert. `L0` has the identity as basis matrix, so `pr` is at the same time
-  # the matrix of a generating system of `L2`.
-  L0 = lattice(rational_span(L))
-  pr = identity_matrix(QQ, n) - change_base_ring(QQ, gram_roots*dweights)*QQ(1, dd)
-  # the hnf basis can be badly conditioned
-  L2 = lll(lattice(ambient_space(L0), pr; is_basis=false, check=false);
-           _is_definite = is_definite(L))
-  PZ = change_base_ring(ZZ, solve(basis_matrix(L2), pr; side=:left))
+  # `dd` times that projection is `dd - G*roots^t*dd*cartan^-1*roots`, and
+  # `dd*cartan^-1*roots` is `dweights`, so there is nothing to invert. The
+  # remaining vectors `C` of `B` project to a basis of `L2`. The projection
+  # is self-adjoint, so the Gram matrix of this basis is `C*pr*G*C^t/dd`;
+  # the characteristic vectors do not depend on the scale.
+  C = B[(nr + 1):n, :]
+  pr = dd*identity_matrix(ZZ, n) - gram_roots*dweights
+  G2 = C*pr*gram*transpose(C)
+  # the basis can be badly conditioned
+  G2, T = lll_gram_with_transform(divexact(G2, content(G2)))
+  L2 = integer_lattice(; gram = G2, cached = false, check = false)
   cv2 = _characteristic_vectors(L2)
   # `_characteristic_vectors` returns the characteristic vectors only up to
   # sign; we need all of them for the result to be canonical
   cv2 = append!(cv2, ZZMatrix[-a for a in cv2])
-  # vectors of `L` projecting to the elements of `cv2`, by a single solve
-  lifts = solve(PZ, reduce(vcat, cv2; init=zero_matrix(ZZ, 0, ncols(PZ)));
-                side=:left)
+  # vectors of `L` projecting to the elements of `cv2`
+  lifts = reduce(vcat, cv2)*T*C
   gs = Vector{ZZMatrix}(undef, length(cosets))
   gds = Vector{Vector{Int}}(undef, length(cosets))
   ns = Vector{Rational{Int}}(undef, length(cosets))  #squared norms
