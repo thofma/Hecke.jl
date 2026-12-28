@@ -389,7 +389,6 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
     push!(ranges, (k+1):(k+nrows(c)))
     k += nrows(c)
   end
-  cartan = roots*gram*transpose(roots)
   D = _minuscule_tables_of(types, ranges)
   dweights, dd = _dual_weights(D, roots)
   # `v*gram_roots` are the weight coordinates of the vector `v` of `L`
