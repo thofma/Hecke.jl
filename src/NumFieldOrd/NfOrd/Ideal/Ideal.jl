@@ -2490,7 +2490,13 @@ of the residue ring modulo the ideal.
 Hecke.euler_phi(A::AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}) = Hecke.euler_phi(factor(A))
 Hecke.euler_phi(A::FacElem{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}}) = Hecke.euler_phi(factor(A))
 function Hecke.euler_phi(A::Dict{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}, Int})
-  return prod((norm(p)-1)*norm(p)^(k-1) for (p,k) = A if k > 0 || error("Ideal not integral"))
+  result = one(ZZ)
+  for (p, k) in A
+    k > 0 || error("Ideal not integral")
+    q = norm(p, copy = false)
+    result *= (q - 1) * q^(k - 1)
+  end
+  return result
 end
 
 #basically from
@@ -2519,6 +2525,9 @@ function euler_phi_inv_fac_elem(n::ZZRingElem, zk::AbsSimpleNumFieldOrder)
 
   E = []
   res = []
+  if isone(n)
+    push!(res, FacElem(Dict(ideal(zk, 1) => 1)))
+  end
   for p = lp
     v = valuation(n, norm(p))
     for i=0:v
@@ -2632,6 +2641,7 @@ function ideals_up_to(O::AbsSimpleNumFieldOrder, n::Int, coprime_to::AbsNumField
 end
 
 function ideals_up_to_maximal(OK::AbsSimpleNumFieldOrder, n::Int, coprime_to::AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem} = ideal(OK, 1))
+  n < 1 && return ideal_type(OK)[]
 
   lp = prime_ideals_up_to(OK, n)
   filter!(x -> is_coprime(x, coprime_to), lp)
