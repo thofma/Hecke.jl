@@ -196,14 +196,16 @@ function elliptic_curve_from_j_invariant(j::FieldElem)
   char = characteristic(K)
 
   if j == zero(K) && char != 3
-    return elliptic_curve(K, [0, 0, 1, 0, 0])
+    E = elliptic_curve(K, [0, 0, 1, 0, 0])
+  elseif j == K(1728)
+    E = elliptic_curve(K, [0, 0, 0, 1, 0])
+  else
+    E = elliptic_curve(K, [1, 0, 0, divexact(-36, j - 1728),
+                           divexact(-1, j - 1728)])
   end
-
-  if j == K(1728)
-    return elliptic_curve(K, [0, 0, 0, 1, 0])
-  end
-
-  return elliptic_curve(K, [1, 0, 0, divexact(-36, j - 1728), divexact(-1,j-1728)])
+  # Each curve has j-invariant j, so j_invariant(E) need not recompute it.
+  E.j = j
+  return E
 end
 
 function elliptic_curve_from_j_invariant(j::IntegerUnion)
