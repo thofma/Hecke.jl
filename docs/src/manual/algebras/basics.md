@@ -64,6 +64,28 @@ dimension_of_center(::Hecke.AbstractAssociativeAlgebra)
 dimension_over_center(::Hecke.AbstractAssociativeAlgebra)
 ```
 
+## Splitting central simple algebras
+
+For a split central simple algebra over the rationals or a number field,
+[`is_split_with_map`](@ref) uses the algorithm of [KM25](@cite) to construct
+an isomorphism to a matrix algebra over the same field.
+
+```jldoctest
+julia> A = quaternion_algebra(QQ, 1, -1);
+
+julia> split, f = is_split_with_map(A);
+
+julia> split && f(one(A)) == one(codomain(f))
+true
+
+julia> first(is_split_with_map(quaternion_algebra(QQ, -1, -1)))
+false
+```
+
+```@docs
+is_split_with_map(::Union{StructureConstantAlgebra{T}, QuaternionAlgebra{T}, MatAlgebra{T}}) where {T <: Union{QQFieldElem, Hecke.NumFieldElem}}
+```
+
 ## Primitive idempotents
 
 ```@docs

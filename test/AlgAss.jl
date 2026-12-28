@@ -10,4 +10,5 @@
   include("AlgAss/Ramification.jl")
   include("AlgAss/AlgQuat.jl")
   include("AlgAss/Map.jl")
+  include("AlgAss/Amitsur.jl")
 end
