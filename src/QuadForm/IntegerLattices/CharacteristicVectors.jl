@@ -14,63 +14,114 @@ We follow ideas of Sikirić, Haensch, Voight and van Woerden [SHVW20](@cite).
     between different versions of Hecke.
 """
 function _characteristic_vectors(L::ZZLat)
-  L = lattice(rational_span(L))
-  S1, P1, v1 = _shortest_vectors_sublattice(L; check=false)
-  cvL = v1
-  A = abelian_group(change_base_ring(ZZ, coordinates(basis_matrix(S1), P1)))
-  done = Set{FinGenAbGroupElem}()
-  # `L` has the identity as basis matrix, so its sublattices have integral ones
-  BS1 = change_base_ring(ZZ, basis_matrix(S1))
-  BP1 = change_base_ring(ZZ, basis_matrix(P1))
-  for a in A
-    -a in done && continue
-    iszero(a) && continue
-    push!(done, a)
-    aL = a.coeff*BP1
-    v = coordinates(change_base_ring(QQ, aL), S1)[1,:]
-    tmp = ZZMatrix[aL - matrix(ZZ, 1, length(j), j)*BS1 for j in _closest_vectors(S1, v, Int; check=false)[2]]
-    # if `a` is 2-torsion, then its coset is preserved by negation and the
-    # vectors of minimal norm in it come in pairs `w`, `-w`
-    iszero(a + a) && unique!(map!(_canonicalize!, tmp, tmp))
-    append!(cvL, tmp)
+  G, _ = _integral_split_gram(L)
+  return _characteristic_vectors(G[1, 1] < 0 ? -G : G)
+end
+
+# Given a matrix `S` whose rows are linearly independent, let `P` be the
+# primitive closure of their span in `ZZ^n`. Return a basis of `P`, vectors
+# which complete it to a basis of `ZZ^n`, and the index of the span in `P`.
+function _adapted_basis(S::ZZMatrix)
+  r, n = nrows(S), ncols(S)
+  # With `U*transpose(S)` in Hermite normal form, the last `n - r` rows of
+  # `U` are a basis `K` of the vectors `x` with `S*transpose(x) = 0`, and
+  # the index is the determinant of the non-zero rows.
+  H, U = hnf_with_transform(transpose(S))
+  index = prod(H[i, i] for i in 1:r)
+  r == n && return identity_matrix(ZZ, n), zero_matrix(ZZ, 0, n), index
+  # `P` consists of the `y` with `K*transpose(y) = 0`. The rows of `K` are
+  # part of a basis of `ZZ^n`, so the Hermite normal form `V*transpose(K)`
+  # is the identity matrix above zero rows: the last `r` rows of `V` are a
+  # basis of `P`, and `V` is unimodular.
+  _, V = hnf_with_transform(transpose(U[(r + 1):n, :]))
+  return V[(n - r + 1):n, :], V[1:(n - r), :], index
+end
+
+# The same for the lattice with the positive definite Gram matrix `G`; the
+# vectors are given by their coordinates.
+function _characteristic_vectors(G::ZZMatrix)
+  n = nrows(G)
+  # the shortest vectors, with machine integers, which is faster, unless one
+  # of the enumerated vectors does not fit
+  sv = try
+    _shortest_vectors_gram(FinckePohstInt, G; elem_type = Int)[2]
+  catch e
+    e isa InexactError || rethrow()
+    _shortest_vectors_gram(FinckePohstInt, G; elem_type = ZZRingElem)[2]
   end
-  if rank(S1) == rank(L)
-    @hassert :Lattice 1 isone(hnf(reduce(vcat, cvL))[1:rank(L),:])
-    return cvL
+  cv = ZZMatrix[matrix(ZZ, 1, n, a) for a in sv]
+  # `S1` spans the shortest vectors and `P1` is its primitive closure
+  S1 = _row_span!(cv)
+  r = nrows(S1)
+  BP, C, index = _adapted_basis(S1)
+  if !isone(index)
+    # the vectors of minimal norm of the non-trivial cosets of `P1/S1`
+    M = solve(BP, S1; side=:left)
+    Mi = inv(change_base_ring(QQ, M))
+    LS1 = integer_lattice(; gram = S1*G*transpose(S1), cached = false,
+                          check = false)
+    done = Set{FinGenAbGroupElem}()
+    for a in abelian_group(M)
+      -a in done && continue
+      iszero(a) && continue
+      push!(done, a)
+      aL = a.coeff*BP
+      v = (change_base_ring(QQ, a.coeff)*Mi)[1, :]
+      tmp = ZZMatrix[aL - matrix(ZZ, 1, r, j)*S1
+                     for j in _closest_vectors(LS1, v, Int; check=false)[2]]
+      # if `a` is 2-torsion, then its coset is preserved by negation and the
+      # vectors of minimal norm in it come in pairs `w`, `-w`
+      iszero(a + a) && unique!(map!(_canonicalize!, tmp, tmp))
+      append!(cv, tmp)
+    end
   end
-  proj2 = orthogonal_projection(ambient_space(L), basis_matrix(P1); check=false)
-  # a reduced basis speeds up the closest vector problems in the recursion
-  L2 = lll(proj2(L); _is_definite = true)
-  # `L2` spans the orthogonal complement of `P1`, so the projection onto the
-  # orthogonal complement of `L2` is the projection complementary to `proj2`
-  pr1 = one(proj2.matrix) - proj2.matrix
-  P_Z = change_base_ring(ZZ, solve(basis_matrix(L2), proj2.matrix; side=:left))
-  ctx = solve_init(P_Z)
-  # the differences `w - j` only depend on `w` modulo `P1`, so we solve each
-  # closest vector problem only once
-  closest = Dict{Vector{QQFieldElem},Vector{Vector{QQFieldElem}}}()
-  # recurse
-  for a in _characteristic_vectors(L2)
-    aL = a*basis_matrix(L2)
-    # `L` has the identity as basis matrix, so `aL` lies in `L` precisely if
-    # its entries are integral
-    if isone(denominator(aL))
-      push!(cvL, change_base_ring(ZZ, aL))
+  r == n && return cv
+
+  # The remaining characteristic vectors are the lifts of minimal norm of
+  # the characteristic vectors of the projection `L2` of the lattice to the
+  # orthogonal complement of `P1`. A reduced basis of `P1` speeds up the
+  # closest vector problems.
+  GP, T = lll_gram_with_transform(BP*G*transpose(BP))
+  BP = T*BP
+  # `x -> x*GB*N/den` are the coordinates of the projection to `P1`, and
+  # `pr/den` is the projection to its orthogonal complement. The vectors `C`
+  # project to a basis of `L2`. The projection is self-adjoint, so the Gram
+  # matrix of this basis is `C*pr*G*C^t/den`; the characteristic vectors do
+  # not depend on the scale.
+  N, den = pseudo_inv(GP)
+  GB = G*transpose(BP)
+  pr = den*identity_matrix(ZZ, n) - GB*N*BP
+  G2 = C*pr*G*transpose(C)
+  G2, T = lll_gram_with_transform(divexact(G2, content(G2)))
+  # vectors of the lattice projecting to the characteristic vectors of `L2`
+  lifts = reduce(vcat, _characteristic_vectors(G2))*(T*C)
+  W = lifts*GB*N
+  LP1 = integer_lattice(; gram = GP, cached = false, check = false)
+  # A lift `x` is only determined modulo `P1`. Those of minimal norm are the
+  # `x - j*BP` for the vectors `j` of `P1` closest to the projection of `x`,
+  # which has the coordinates `w = W[k, :]/den`. They only depend on `w`
+  # modulo `P1`, so each closest vector problem is solved only once, for
+  # the fractional part of `w`.
+  closest = Dict{Vector{ZZRingElem}, Vector{Vector{Int}}}()
+  q = zero_matrix(ZZ, 1, r)
+  for k in 1:nrows(lifts)
+    f = ZZRingElem[mod(W[k, j], den) for j in 1:r]
+    for j in 1:r
+      q[1, j] = divexact(W[k, j] - f[j], den)
+    end
+    x = lifts[k:k, :] - q*BP
+    if all(is_zero, f)
+      # the projection of `x` to the complement lies in the lattice
+      push!(cv, x)
       continue
     end
-    # a vector in L projecting to a
-    vL = solve(ctx, a; side=:left)
-    w_amb = vL * pr1
-    # `w` is not integral: otherwise `w_amb` would lie in `P1` and hence `aL`
-    # in `L`, which was excluded above
-    w = coordinates(w_amb[1,:], P1)
-    cv = get!(() -> [w - j for j in _closest_vectors(P1, w, Int; check=false)[2]], closest, [x - floor(x) for x in w])
-    tmp = [change_base_ring(ZZ, aL + matrix(QQ, 1, length(w), j)*basis_matrix(P1)) for j in cv]
-    append!(cvL, tmp)
+    js = get!(closest, f) do
+      _closest_vectors(LP1, QQFieldElem[QQ(a, den) for a in f], Int;
+                       check=false)[2]
+    end
+    append!(cv, ZZMatrix[x - matrix(ZZ, 1, r, j)*BP for j in js])
   end
-  @assert all(rank(L) == ncols(i) for i in cvL)
-  @hassert :Lattice 1 isone(hnf(reduce(vcat, cvL))[1:rank(L),:])
-  return cvL
+  return cv
 end
 
 
@@ -345,19 +396,14 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   gram_roots = gram*transpose(roots)
   res = ZZMatrix[roots[i:i, :] for i in 1:nr]
 
-  # A basis `B` of `L` whose first `nr` vectors span the primitive closure
-  # `P` of `R`: for `H = U*transpose(roots)` in Hermite normal form, the roots
-  # are `transpose(H)*transpose(inv(U))` and only the first `nr` columns of
-  # `transpose(H)` are non-zero.
-  H, U = hnf_with_transform(transpose(roots))
-  B = transpose(inv(U))
-  BP = B[1:nr, :]
+  # a basis `BP` of the primitive closure `P` of `R` and vectors `C`
+  # completing it to a basis of `L`
+  BP, C, index = _adapted_basis(roots)
   # the vectors of minimal norm of the non-trivial cosets of `P/R` are
   # characteristic vectors
   cosets = ZZMatrix[zero_matrix(ZZ, 1, n)]
-  # the index of `R` in `P` is the product of the diagonal entries of `H`
-  if !all(i -> isone(H[i, i]), 1:nr)
-    for a in abelian_group(transpose(H[1:nr, :]))
+  if !isone(index)
+    for a in abelian_group(solve(BP, roots; side=:left))
       is_zero(a) && continue
       push!(cosets, a.coeff*BP)
     end
@@ -373,16 +419,14 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   # complement of `R`
   # `dd` times that projection is `dd - G*roots^t*dd*cartan^-1*roots`, and
   # `dd*cartan^-1*roots` is `dweights`, so there is nothing to invert. The
-  # remaining vectors `C` of `B` project to a basis of `L2`. The projection
+  # vectors `C` project to a basis of `L2`. The projection
   # is self-adjoint, so the Gram matrix of this basis is `C*pr*G*C^t/dd`;
   # the characteristic vectors do not depend on the scale.
-  C = B[(nr + 1):n, :]
   pr = dd*identity_matrix(ZZ, n) - gram_roots*dweights
   G2 = C*pr*gram*transpose(C)
   # the basis can be badly conditioned
   G2, T = lll_gram_with_transform(divexact(G2, content(G2)))
-  L2 = integer_lattice(; gram = G2, cached = false, check = false)
-  cv2 = _characteristic_vectors(L2)
+  cv2 = _characteristic_vectors(G2)
   # `_characteristic_vectors` returns the characteristic vectors only up to
   # sign; we need all of them for the result to be canonical
   cv2 = append!(cv2, ZZMatrix[-a for a in cv2])
