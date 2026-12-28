@@ -1,5 +1,82 @@
 @testset "Linear algebra" begin
 
+  @testset "Determinants over orders" begin
+    # Check reconstruction against the diagonal product and two-term formula.
+    K, a = quadratic_field(-1)
+    O = maximal_order(K)
+    N = ZZ(2)^80
+    for b in (N, -N, N*a, -N*a)
+      b = O(b)
+      @test det(O[b 0; 0 1]) == b
+      M = O[1 1; b 1]
+      @test det(M) == one(O) - b
+      swap_rows!(M, 1, 2)
+      @test det(M) == b - one(O)
+      @test iszero(det(O[b b; 1 1]))
+    end
+    @test det(zero_matrix(O, 0, 0)) == one(O)
+    @test_throws DomainError det(zero_matrix(O, 0, 2))
+
+    p = next_prime(Hecke.p_start)
+    _, x = QQ[:x]
+    L, z = number_field(x^2 + p; cached = false)
+    R = equation_order(L)
+    @test det(R[0 z; 1 1]) == -R(z)
+
+    L, z = number_field(x^2 + ZZ(p)^2; cached = false)
+    R = order(L, [one(L), z//p]; is_basis = true)
+    @test is_index_divisor(R, p)
+    @test det(R[0 z//p; 1 1]) == -R(z//p)
+
+    R = order(K, [one(K), 2a]; is_basis = true)
+    @test det(R[0 2a; 1 1]) == -R(2a)
+    L, z = number_field(x^2 + 1//4; cached = false)
+    R = order(L, [one(L), 2z]; is_basis = true)
+    @test det(R[0 2z; 1 1]) == -R(2z)
+  end
+
+  @testset "Strong echelon forms over order quotients" begin
+    # Enumerate row spans and the submodules with an initial zero block.
+    K, a = quadratic_field(-1)
+    O = maximal_order(K)
+
+    function row_span(A, scalars, rows = 1:nrows(A))
+      R = base_ring(A)
+      span = Set([ntuple(_ -> zero(R), ncols(A))])
+      for i in rows
+        is_zero_row(A, i) && continue
+        span = Set(ntuple(j -> v[j] + s*A[i, j], ncols(A))
+                   for v in span for s in scalars)
+      end
+      return span
+    end
+
+    for m in (2, 5, 6)
+      R, q = quo(O, m*O)
+      scalars = [q(O(u+v*a)) for u in 0:m-1 for v in 0:m-1]
+      b = q(O(m == 5 ? 2+a : 1+a))
+      for A in (R[b 1 0], R[0 b 1], R[b 1; 0 b])
+        for strategy in (:split, :no_split), shape in (:upperright, :lowerleft)
+          H = strong_echelon_form(A, shape, strategy)
+          B = if shape == :upperright
+            H
+          else
+            Hecke.reverse_rows(Hecke.reverse_cols(H))
+          end
+          C = shape == :upperright ? A : Hecke.reverse_cols(A)
+          @test is_upper_triangular(B)
+          expected = row_span(C, scalars)
+          for j in 1:ncols(B)+1
+            filtered = Set(v for v in expected
+                           if all(iszero(v[k]) for k in 1:j-1))
+            @test row_span(B, scalars, j:nrows(B)) == filtered
+          end
+        end
+      end
+      @test det(R[0 b; 1 1]) == -b
+    end
+  end
+
   @testset "Dixon solve" begin
     Qx, x = QQ["x"]
     K, a = number_field(x^3 + 3)
@@ -13,6 +90,48 @@
 
   @testset "Pseudo matrices" begin
     Qx, x = polynomial_ring(QQ, "x")
+
+    @testset "Expanded integer row lattices" begin
+      # Expand each pseudo-row by a Z-basis of its coefficient ideal.
+      K, a = quadratic_field(-5)
+      O = maximal_order(K)
+      I = fractional_ideal(O, ideal(O, 2, O(1+a)))
+      C = [I*K(1//2), fractional_ideal(O, one(O)), I]
+
+      function expanded_rows(P)
+        mat = matrix(P)
+        local d = degree(base_ring(P))
+        rows = zero_matrix(QQ, d*nrows(mat), d*ncols(mat))
+        for i in 1:nrows(mat)
+          for (k, b) in enumerate(basis(coefficient_ideals(P)[i]))
+            for j in 1:ncols(mat)
+              v = b*mat[i, j]
+              for l in 1:d
+                rows[(i-1)*d+k, (j-1)*d+l] = coeff(v, l-1)
+              end
+            end
+          end
+        end
+        return rows
+      end
+
+      for last_entry in (one(K), 3a)
+        A = K[1//3 a; 2//3 2a; 1 last_entry]
+        P = pseudo_matrix(A, C)
+        L = expanded_rows(P)
+        for shape in (:upperright, :lowerleft)
+          H, U = pseudo_hnf_with_transform(P, shape)
+          @test matrix(H) == U*A
+          @test !iszero(det(U))
+          for Q in (H, pseudo_hnf(P, shape))
+            W = expanded_rows(Q)
+            D = lcm(denominator(L), denominator(W))
+            @test hnf(change_base_ring(ZZ, D*L)) ==
+                  hnf(change_base_ring(ZZ, D*W))
+          end
+        end
+      end
+    end
 
     @testset "Base ring is set by construction" begin
       K, a = quadratic_field(5)
