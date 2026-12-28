@@ -19,12 +19,16 @@ function _characteristic_vectors(L::ZZLat)
   cvL = v1
   A = abelian_group(change_base_ring(ZZ, coordinates(basis_matrix(S1), P1)))
   done = Set{FinGenAbGroupElem}()
+  # `L` has the identity as basis matrix, so its sublattices have integral ones
+  BS1 = change_base_ring(ZZ, basis_matrix(S1))
+  BP1 = change_base_ring(ZZ, basis_matrix(P1))
   for a in A
     -a in done && continue
     iszero(a) && continue
     push!(done, a)
-    v = coordinates(a.coeff*basis_matrix(P1), S1)[1,:]
-    tmp = [matrix(ZZ, 1, degree(S1), (v - j)*basis_matrix(S1)) for j in _closest_vectors(S1, v, Int; check=false)[2]]
+    aL = a.coeff*BP1
+    v = coordinates(change_base_ring(QQ, aL), S1)[1,:]
+    tmp = ZZMatrix[aL - matrix(ZZ, 1, length(j), j)*BS1 for j in _closest_vectors(S1, v, Int; check=false)[2]]
     # if `a` is 2-torsion, then its coset is preserved by negation and the
     # vectors of minimal norm in it come in pairs `w`, `-w`
     iszero(a + a) && unique!(map!(_canonicalize!, tmp, tmp))
