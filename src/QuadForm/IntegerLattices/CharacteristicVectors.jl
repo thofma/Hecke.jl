@@ -387,7 +387,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   # sign; we need all of them for the result to be canonical
   cv2 = append!(cv2, ZZMatrix[-a for a in cv2])
   # vectors of `L` projecting to the elements of `cv2`
-  lifts = reduce(vcat, cv2)*T*C
+  lifts = reduce(vcat, cv2)*(T*C)
   gs = Vector{ZZMatrix}(undef, length(cosets))
   gds = Vector{Vector{Int}}(undef, length(cosets))
   ns = Vector{Rational{Int}}(undef, length(cosets))  #squared norms
