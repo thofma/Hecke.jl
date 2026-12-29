@@ -29,7 +29,6 @@ mutable struct crt_env{T}
   t1::T
   t2::T
   n::Int
-  M::T #for T=ZZRingElem, holds prod/2
 
   function crt_env{T}(p::Vector{T}) where {T}
     pr = deepcopy(p)
@@ -38,17 +37,10 @@ mutable struct crt_env{T}
     while 2*i <= length(pr)
       a = pr[2*i-1]
       b = pr[2*i]
-      if false
-        g, u, v = gcdx(a, b)
-        @assert isone(g)
-        push!(id, v*b , u*a )
-      else
-        # we have 1 = g = u*a + v*b, so v*b = 1-u*a - which saves one mult.
-        u = invmod(a, b)
-#        @assert  (a*u) % b == 1
-        u *= a
-        push!(id, 1-u, u)
-      end
+      # Use v*b = 1 - u*a to compute the other cofactor.
+      u = invmod(a, b)
+      u *= a
+      push!(id, 1-u, u)
       push!(pr, a*b)
       i += 1
     end
@@ -128,15 +120,9 @@ function crt!(res::T, b::Vector{T}, a::crt_env{T}) where T
     end
     bn = div(bn, 2)
     for i=1:bn
-      if true  # that means we need only one co-factor!!!
-        @inbounds a.t1 = sub!(a.t1, a.tmp[2*i-1], a.tmp[2*i])
-        @inbounds a.t1 = mul!(a.t1, a.t1, a.id[id_off + 2*i-1])
-        @inbounds a.tmp[i+off] = add!(a.tmp[i+off], a.t1, a.tmp[2*i])
-      else
-        @inbounds mul!(a.t1, a.tmp[2*i-1], a.id[id_off + 2*i-1])
-        @inbounds mul!(a.t2, a.tmp[2*i], a.id[id_off + 2*i])
-        @inbounds add!(a.tmp[i + off], a.t1, a.t2)
-      end
+      @inbounds a.t1 = sub!(a.t1, a.tmp[2*i-1], a.tmp[2*i])
+      @inbounds a.t1 = mul!(a.t1, a.t1, a.id[id_off + 2*i-1])
+      @inbounds a.tmp[i+off] = add!(a.tmp[i+off], a.t1, a.tmp[2*i])
       @inbounds a.tmp[i + off] = rem!(a.tmp[i + off], a.tmp[i + off], a.pr[pr_off+i])
     end
     if off == 1
@@ -154,12 +140,7 @@ end
 
 function crt_signed!(res::ZZRingElem, b::Vector{ZZRingElem}, a::crt_env{ZZRingElem})
   crt!(res, b, a)
-  if !isdefined(a, :M)
-    a.M = div(prod(a.pr[1:a.n]), 2)
-  end
-  if res>a.M
-    sub!(res, res, a.pr[end])
-  end
+  mod_sym!(res, a.pr[end])
 end
 
 function crt_signed(b::Vector{ZZRingElem}, a::crt_env{ZZRingElem})
@@ -188,11 +169,10 @@ end
 
 function crt_inv_iterative!(res::Vector{T}, a::T, c::crt_env{T}) where T
   for i=1:c.n
-    if isassigned(res, i)
-      rem!(res[i], a, c.pr[i])
-    else
-      res[i] = a % c.pr[i]
+    if !isassigned(res, i)
+      res[i] = zero(parent(a))
     end
+    res[i] = rem!(res[i], a, c.pr[i])
   end
   return res
 end
@@ -275,6 +255,7 @@ function crt(b::Vector{Int}, a::crt_env{Int})
   return b[end]
 end
 
+#=
 function crt_test(a::crt_env{ZZRingElem}, b::Int)
   z = [ZZRingElem(0) for x=1:a.n]
   for i=1:b
@@ -288,17 +269,24 @@ function crt_test(a::crt_env{ZZRingElem}, b::Int)
     @assert b == crt(z, a)
   end
 end
+=#
 
 
 @doc raw"""
     crt(r1::PolyRingElem, m1::PolyRingElem, r2::PolyRingElem, m2::PolyRingElem) -> PolyRingElem
 
-Find $r$ such that $r \equiv r_1 \pmod m_1$ and $r \equiv r_2 \pmod m_2$
+Find $r$ such that $r \equiv r_1 \pmod m_1$ and $r \equiv r_2 \pmod m_2$.
+The moduli $m_1$ and $m_2$ must be nonzero and coprime.
 """
 function crt(r1::PolyRingElem{T}, m1::PolyRingElem{T}, r2::PolyRingElem{T}, m2::PolyRingElem{T}) where T
   g, u, v = gcdx(m1, m2)
+  @req is_unit(g) "Moduli must be coprime"
   m = m1*m2
-  return (r1*v*m2 + r2*u*m1) % m
+  r = r1*v*m2 + r2*u*m1
+  if !isone(g)
+    r = divexact(r, g)
+  end
+  return r % m
 end
 
 @doc raw"""
@@ -366,6 +354,7 @@ function crt(r::Vector{T}, m::Vector{T}) where T
   end
 end
 
+#=
 function crt_test_time_all(Kx::PolyRing{<:FinFieldElem}, np::Int, n::Int)
   m = elem_type(Kx)[]
   x = gen(Kx)
@@ -446,6 +435,7 @@ function crt_test_time_all(np::Int, n::Int)
     crt_inv_iterative!(m, x, ce)
   end
 end
+=#
 
 @doc raw"""
     induce_crt(a::ZZPolyRingElem, p::ZZRingElem, b::ZZPolyRingElem, q::ZZRingElem, signed::Bool = false) -> ZZPolyRingElem
@@ -717,12 +707,18 @@ function modular_proj(A::FacElem{AbsSimpleNumFieldElem, AbsSimpleNumField}, me::
     me.res[i] = one(me.fld[i])
   end
   for (a, v) = A.fac
+    iszero(v) && continue
     ap = me.Fpx(a)
     crt_inv!(me.rp, ap, me.ce)
     for i=1:me.ce.n
       F = me.fld[i]
       u = F()
       set!(u, me.rp[i])
+      if iszero(u)
+        v < 0 && throw(DivideError())
+        me.res[i] = u
+        continue
+      end
       eee = mod(v, size(F)-1)
       if abs(eee-size(F)+1) < div(eee, 2)
         eee = eee+1-size(F)
@@ -734,27 +730,25 @@ function modular_proj(A::FacElem{AbsSimpleNumFieldElem, AbsSimpleNumField}, me::
   end
   return me.res
 end
-function _apply_frob(a::fqPolyRepFieldElem, F)
-  b = parent(a)()
-  apply!(b, a, F)
-  return b
-end
 
 function modular_proj_vec(A::FacElem{AbsSimpleNumFieldElem, AbsSimpleNumField}, me::modular_env)
   for i=1:me.ce.n
     me.res[i] = one(me.fld[i])
   end
-  p = Int(me.p)
   data = [Vector{Tuple{fqPolyRepFieldElem, ZZRingElem, Int}}() for i=1:me.ce.n]
-  Frob = map(FrobeniusCtx, me.fld)
-  dig = [zeros(Int, degree(x)) for x = me.fld]
   for (a, v) = A.fac
+    iszero(v) && continue
     ap = me.Fpx(a)
     crt_inv!(me.rp, ap, me.ce)
     for i=1:me.ce.n
       F = me.fld[i]
       u = F()
       set!(u, me.rp[i])
+      if iszero(u)
+        v < 0 && throw(DivideError())
+        push!(data[i], (u, ZZ(1), 1))
+        continue
+      end
       eee = mod(v, size(F)-1)
 
       if abs(eee-size(F)+1) < div(eee, 2)
@@ -764,28 +758,11 @@ function modular_proj_vec(A::FacElem{AbsSimpleNumFieldElem, AbsSimpleNumField}, 
         u = inv(u)
         eee = -eee
       end
-      if false
-        d = digits!(dig[i], eee, base = p)
-        for s = d
-          if !iszero(s)
-            if s<0
-              push!(data[i], (inv(u), -s, nbits(-s)))
-            else
-              push!(data[i], (u, s, nbits(s)))
-            end
-          end
-          u = _apply_frob(u, Frob[i])
-        end
-      else
-        push!(data[i], (u, eee, nbits(eee)))
-      end
+      push!(data[i], (u, eee, nbits(eee)))
     end
   end
 
-  res = fqPolyRepFieldElem[]
-  res = map(inner_eval, data)
-
-  return res
+  return [isempty(d) ? one(F) : inner_eval(d) for (d, F) in zip(data, me.fld)]
 end
 
 @inbounds function inner_eval(z::Vector{Tuple{fqPolyRepFieldElem, Int, Int}})

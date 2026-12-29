@@ -191,6 +191,7 @@ function finish(A::EvalEnv)
 end
 
 function _my_eval(a, x::T) where T
+  isempty(a) && return zero(parent(x))
   b = EvalEnv{T}(x, length(a))
   for x in a
     push!(b, x)

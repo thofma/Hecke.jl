@@ -35,7 +35,14 @@ function simplify(x::FacElem{ZZRingElem})
 end
 
 function simplify!(x::FacElem{QQFieldElem})
-  if length(x.fac) <= 1
+  n = length(x.fac)
+  if n == 0
+    return nothing
+  elseif n == 1
+    k, v = first(x.fac)
+    if k == -1 && iseven(v)
+      x.fac = Dict(QQ(1) => ZZ(0))
+    end
     return nothing
   end
   cp = vcat([denominator(y) for (y, v) in x if !iszero(v)], [numerator(y) for (y, v) in x if !iszero(v)])
@@ -92,7 +99,12 @@ function simplify!(x::FacElem{ZZRingElem})
     end
     return
   end
-  cp = coprime_base(collect(base(x)))
+  cp = [b for (b, e) in x if !iszero(e)]
+  if isempty(cp)
+    x.fac = Dict(ZZ(1) => ZZ(0))
+    return nothing
+  end
+  cp = coprime_base(cp)
   ev = Dict{ZZRingElem, ZZRingElem}()
   for p = cp
     if p == 1 || p == -1
@@ -100,7 +112,9 @@ function simplify!(x::FacElem{ZZRingElem})
     end
     v = ZZRingElem(0)
     for (b, vb) in x
-      v += valuation(b, abs(p))*vb
+      if !iszero(vb)
+        v += valuation(b, abs(p))*vb
+      end
     end
     if v < 0
       throw(DomainError(v, "Negative valuation in simplify!"))
@@ -145,13 +159,17 @@ of pariwise coprime integers.
 function factor_coprime(x::FacElem{ZZRingElem})
   x = deepcopy(x)
   simplify!(x)
-  d = Dict(abs(p) => Int(v) for (p,v) = x.fac)
-  if haskey(d, ZZRingElem(-1))
-    delete!(d, ZZRingElem(-1))
-    return Fac(ZZRingElem(-1), d)
-  else
-    return Fac(ZZRingElem(1), d)
+  d = Dict{ZZRingElem, Int}()
+  u = ZZ(1)
+  for (p, v) in x
+    if p < 0 && isodd(v)
+      u = -u
+    end
+    if p != -1
+      d[abs(p)] = Int(v)
+    end
   end
+  return Fac(u, d)
 end
 
 

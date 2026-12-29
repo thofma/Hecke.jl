@@ -266,6 +266,8 @@ end
   P = prime_ideals_over(OK, 3)[1]
   B = FacElem([I], ZZRingElem[1])
   C = FacElem([I, P], ZZRingElem[1, -1])
+  @test order(parent(B)) === OK
+  @test evaluate(parent(B)()) == fractional_ideal(OK, 1)
   for (A, D, res) in [(fractional_ideal(OK, I), B, true), (I//3, B, false),
                       (fractional_ideal(OK, P), B, false), (I//P, C, true),
                       (fractional_ideal(OK, I), C, false)]

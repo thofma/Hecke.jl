@@ -236,3 +236,80 @@ end
   @test Hecke.evaluate_mod(u, expected*O) == expected
   @test Hecke.evaluate_mod(FacElem(a + 1), (a + 1)*O) == a + 1
 end
+
+@testset "CRT projection of factored elements" begin
+  # Compare residue components against products expanded in the number field.
+  Qx, x = QQ[:x]
+  K, a = number_field(x^2 + 1, "a")
+  env = Hecke.modular_init(K, 13)
+  for count in (0, 100)
+    factors = Dict(K(1 + 13*i) => ZZ(-1) for i in 1:count)
+    expected = inv(K(prod((1 + 13*i for i in 1:count); init = ZZ(1))))
+    for exponent in (0, 1, 3, 12)
+      factors[a - 5] = ZZ(exponent)
+      z = FacElem(K, factors)
+      reduced = copy(Hecke.modular_proj(z, env))
+      @test reduced == Hecke.modular_proj(expected * (a - 5)^exponent, env)
+    end
+    factors[a - 5] = ZZ(-12)
+    @test_throws DivideError Hecke.modular_proj(FacElem(K, factors), env)
+  end
+end
+
+@testset "Number-field coefficient reconstruction" begin
+  # Recover two given fractions with an intervening zero coefficient.
+  Qx, x = QQ[:x]
+  K, a = number_field(x^3 - 2, "a")
+  p = ZZ(101)
+  u = mod(-3*invmod(ZZ(7), p), p) + mod(2*invmod(ZZ(5), p), p)*a^2
+  @test rational_reconstruction(u, p) == (true, 2//5*a^2 - 3//7)
+  @test !first(rational_reconstruction(K(8), p))
+end
+
+@testset "Number-field CRT on coefficients and entries" begin
+  # The Gaussian field splits at 5, is inert at 3 and ramifies at 2.
+  Qx, x = QQ[:x]
+  K, a = number_field(x^2 + 1, "a"; cached = false)
+  @test isempty(Hecke.modular_init(K, 3; deg_limit = 1))
+  for lazy in (false, true)
+    @test_throws Hecke.BadPrime Hecke.modular_init(K, 2; lazy)
+  end
+  inert = Hecke.modular_init(K, 3; lazy = true)
+  @test Hecke.modular_lift(Hecke.modular_proj(a + 1, inert), inert) == a + 1
+
+  split = Hecke.modular_init(K, 5; deg_limit = 1)
+  @test sprint(show, split) == "modular environment for p=5, using 2 ideals"
+  @test sort([Int(coeff(gen(F), 0)) for F in split.fld]) == [2, 3]
+  for limit in (1, 2)
+    restricted = Hecke.modular_init(K, 5; deg_limit = limit, max_split = 1)
+    @test Int(coeff(gen(only(restricted.fld)), 0)) in (2, 3)
+  end
+
+  L, _ = number_field(x^2 + 1//5, "b")
+  @test_throws Hecke.BadPrime Hecke.modular_init(L, 5)
+
+  R, t = K[:t]
+  f = (a + 1)*t^4 + (-5 + 2*a)*t^2 + 1//2 - a
+  expected = (a + 1)*t^4 + 2*a*t^2 + 3 + 4*a
+  @test Hecke.modular_lift(Hecke.modular_proj(f, split), split) == expected
+  @test Hecke.modular_lift(Hecke.modular_proj(R(2 + 3*a), split), split) == R(2 + 3*a)
+  @test_throws Hecke.BadPrime Hecke.modular_proj(R(a/5), split)
+
+  O = equation_order(K)
+  entries = [a, 1 - a, one(K), 2 + a]
+  expected_matrices = [matrix(F, 2, 2, [gen(F), 1 - gen(F), one(F), 2 + gen(F)])
+                       for F in split.fld]
+  @test Hecke.modular_proj(matrix(K, 2, 2, entries), split) == expected_matrices
+  @test Hecke.modular_proj(matrix(O, 2, 2, O.(entries)), split) == expected_matrices
+end
+
+@testset "Number-field power products" begin
+  # Include inactive factors and compare against a direct power product.
+  Qx, x = QQ[:x]
+  K, a = number_field(x^2 + 1, "a")
+  for exponents in ([2, -3, 0], [23, -20, 3])
+    bases = [a, a + 1, a - 1]
+    z = FacElem(K, Dict(bases .=> ZZ.(exponents)))
+    @test evaluate(z) == prod(b^e for (b, e) in zip(bases, exponents))
+  end
+end

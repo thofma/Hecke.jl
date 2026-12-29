@@ -109,6 +109,10 @@ end
 @inline function Base.:(//)(x::UnsafeRational{T}, y::UnsafeRational{T}) where {T}
   xn,yn = divgcd(x.num,y.num)
   xd,yd = divgcd(x.den,y.den)
+  if yn < 0
+    xn = -xn
+    yn = -yn
+  end
   z = UnsafeRational{T}(xn * yd, xd * yn)
   return z
 end

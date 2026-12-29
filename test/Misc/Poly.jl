@@ -318,3 +318,33 @@ end
   @test precision(parent(y)) < 200
   @test isone(Hecke.arb_trim(RR(1)))
 end
+
+@testset "Polynomial CRT idempotents" begin
+  # Check the congruence matrix and the exact sum for three comaximal ideals.
+  R, x = QQ[:x]
+  moduli = [x^2, x - 1, x + 1]
+  ideals = [ideal(R, m) for m in moduli]
+  weights = idempotents(ideals)
+  @test sum(weights) == one(R)
+  for i in eachindex(weights), j in eachindex(moduli)
+    @test rem(weights[i], moduli[j]) == R(Int(i == j))
+  end
+end
+
+@testset "Polynomial CRT" begin
+  # Recombine congruences through both the iterative and tree algorithms.
+  for F in (QQ, Native.GF(17))
+    R, x = F[:x]
+    a = x^3 - 2*x + 1
+    m, n = x^2, x - 1
+    @test crt(rem(a, m), m, rem(a, n), n) == rem(a, m*n)
+    @test Hecke.crt_iterative([a], [x]) == a
+    for k in (3, 4, 15, 16)
+      moduli = [x - i for i in 1:k]
+      residues = [rem(a, f) for f in moduli]
+      expected = rem(a, prod(moduli))
+      @test Hecke.crt_iterative(residues, moduli) == expected
+      @test Hecke.crt_tree(residues, moduli) == expected
+    end
+  end
+end

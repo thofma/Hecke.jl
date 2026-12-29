@@ -95,3 +95,13 @@
     @test !is_subset(1*O, 2*O)
   end
 end
+
+@testset "Ideal divisors" begin
+  # Check which ideals have squares dividing a prime ideal cubed.
+  K, _ = quadratic_field(-1)
+  O = maximal_order(K)
+  P = first(prime_ideals_over(O, 5))
+  D = Divisors(P^3; power = 2)
+  @test length(D) == 2
+  @test issetequal(collect(D), [ideal(O, 1), P])
+end

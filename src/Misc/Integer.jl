@@ -553,7 +553,7 @@ function factor(a::FacElem{ZZRingElem,ZZRing})
   s = ZZRingElem(1)
   for (p, k) in b
     lp = factor(p)
-    s *= unit(lp)
+    s *= unit(lp)^k
     for (q, w) in lp
       c[q] = w * k
     end
@@ -563,7 +563,7 @@ function factor(a::FacElem{ZZRingElem,ZZRing})
 end
 
 function FacElem(a::Fac{ZZRingElem})
-  f = FacElem(Dict(p => e for (p, e) in a))
+  f = FacElem(ZZ, Dict(p => e for (p, e) in a))
   if unit(a) == -1
     return unit(a) * f
   end
