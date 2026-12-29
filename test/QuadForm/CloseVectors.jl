@@ -293,3 +293,23 @@ end
   m, vs = Hecke._closest_vectors(integer_lattice(; gram=G), fill(QQ(1, 2), 8))
   @test m == 2 && length(vs) == 70 && allunique(vs)
 end
+
+@testset "Limit for the closest vectors" begin
+  # with a limit, one vector more is returned if there are more closest
+  # vectors, also if the first vectors which are found are not closest
+  L = integer_lattice(; gram=identity_matrix(QQ, 4))
+  v = fill(QQ(1, 2), 4)
+  for (limit, k) in [(3, 4), (15, 16), (16, 16)]
+    m, vs = Hecke._closest_vectors(L, v; limit)
+    @test m == 1 && length(vs) == k && allunique(vs)
+  end
+  L = integer_lattice(; gram=QQ[1 10; 10 101])
+  v = QQFieldElem[1//2, 1//2]
+  m, vs = Hecke._closest_vectors(L, v)
+  @test (m, vs[1:1]) == Hecke._closest_vectors(L, v; limit=0)
+  L = integer_lattice(; gram=QQ[4 2; 2 4])
+  @test Hecke._closest_vectors(L, QQFieldElem[-1//2, 1//3]; limit=0) ==
+        (QQ(7, 9), [ZZRingElem[0, 0]])
+  @test Hecke._closest_vectors(L, QQFieldElem[1, 2]; limit=0) ==
+        (QQ(0), [ZZRingElem[1, 2]])
+end

@@ -359,7 +359,10 @@ function Base.iterate(C::LatCloseEnumCtx{X, elem_type}, start = nothing) where {
 end
 
 
-function _closest_vectors(L::ZZLat, v::Vector, elem_type::Type{S} = ZZRingElem; kw...) where S
+# If there are more than `limit` closest vectors, only `limit + 1` of them
+# are returned.
+function _closest_vectors(L::ZZLat, v::Vector, elem_type::Type{S} = ZZRingElem;
+                          limit::Int = typemax(Int), kw...) where S
   lowerbound = 0
   if gram_matrix(L)[1,1]<0
     L = rescale(L,-1)
@@ -375,14 +378,24 @@ function _closest_vectors(L::ZZLat, v::Vector, elem_type::Type{S} = ZZRingElem; 
   done = false
   while !done
     done = true
-    for (v, l) in close_vectors_iterator(L, v, lowerbound, cur_min, elem_type; kw...)
+    for (x, l) in close_vectors_iterator(L, v, lowerbound, cur_min, elem_type; kw...)
+      if l == cur_min
+        push!(cur_vec, x)
+        length(cur_vec) > limit || continue
+        iszero(cur_min) && return cur_min, cur_vec
+        # Too many, unless there is a closer vector. The distances are
+        # multiples of `step`, so a closer one is closer by at least `step`.
+        step = QQ(1, denominator(gram_matrix(L))*lcm(denominator.(v))^2)
+        closer = iterate(close_vectors_iterator(L, v, lowerbound, cur_min - step,
+                                                elem_type; kw...))
+        closer === nothing && return cur_min, cur_vec
+        l = closer[1][2]
+      end
       if l < cur_min
         empty!(cur_vec)
         cur_min = l
         done = false
         break
-      elseif l == cur_min
-        push!(cur_vec, v)
       end
     end
   end
