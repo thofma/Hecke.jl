@@ -74,6 +74,16 @@
                     for v in Hecke._reduced_characteristic_vectors(L)])
   @test norms(integer_lattice(gram = G)) == norms(integer_lattice(gram = U*G*transpose(U)))
 
+  # the characteristic vectors do not depend on the scale, also if the
+  # entries of the Gram matrix do not fit into a machine integer
+  function up_to_sign(L)
+    cv = [vec(collect(v)) for v in Hecke._characteristic_vectors(L)]
+    return Set(v[findfirst(!is_zero, v)] < 0 ? -v : v for v in cv)
+  end
+  for L in [Ls[1], Ls[4], Ls[5], integer_lattice(gram = QQ[4 1; 1 4])]
+    @test up_to_sign(rescale(L, ZZ(2)^70)) == up_to_sign(L)
+  end
+
   # why lll is needed:
   L = integer_lattice(gram=QQ[-2 0 0 0 0 0 0 0 0 1 1 1 1 -1 0 0; 0 -2 1 -1 1 0 0 0 0 1 1 1 1 -1 1 0; 0 1 -2 1 -1 0 0 0 0 0 -1 0 -1 1 -1 0; 0 -1 1 -2 1 0 0 0 0 0 0 1 0 0 0 0; 0 1 -1 1 -2 0 0 0 0 0 -1 -1 0 1 -1 0; 0 0 0 0 0 -2 0 0 0 1 0 0 0 0 -1 -1; 0 0 0 0 0 0 -2 1 1 -1 -1 1 1 -1 1 0; 0 0 0 0 0 0 1 -2 -1 0 0 -1 -1 0 -1 0; 0 0 0 0 0 0 1 -1 -2 1 0 -1 -1 0 -1 0; 1 1 0 0 0 1 -1 0 1 -4 -2 0 -1 0 1 1; 1 1 -1 0 -1 0 -1 0 0 -2 -4 0 -1 1 -1 0; 1 1 0 1 -1 0 1 -1 -1 0 0 -4 -1 1 -1 0; 1 1 -1 0 0 0 1 -1 -1 -1 -1 -1 -4 2 -2 0; -1 -1 1 0 1 0 -1 0 0 0 1 1 2 -4 2 0; 0 1 -1 0 -1 -1 1 -1 -1 1 -1 -1 -2 2 -4 -1; 0 0 0 0 0 -1 0 0 0 1 0 0 0 0 -1 -2]);
   @test length(Hecke._reduced_characteristic_vectors(lll(L))) == 22
