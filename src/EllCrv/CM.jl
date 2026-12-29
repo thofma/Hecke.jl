@@ -68,7 +68,8 @@ computed by Algorithm 1 of [BS11](@cite).
 
 If $E$ is defined over the rationals or a number field, an `ArgumentError`
 is raised if $E$ has no complex multiplication. The discriminant $D$ is
-computed by Algorithm 2 of [CS24](@cite).
+computed by Algorithm 2 of
+[Cremona and Sutherland](https://doi.org/10.1090/conm/796/15998).
 
 # Examples
 

@@ -16,4 +16,6 @@
   include("EllCrv/Torsion.jl")
   include("EllCrv/Twists.jl")
   include("EllCrv/RationalPointSearch.jl")
+  include("EllCrv/CM.jl")
+  include("EllCrv/ModularPolynomials.jl")
 end
