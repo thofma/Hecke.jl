@@ -123,6 +123,12 @@ end
     @test T * gram_matrix(L) * transpose(T) == C
     @test is_unit(det(T))
     @test order == automorphism_group_order(L)
+    # the forms of the projections change the matrix, but not the group
+    Cp, Tp, _, orderp = Hecke._canonical_gram_matrix(L; projections = true)
+    @test Tp * gram_matrix(L) * transpose(Tp) == Cp
+    @test orderp == order
+    fresh = integer_lattice(; gram = gram_matrix(L), cached = false)
+    @test automorphism_group_order(fresh; projections = true) == order
     @test all(g -> g * gram_matrix(L) * transpose(g) == gram_matrix(L), gens)
     if order <= 200
       # the generators generate a group of this order
@@ -142,6 +148,8 @@ end
       end
       M = integer_lattice(; gram = U * gram_matrix(L) * transpose(U))
       @test Hecke._canonical_gram_matrix(M)[1] == C
+      @test Hecke._canonical_gram_matrix(M; projections = true)[1] == Cp
+      @test is_isometric_with_isometry(L, M; projections = true)[1]
     end
     @test Hecke._canonical_gram_matrix(rescale(L, -5//7))[1] == -5//7 * C
   end

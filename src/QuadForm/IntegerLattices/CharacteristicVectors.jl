@@ -429,8 +429,11 @@ _reduced_characteristic_vectors_without_1(L::ZZLat) =
 # root sublattice `R` and the matrix of its fundamental roots. The roots are
 # those of norm 2 and, with `long_roots`, those of greater norm found by
 # `_long_fundamental_roots`, provided that `_characteristic_vectors` succeeds
-# for the complement with the bound 1000. For `sv2` see
-# `_root_lattice_recognition_fundamental`.
+# for the complement with the bound 1000. The last value are the further
+# forms which the lattice determines: a multiple of the form
+# `(x, y) -> b(p(x), p(y))` for the projection `p` to the orthogonal
+# complement of `R`, if neither `R` nor that complement is zero. For `sv2`
+# see `_root_lattice_recognition_fundamental`.
 function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
                                                         sv2 = nothing,
                                                         long_roots::Bool = false)
@@ -466,7 +469,8 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
     # `_characteristic_vectors` returns the characteristic vectors only up to
     # sign; we need all of them for the result to be canonical
     cv = _characteristic_vectors(L)
-    return _convert_cv_set_to_int(append!(cv, ZZMatrix[-v for v in cv]), gram), types, zero_matrix(ZZ, 0, n)
+    set = _convert_cv_set_to_int(append!(cv, ZZMatrix[-v for v in cv]), gram)
+    return set, types, zero_matrix(ZZ, 0, n), ZZMatrix[]
   end
   roots = reduce(vcat, components)
   nr = nrows(roots)
@@ -511,7 +515,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
     g = v*gram_roots
     push!(res, _minuscule_translate(v, g, _minuscule_vector(D, g)[1], dweights, dd))
   end
-  nr == n && return _convert_cv_set_to_int(res, gram), types, roots
+  nr == n && return _convert_cv_set_to_int(res, gram), types, roots, ZZMatrix[]
 
   # the remaining characteristic vectors are the lifts of minimal norm of the
   # characteristic vectors of the projection `L2` of `L` to the orthogonal
@@ -522,7 +526,8 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   # is self-adjoint, so the Gram matrix of this basis is `C*pr*G*C^t/dd`;
   # the characteristic vectors do not depend on the scale.
   pr = dd*identity_matrix(ZZ, n) - gram_roots*dweights
-  G2 = C*pr*gram*transpose(C)
+  prG = pr*gram
+  G2 = C*prG*transpose(C)
   # the basis can be badly conditioned
   G2, T = lll_gram_with_transform(divexact(G2, content(G2)))
   cv2 = _characteristic_vectors(G2, cap)
@@ -552,7 +557,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
       push!(res, _minuscule_translate(vL + c, gs[i], gds[i], dweights, dd))
     end
   end
-  return _convert_cv_set_to_int(res, gram), types, roots
+  return _convert_cv_set_to_int(res, gram), types, roots, ZZMatrix[prG]
 end
 
 # Return the fundamental roots of `L` together with the characteristic vectors
@@ -592,11 +597,12 @@ end
 # and must not represent 1, as a labelled set for the partition backtrack.
 # They are not closed under negation: a vector is listed up to sign, with the
 # label 1 if only it belongs to the set, -1 if only its negative does, and 0
-# if both do.
+# if both do. The types, roots and forms are those of
+# `_reduced_characteristic_vectors_and_root_types`.
 function _labelled_reduced_characteristic_vectors(L::ZZLat; sv2 = nothing)
   labels = Dict{Vector{Int}, Int}()
-  set, types, roots = _reduced_characteristic_vectors_and_root_types(
-                         L; sv2, long_roots = true)
+  set, types, roots, forms = _reduced_characteristic_vectors_and_root_types(
+                                L; sv2, long_roots = true)
   for m in set
     v = vec(m)
     s = v[findfirst(!is_zero, v)] < 0 ? -1 : 1
@@ -604,7 +610,7 @@ function _labelled_reduced_characteristic_vectors(L::ZZLat; sv2 = nothing)
     labels[v] = get(labels, v, s) == s ? s : 0
   end
   vectors = collect(keys(labels))
-  return [(v, 0) for v in vectors], Int[labels[v] for v in vectors], types, roots
+  return [(v, 0) for v in vectors], Int[labels[v] for v in vectors], types, roots, forms
 end
 
 @doc raw"""
@@ -617,7 +623,9 @@ on the isometry class of `L`: two definite lattices are isometric if and only
 if their matrices `C` are equal. Generators of the group of all `g` with
 `g*G*transpose(g) == G` and its order are returned as well; with
 `compute_group = false` they are not computed and `nothing` is returned for
-them, which is faster.
+them, which is faster. With `projections = true` the search is guided in
+addition by the projection to the orthogonal complement of the roots; this
+changes `C`, which is canonical for either choice.
 
 Write `G = s*G1` with `G1` integral, primitive and positive definite. Then
 `C = s*C1`. If `G1` has vectors of norm 1, they span an orthogonal summand
@@ -632,7 +640,8 @@ norm found by `_long_fundamental_roots`.
 !!! note
     The matrix `C` may change between different versions of Hecke.
 """
-function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
+function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true,
+                               projections::Bool = false)
   @req is_definite(L) "Lattice must be definite"
   G = gram_matrix(L)
   n = rank(L)
@@ -673,7 +682,8 @@ function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
     S, K, gensS, orderS = _norm_one_sublattice_automorphism_group(
                             M, sv; doauto = compute_group)
     k = rank(S)
-    CK, TK, gensK, orderK = _canonical_gram_matrix(K; compute_group)
+    CK, TK, gensK, orderK = _canonical_gram_matrix(K; compute_group,
+                                                   projections)
     BS = change_base_ring(ZZ, basis_matrix(S))
     BK = change_base_ring(ZZ, basis_matrix(K))
     C1 = diagonal_matrix(identity_matrix(QQ, k), CK)
@@ -687,10 +697,14 @@ function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
                    for g in gensK))
     order = orderS * orderK
   else
-    vectors, labels, types, roots = _labelled_reduced_characteristic_vectors(
-                                      M; sv2)
+    vectors, labels, types, roots, forms =
+      _labelled_reduced_characteristic_vectors(M; sv2)
+    # The further forms are determined by the lattice, so the group and
+    # the result being canonical do not depend on them; they only guide the
+    # search.
+    projections || empty!(forms)
     canonical, T, gens, order = LatticePartitionBacktrack.canonical_form(
-                                  ZZMatrix[G1], vectors, labels;
+                                  pushfirst!(forms, G1), vectors, labels;
                                   compute_group)
     C1 = change_base_ring(QQ, canonical[1])
     compute_group || return s * C1, T * T1, none...
