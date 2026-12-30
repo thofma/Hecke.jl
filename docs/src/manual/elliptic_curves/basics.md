@@ -28,6 +28,12 @@ equation(::EllipticCurve)
 hyperelliptic_polynomials(::EllipticCurve)
 ```
 
+## Complex multiplication
+
+```@docs
+cm_discriminant(::EllipticCurve{<:FinFieldElem})
+```
+
 ## Points
 
 ```julia
