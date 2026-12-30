@@ -276,7 +276,9 @@ function count_common(a::PointSet, b::PointSet)
 end
 
 # The scalar products of all points with one vector v: `sets[r]` is the set
-# of points p with <p, v> = values[r]. The values are sorted and symmetric,
+# of points p with <p, v> = values[r], and <v_j, v> = values[ranks[j]]. The
+# sets serve to count the points of a cell with a given scalar product and
+# the ranks to split a cell. The values are sorted and symmetric,
 # values[r] == -values[end + 1 - r], which gives the scalar products with -v
 # as well. The type is mutable so that a table is passed around as a
 # reference: returned from `tabulate!` next to `nothing`, an immutable one
@@ -284,6 +286,16 @@ end
 mutable struct Table
   values::Vector{Int}
   sets::Vector{PointSet}
+  ranks::Vector{Int32}
+end
+
+# The r with <i, x> = table.values[r] for the points with indices i and x,
+# where `table` is the table of the vector of x and `nv` the number of
+# vectors.
+Base.@propagate_inbounds function value_index(table::Table, nv::Int, i::Int,
+                                              x::Int)
+  r = Int(table.ranks[i <= nv ? i : i - nv])
+  return (i <= nv) == (x <= nv) ? r : length(table.values) + 1 - r
 end
 
 struct ShortVectors
@@ -561,7 +573,7 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
                         !everything && (invariant || (!labelled && !given)),
                       invariant,
                       everything, cutoff,
-                      fill(Table(Int[], PointSet[]), nv),
+                      fill(Table(Int[], PointSet[], Int32[]), nv),
                       zeros(Int, nv),
                       Ref(8 * min(cache_max_bytes, typemax(Int) >> 3)),
                       zeros(Int, n))
@@ -647,13 +659,15 @@ function tabulate!(S::ShortVectors, x::Int, demand::Int)
   end
   unique!(sort!(values))
   sets = [point_set(2 * nv) for _ in values]
+  ranks = zeros(Int32, nv)
   for j in 1:nv
     r = searchsortedfirst(values, scalar_products[j])
+    ranks[j] = r
     toggle!(sets[r], j)
     toggle!(sets[length(values) + 1 - r], nv + j)
   end
-  S.budget[] -= 2 * nv * length(values)
-  return S.tables[k] = Table(values, sets)
+  S.budget[] -= 2 * nv * length(values) + 32 * nv
+  return S.tables[k] = Table(values, sets, ranks)
 end
 
 # A number which combines, for all c, the numbers of points q in a set with
@@ -891,6 +905,7 @@ mutable struct Walk
   values::Vector{Int}
   invariants::Vector{Int}
   distinct::Vector{Int}
+  counts::Vector{Int}
   sums::Matrix{Int}
   total::Vector{Int}
   weights::Vector{Int}
@@ -903,7 +918,7 @@ function Walk(target::ShortVectors, reference::Reference, mode::Symbol,
   N = 2 * number_of_vectors(target)
   return Walk(target, reference, mode, planned, Int[], Node[], 0, 0,
               typemax(Int), Partition(), Partition(),
-              point_set(N), zeros(Int, N), zeros(Int, N), Int[],
+              point_set(N), zeros(Int, N), zeros(Int, N), Int[], Int[],
               zeros(Int, n, 0), zeros(Int, n), zeros(Int, n),
               zeros(Int, 0, 0))
 end
@@ -999,20 +1014,31 @@ function split_by_scalar_products!(walk::Walk, depth::Int, P::Partition,
     end
     return split!(walk, depth, P, elements, values)
   end
-  # <p, -v> = -<p, v>
-  positive = x <= number_of_vectors(S)
-  rows = positive ? (1:length(table.sets)) : (length(table.sets):-1:1)
-  for r in rows
-    set = table.sets[r]
-    before = length(P.elements)
-    @inbounds for i in elements
-      has(set, i) && push!(P.elements, i)
-    end
-    length(P.elements) == before && continue
-    push!(P.starts, length(P.elements) + 1)
-    observe!(walk, depth, positive ? table.values[r] : -table.values[r]) ||
-      return false
-    observe!(walk, depth, length(P.elements) - before) || return false
+  # Count the points for each value and report before the points are moved:
+  # a node which is abandoned here is spared the move.
+  nv = number_of_vectors(S)
+  values, counts = table.values, walk.counts
+  length(counts) < length(values) && resize!(counts, length(values))
+  @inbounds for r in 1:length(values)
+    counts[r] = 0
+  end
+  @inbounds for i in elements
+    counts[value_index(table, nv, i, x)] += 1
+  end
+  for r in 1:length(values)
+    counts[r] == 0 && continue
+    observe!(walk, depth, values[r]) || return false
+    observe!(walk, depth, counts[r]) || return false
+  end
+  last = length(P.elements)
+  resize!(P.elements, last + length(elements))
+  @inbounds for r in 1:length(values)
+    counts[r] == 0 && continue
+    counts[r], last = last, last + counts[r]
+    push!(P.starts, last + 1)
+  end
+  @inbounds for i in elements
+    P.elements[counts[value_index(table, nv, i, x)] += 1] = i
   end
   return true
 end
