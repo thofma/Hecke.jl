@@ -867,8 +867,9 @@ end
 ################################################################################
 
 function decompose(A::QuaternionAlgebra{T}) where {T}
-  _dec_via_center(A)
-  @assert isdefined(A, :decomposition)
+  if !isdefined(A, :decomposition)
+    _dec_via_center(A)
+  end
   return A.decomposition::Vector{Tuple{StructureConstantAlgebra{T}, morphism_type(StructureConstantAlgebra{T}, typeof(A))}}
 end
 

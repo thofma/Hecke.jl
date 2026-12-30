@@ -292,3 +292,19 @@ end
     @test trred(A(K[1 2; 3 4])) == K(5)
   end
 end
+
+# The reduced norm over a field's own center fixes the generator, even
+# when two field models use conjugate generators x and x + 1.
+@testset "Reduced norm over the center" begin
+  F, t = rational_function_field(GF(2), "t")
+  A = structure_constant_algebra(polynomial(F, [t, 1, 1]))
+  Z, iota = center(A)
+  n = Hecke.normred_over_center(A[2], iota)
+  @test parent(n) === Z
+  @test iota(n) == A[2]
+  fields = Hecke.as_number_fields(Z)
+  D = Hecke.product_decomposition(Hecke.Field, Z)
+  @test Hecke.normred_over_center(A[2], iota) == n
+  @test Hecke.as_number_fields(Z) === fields
+  @test Hecke.product_decomposition(Hecke.Field, Z) === D
+end

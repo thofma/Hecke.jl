@@ -36,6 +36,53 @@
   @test is_trivial(locally_free_class_group(OF))
 end
 
+# Gluing two copies of F_2[t] modulo t^2 leaves the units of F_2[t]/(t^2).
+@testset "Locally free class group of a nonmaximal function-field order" begin
+  K, t = rational_function_field(GF(2), "t")
+  A = structure_constant_algebra(polynomial(K, [0, 1, 1]))
+  O = AlgebraOrders.order(A, parent(numerator(t)), [one(A), t^2*A[2]])
+  @test elementary_divisors(locally_free_class_group(O)) == [2]
+end
+
+# Compute the center factors before decomposing the ambient algebra.
+@testset "Cached center projections for locally free class groups" begin
+  K, t = rational_function_field(GF(2), "t")
+  B, to_matrix = StructureConstantAlgebra(matrix_algebra(K, 2))
+  A, (a, b) = direct_product(B, B)
+  O = AlgebraOrders.order(A, parent(numerator(t)),
+        [[a(x) + b(x) for x in basis(B)]; [t^2*b(x) for x in basis(B)]])
+  C, iota = center(A)
+  DC = Hecke.product_decomposition(Hecke.Field, C)
+  parts = decompose(C)
+  D = Hecke.central_simple_decomposition(A)
+  M = maximal_order(O)
+  Z, _ = center(M)
+  @test algebra(Z) === C
+  DZ = Hecke.product_decomposition(Z)
+
+  G, f = locally_free_class_group_with_map(O)
+  @test elementary_divisors(G) == [2]
+  @test maximal_order(O) === M
+  @test center(M)[1] === Z
+  @test decompose(C) === parts
+  @test Hecke.product_decomposition(Hecke.Field, C) === DC
+  @test Hecke.product_decomposition(Z) === DZ === f.class_maps[1].decomposition
+
+  x = (t + 1)*a(one(B)) + b(one(B))
+  n = Hecke.normred_over_center(x, iota)
+  @test iota(n) == (t + 1)^2*a(one(B)) + b(one(B))
+  for i in eachindex(Hecke.components(DZ))
+    pi = Hecke.center_projection(D, i)
+    @test pi === Hecke.projection(DC, i)
+    @test codomain(pi) === Hecke.field(Hecke.components(DZ)[i])
+    @test pi(n) == normred(Hecke.projection(D, i)(x))
+  end
+
+  y = preimage(to_matrix, codomain(to_matrix)(K[t + 1 0; 0 1]))
+  I = contract(right_ideal(M, a(y) + b(one(B))), O)
+  @test f(I) == G[1]
+end
+
 # Exponentiation produces locally free ideals from primes in each center component.
 @testset "Locally free class group representatives" begin
   table = [QQ(i == j == k) for i in 1:4, j in 1:4, k in 1:4]
