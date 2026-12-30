@@ -30,3 +30,26 @@ end
   @test_throws ArgumentError primitive_root(3*5)
   @test_throws ArgumentError primitive_root(8*5)
 end
+
+@testset "Linear congruence witnesses" begin
+  # Exhaust the residue classes for coprime and noncoprime coefficients.
+  for m in (5, 6), a in -m:m, b in 0:(m - 1)
+    solutions = [x for x in 0:(m - 1) if mod(a*x - b, m) == 0]
+    if isempty(solutions)
+      @test_throws AssertionError Hecke.solvemod(ZZ(a), ZZ(b), ZZ(m))
+    else
+      @test mod(Hecke.solvemod(ZZ(a), ZZ(b), ZZ(m)), m) in solutions
+    end
+  end
+end
+
+@testset "Residue unit group images" begin
+  # Compare the forward map with direct enumeration for both residue backends.
+  for m in (4, 8, 25, 40), T in (Int, ZZRingElem)
+    R = residue_ring(ZZ, T(m))[1]
+    G, to_units = Hecke.UnitGroup(R)
+    expected = [R(n) for n in 0:m-1 if gcd(n, m) == 1]
+    @test order(G) == length(expected)
+    @test issetequal([to_units(g) for g in G], expected)
+  end
+end

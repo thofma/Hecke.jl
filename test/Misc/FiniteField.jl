@@ -359,3 +359,36 @@ end
     end
   end
 end
+
+@testset "Factored evaluation with a large exponent" begin
+  # In characteristic 3, -1 raised to this odd exponent is -1.
+  F, _ = Native.finite_field(3, 2, "a")
+  z = FacElem([-one(F)], [ZZ(2)^80 + 1])
+  @test evaluate(z) == -one(F)
+end
+
+@testset "Finite-field power products" begin
+  # Compare positive and negative exponents against direct expansion.
+  F, a = Native.finite_field(3, 2, "a")
+  P = Native.GF(17)
+  for (K, b) in ((F, a), (P, P(3)))
+    @test evaluate(FacElem(K)) == one(K)
+    @test evaluate(FacElem([b], [ZZ(-3)])) == b^-3
+    bases = [b, b + 1, b - 1]
+    for exponents in ([2, -3, 0], [23, -20, 3])
+      z = FacElem(K, Dict(bases .=> ZZ.(exponents)))
+      @test evaluate(z) == prod(b^e for (b, e) in zip(bases, exponents))
+    end
+  end
+end
+
+@testset "Simultaneous finite-field exponentiation" begin
+  # Include exponents with different bit lengths and a zero exponent.
+  F, a = Native.finite_field(3, 2, "a")
+  bases, exponents = [a, a + 1, a - 1, -a], [0, 3, 5, 1]
+  expected = prod(b^e for (b, e) in zip(bases, exponents))
+  for T in (Int, ZZRingElem)
+    triples = [(b, e, nbits(e)) for (b, e) in zip(bases, T.(exponents))]
+    @test Hecke.inner_eval(triples) == expected
+  end
+end

@@ -281,10 +281,11 @@ end
 function mul!(z::FacElem{B, S}, x::FacElem{B, S}, y::FacElem{B, S}) where {B, S}
   @assert check_parent(x, y) "Elements must have the same parent"
   @assert check_parent(x, z) "Elements must have the same parent"
-  z.fac = copy(x.fac)
+  fac = copy(x.fac)
   for (a, v) in y
-    add_to_key!(z.fac, a, v, remove_zero = true)
+    add_to_key!(fac, a, v, remove_zero = true)
   end
+  z.fac = fac
   return z
 end
 
@@ -467,7 +468,7 @@ function _ev(d::Dict{fqPolyRepFieldElem, ZZRingElem}, z::fqPolyRepFieldElem)
     return z
   elseif length(d)==1
     x = first(d)
-    return x[1]^Int(x[2])
+    return x[1]^x[2]
   end
   b = empty(d)
   for (k, v) in d

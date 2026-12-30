@@ -364,3 +364,17 @@ end
                   for x in sv]) == [[0, 1], [1, 0], [1, 1]]
   end
 end
+
+@testset "Unsafe rational division" begin
+  # The sign of a negative divisor must reach the comparisons used by enumeration.
+  for T in (Int, Int128)
+    U = Hecke.UnsafeRational{T}
+    q = U(3//4) // U(-1//2)
+    @test Rational(q) == -3//2
+    @test Hecke.is_negative(q)
+    @test isless(q, -1)
+    @test Int(floor(q)) == -2
+    @test Int(ceil(q)) == -1
+    @test sprint(show, q) == string(U, "(-3//2)")
+  end
+end
