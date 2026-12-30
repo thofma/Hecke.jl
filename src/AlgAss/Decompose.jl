@@ -356,8 +356,11 @@ end
 
 function _dec_via_center(A::S) where {T, S <: AbstractAssociativeAlgebra{T}}
   ZA, mZA = center(A)
-  Algs = _dec_com(ZA)
-  ZA.decomposition = Algs
+  # Keep the center factors already used by the field and order projections.
+  if !isdefined(ZA, :decomposition)
+    ZA.decomposition = _dec_com(ZA)
+  end
+  Algs = decompose(ZA)
   res = Tuple{StructureConstantAlgebra{T}, morphism_type(StructureConstantAlgebra{T}, S)}[ _subalgebra(A, mZA(BtoZA(one(B))), true) for (B, BtoZA) in Algs]
   for i in 1:length(res)
     res[i][1].is_simple = 1

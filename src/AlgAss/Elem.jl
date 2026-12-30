@@ -1380,15 +1380,13 @@ function normred(a::AbstractAssociativeAlgebraElem{T}) where {T}
 end
 
 function _normred_over_center_simple(a::AbstractAssociativeAlgebraElem, ZtoA::AbsAlgAssMor)
-  A = parent(a)
-  Z = domain(ZtoA)
-  fields = as_number_fields(Z)
-  @assert length(fields) == 1
-  K, ZtoK = fields[1]
-  B, BtoA = _as_algebra_over_center(A)
-  @assert base_ring(B) === K
-  n = normred(BtoA\(a))
-  return ZtoK\(n)
+  B, BtoA = _as_algebra_over_center(parent(a))
+  # Invert the center isomorphism used to construct B. A separate field
+  # conversion can choose a different parent or a conjugate generator.
+  ZtoK = BtoA.f
+  @assert domain(ZtoK) === domain(ZtoA)
+  @assert codomain(ZtoK) === base_ring(B)
+  return preimage(ZtoK, normred(preimage(BtoA, a)))
 end
 
 # Computes the norm of algebra(a) considered as an algebra over its centre.

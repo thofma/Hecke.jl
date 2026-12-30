@@ -299,6 +299,9 @@ end
   D = @inferred Hecke.product_decomposition(Q)
   @test is_simple(only(Hecke.components(D)))
   @test Hecke.product_decomposition(Q) === D
+  dec = decompose(Q)
+  @test first(only(dec)) === only(Hecke.components(D))
+  @test decompose(Q) === dec
   for x in basis(Q)
     @test Hecke.assemble(D, decompose(D, x)) == x
   end
