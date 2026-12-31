@@ -457,9 +457,10 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
                             L, append!(fundamental, long))
       # Usually this leaves far fewer vectors, but the projection to the
       # complement of the long roots can also have many more characteristic
-      # vectors than `L`. So the long roots are only used if
-      # `_characteristic_vectors` succeeds for it with the bound `cap`, which
-      # only depends on `L`.
+      # vectors than `L`, and the long roots can have a large index in their
+      # primitive closure. So the long roots are only used if that index is
+      # at most `cap` and `_characteristic_vectors` succeeds for the
+      # projection with the bound `cap`; both only depend on `L`.
       cap = 1000
     end
   end
@@ -502,6 +503,10 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   # a basis `BP` of the primitive closure `P` of `R` and vectors `C`
   # completing it to a basis of `L`
   BP, C, index = _adapted_basis(roots)
+  # every non-trivial coset of `P/R` contributes a characteristic vector, so
+  # with long roots their number is bounded by `cap` as well
+  long_roots && index > cap &&
+    return _reduced_characteristic_vectors_and_root_types(L; sv2)
   # the vectors of minimal norm of the non-trivial cosets of `P/R` are
   # characteristic vectors
   cosets = ZZMatrix[zero_matrix(ZZ, 1, n)]

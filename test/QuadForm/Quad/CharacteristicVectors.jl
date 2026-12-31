@@ -178,6 +178,15 @@ end
         [ZZ[3;;], kronecker_product(A4, change_base_ring(ZZ, gram_matrix(E8)))]))
   @test Hecke._reduced_characteristic_vectors_and_root_types(L; long_roots = true) ==
         Hecke._reduced_characteristic_vectors_and_root_types(L)
+  # the roots of norm 4 and 16 have index `2^k` in the sum of `k` copies of
+  # a binary lattice, so for large `k` they are not used
+  for (k, used) in [(3, true), (14, false)]
+    L = integer_lattice(; gram = block_diagonal_matrix(fill(ZZ[4 2; 2 5], k)))
+    @test used == !isempty(Hecke._reduced_characteristic_vectors_and_root_types(
+                              L; long_roots = true)[2])
+    @test length(Hecke._labelled_reduced_characteristic_vectors(L)[1]) ==
+          (used ? 13 : 3*k)
+  end
   # the minimum 7 is not a diagonal entry and does not divide the determinant
   @test isempty(Hecke._long_fundamental_roots(
           ZZ[8 4 4 0; 4 8 5 0; 4 5 9 -1; 0 0 -1 10], ZZMatrix[]))
