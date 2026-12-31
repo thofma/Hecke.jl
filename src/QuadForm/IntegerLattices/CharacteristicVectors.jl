@@ -229,7 +229,7 @@ end
 struct _MinusculeTable
   d::Int                                                    # order of `R^vee/R`
   adj::Matrix{Int}                                          # `d*C^-1`
-  data::Dict{Vector{Int},Tuple{Vector{Int},Rational{Int}}}  # class -> minuscule vector and its norm
+  data::Dict{Vector{Int},Tuple{Vector{Int},QQFieldElem}}    # class -> minuscule vector and its norm
 end
 
 _minuscule_class(g::AbstractVector{Int}, adj::Matrix{Int}, d::Int) = Int[mod(sum(g[k]*adj[k, j] for k in 1:length(g)), d) for j in 1:length(g)]
@@ -291,12 +291,12 @@ function _minuscule_table(t::Symbol, k::Int)
     error("($t, $k) is not an irreducible root lattice of type ADE")
   end
   marks = highest_root(t, k)
-  data = Dict{Vector{Int},Tuple{Vector{Int},Rational{Int}}}(zeros(Int, k) => (zeros(Int, k), 0//1))
+  data = Dict{Vector{Int},Tuple{Vector{Int},QQFieldElem}}(zeros(Int, k) => (zeros(Int, k), QQ(0)))
   for i in 1:k
     isone(marks[1, i]) || continue
     w = zeros(Int, k)
     w[i] = 1
-    data[_minuscule_class(w, adj, d)] = (w, adj[i, i]//d)
+    data[_minuscule_class(w, adj, d)] = (w, QQ(adj[i, i], d))
   end
   @assert length(data) == d
   return _MinusculeTable(d, adj, data)
@@ -318,13 +318,13 @@ end
 # irreducible components, so that we may work component by component.
 function _minuscule_vector(D::Vector{Tuple{UnitRange{Int},_MinusculeTable}}, g::ZZMatrix)
   gd = zeros(Int, ncols(g))
-  nrm = zero(Rational{Int})
+  nrm = QQ(0)
   tmp = ZZ()
   for (r, t) in D
     class = Int[Int(mod(getindex!(tmp, g, 1, j), UInt(t.d))) for j in r]
     w, s = t.data[_minuscule_class(class, t.adj, t.d)]
     gd[r] = w
-    nrm += s
+    nrm = add!(nrm, s)
   end
   return gd, nrm
 end
@@ -450,9 +450,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
     # roots of norm greater than 2 are treated like those of norm 2
     fundamental = ZZMatrix[c[i:i, :] for c in components for i in 1:nrows(c)]
     long = _long_fundamental_roots(gram, fundamental)
-    # the norms of the minuscule vectors are computed with machine integers
-    if !isempty(long) &&
-       ZZ(n + 1)^3*(long[end]*gram*transpose(long[end]))[1, 1] < typemax(Int)
+    if !isempty(long)
       types, components = _root_lattice_recognition_fundamental(
                             L, append!(fundamental, long))
       # Usually this leaves far fewer vectors, but the projection to the
@@ -495,7 +493,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
     m = (roots[j:j, :]*gram_roots[:, j:j])[1, 1]
     m == 2 && continue
     gram_roots[:, r] = divexact(2*gram_roots[:, r], m)
-    scaled = Dict(c => (w, s*(Int(m)//2)) for (c, (w, s)) in t.data)
+    scaled = Dict(c => (w, s*QQ(m, 2)) for (c, (w, s)) in t.data)
     D[i] = (r, _MinusculeTable(t.d, t.adj, scaled))
   end
   res = ZZMatrix[roots[i:i, :] for i in 1:nr]
@@ -545,7 +543,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   lifts = reduce(vcat, cv2)*(T*C)
   gs = Vector{ZZMatrix}(undef, length(cosets))
   gds = Vector{Vector{Int}}(undef, length(cosets))
-  ns = Vector{Rational{Int}}(undef, length(cosets))  #squared norms
+  ns = Vector{QQFieldElem}(undef, length(cosets))  #squared norms
   for k in 1:length(cv2)
     # the lifts of `cv2[k]` are the vectors of `vL + P`; their norm is the
     # norm of `cv2[k]` plus the norm of the part in `P`, so it is minimal

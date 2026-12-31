@@ -187,6 +187,26 @@ end
     @test length(Hecke._labelled_reduced_characteristic_vectors(L)[1]) ==
           (used ? 13 : 3*k)
   end
+  # the norms of the minuscule vectors of the roots of norm `2*t` have a
+  # large common denominator, and their sum does not fit a machine integer
+  t = ZZ(75_075_000_000_001)
+  rks = [1, 2, 4, 6, 10, 12]
+  G = block_diagonal_matrix(push!(
+        ZZMatrix[t*change_base_ring(ZZ, gram_matrix(root_lattice(:A, r)))
+                 for r in rks], ZZ[8*t + 1;;]))
+  for i in cumsum(rks) .- rks .+ 1
+    G[i, end] = G[end, i] = t
+  end
+  L = integer_lattice(; gram = G)
+  set, types = Hecke._reduced_characteristic_vectors_and_root_types(
+                 L; long_roots = true)
+  @test types == [(:A, r) for r in rks] && length(set) == 37
+  T = identity_matrix(ZZ, 36)
+  for i in 1:35
+    T[i, i + 1] = 1
+  end
+  M = integer_lattice(; gram = T*G*transpose(T))
+  @test Hecke._canonical_gram_matrix(L)[1] == Hecke._canonical_gram_matrix(M)[1]
   # the minimum 7 is not a diagonal entry and does not divide the determinant
   @test isempty(Hecke._long_fundamental_roots(
           ZZ[8 4 4 0; 4 8 5 0; 4 5 9 -1; 0 0 -1 10], ZZMatrix[]))
