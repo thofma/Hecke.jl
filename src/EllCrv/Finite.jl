@@ -65,6 +65,280 @@ end
 
 ################################################################################
 #
+#  Arithmetic modulo a word-size prime in Montgomery form
+#
+################################################################################
+
+# With R = 2^Sys.WORD_SIZE, a residue x modulo an odd p < R is stored as xR mod
+# p, so that a product needs no division by p (Galbraith, "Mathematics of
+# Public Key Cryptography", Section 2.5).
+struct _MontgomeryModulus
+  p::UInt
+  pinv::UInt # p^-1 mod R
+  r2::UInt   # R^2 mod p
+
+  function _MontgomeryModulus(p::UInt)
+    # p is its own inverse modulo 8, and each step doubles the number of
+    # correct bits: 3, 6, 12, 24, 48, 96
+    pinv = p
+    for _ in 1:5
+      pinv *= 2 - p * pinv
+    end
+    r = -p % p
+    return new(p, pinv, (widemul(r, r) % p) % UInt)
+  end
+end
+
+struct _MontgomeryElem
+  x::UInt
+  m::_MontgomeryModulus
+end
+
+# xy/R mod p for x, y < p: xy - qp with q = xy p^-1 mod R is divisible by R,
+# and as xy and qp are both below pR, the quotient lies between -p and p
+@inline function _montgomery_mul(x::UInt, y::UInt, m::_MontgomeryModulus)
+  t = widemul(x, y)
+  q = (t % UInt) * m.pinv
+  a = (t >> Sys.WORD_SIZE) % UInt
+  b = (widemul(q, m.p) >> Sys.WORD_SIZE) % UInt
+  return ifelse(a >= b, a - b, a - b + m.p)
+end
+
+_to_montgomery(x::UInt, m::_MontgomeryModulus) =
+  _MontgomeryElem(_montgomery_mul(x, m.r2, m), m)
+
+_from_montgomery(a::_MontgomeryElem) = _montgomery_mul(a.x, UInt(1), a.m)
+
+@inline function +(a::_MontgomeryElem, b::_MontgomeryElem)
+  d = a.m.p - b.x
+  return _MontgomeryElem(ifelse(a.x >= d, a.x - d, a.x + b.x), a.m)
+end
+
+@inline function -(a::_MontgomeryElem, b::_MontgomeryElem)
+  d = a.x - b.x
+  return _MontgomeryElem(ifelse(a.x >= b.x, d, d + a.m.p), a.m)
+end
+
+-(a::_MontgomeryElem) = zero(a) - a
+
+@inline function *(a::_MontgomeryElem, b::_MontgomeryElem)
+  return _MontgomeryElem(_montgomery_mul(a.x, b.x, a.m), a.m)
+end
+
+*(n::Int, a::_MontgomeryElem) = _to_montgomery(mod(n, a.m.p), a.m) * a
+
+# immutable, so the in-place operations return new elements
+mul!(::_MontgomeryElem, a::_MontgomeryElem, b::_MontgomeryElem) = a * b
+add!(::_MontgomeryElem, a::_MontgomeryElem, b::_MontgomeryElem) = a + b
+sub!(::_MontgomeryElem, a::_MontgomeryElem, b::_MontgomeryElem) = a - b
+
+iszero(a::_MontgomeryElem) = iszero(a.x)
+
+zero(a::_MontgomeryElem) = _MontgomeryElem(UInt(0), a.m)
+
+one(a::_MontgomeryElem) = _MontgomeryElem(-a.m.p % a.m.p, a.m)
+
+function inv(a::_MontgomeryElem)
+  x = @ccall libflint.n_invmod(_from_montgomery(a)::UInt, a.m.p::UInt)::UInt
+  return _to_montgomery(x, a.m)
+end
+
+################################################################################
+#
+#  Scalar multiplication
+#
+################################################################################
+
+# The formulas below are those of Cohen, Miyaji and Ono, "Efficient elliptic
+# curve exponentiation using mixed coordinates" (ASIACRYPT 1998, 51-65), for a
+# curve y^2 = x^3 + a*x + b over a field of characteristic > 3. In Jacobian
+# coordinates (X, Y, Z) is the point (X/Z^2, Y/Z^3), and the point at infinity
+# if Z = 0. The functions with ! overwrite the coordinates they are given and
+# the buffers t, and return the new coordinates.
+
+# 2(X, Y, Z), given W = a*Z^4, as (X3, Y3, Z3, U) with U = 8Y^4, for which
+# a*Z3^4 = 2*U*W (their modified Jacobian coordinates, formula (10)). If Z = 0
+# or Y = 0, then Z3 = 0, as it should be.
+@inline function _jacobian_double!(X::T, Y::T, Z::T, W::T,
+                                   t::NTuple{4, T}) where {T}
+  YY, S, M, U = t
+  YY = mul!(YY, Y, Y)
+  S = mul!(S, X, YY)
+  S = add!(S, S, S)
+  S = add!(S, S, S)
+  Z = mul!(Z, Y, Z)
+  Z = add!(Z, Z, Z)
+  U = mul!(U, YY, YY)
+  U = add!(U, U, U)
+  U = add!(U, U, U)
+  U = add!(U, U, U)
+  # M = 3X^2 + W; YY is not needed any more
+  M = mul!(M, X, X)
+  YY = add!(YY, M, M)
+  M = add!(M, M, YY)
+  M = add!(M, M, W)
+  # X3 = M^2 - 2S, Y3 = M(S - X3) - U
+  X = mul!(X, M, M)
+  X = sub!(X, X, S)
+  X = sub!(X, X, S)
+  S = sub!(S, S, X)
+  Y = mul!(Y, M, S)
+  Y = sub!(Y, Y, U)
+  return X, Y, Z, U
+end
+
+# (X, Y, Z) + (x, y) (formula (5) with Z2 = 1). If the points are inverse to
+# each other, then H = 0 and so Z3 = 0, as it should be. If they are equal, then
+# H = r = 0, the formula does not apply and (x, y) is doubled.
+@inline function _jacobian_add_affine!(X::T, Y::T, Z::T, x::T, y::T, a::T,
+                                       t::NTuple{4, T}) where {T}
+  iszero(Z) && return deepcopy(x), deepcopy(y), one(x)
+  r, H, V, HHH = t
+  # H = xZ^2 - X, r = yZ^3 - Y
+  r = mul!(r, Z, Z)
+  H = mul!(H, x, r)
+  H = sub!(H, H, X)
+  r = mul!(r, Z, r)
+  r = mul!(r, y, r)
+  r = sub!(r, r, Y)
+  if iszero(H) && iszero(r)
+    X, Y, Z, _ = _jacobian_double!(deepcopy(x), deepcopy(y), one(x), a, t)
+    return X, Y, Z
+  end
+  Z = mul!(Z, Z, H)
+  # V is H^2 first, then XH^2
+  V = mul!(V, H, H)
+  HHH = mul!(HHH, H, V)
+  V = mul!(V, X, V)
+  # X3 = r^2 - H^3 - 2V, Y3 = r(V - X3) - YH^3
+  X = mul!(X, r, r)
+  X = sub!(X, X, HHH)
+  X = sub!(X, X, V)
+  X = sub!(X, X, V)
+  V = sub!(V, V, X)
+  V = mul!(V, r, V)
+  HHH = mul!(HHH, Y, HHH)
+  Y = sub!(Y, V, HHH)
+  return X, Y, Z
+end
+
+_bit(n::Integer, i::Int) = isodd(n >> i)
+_bit(n::ZZRingElem, i::Int) = tstbit(n, i)
+
+# k(x, y) in Jacobian coordinates, for k > 0 and a point of
+# y^2 = x^3 + a*x + b. The digit of 2^(i - 1) in the non-adjacent form of k is
+# the difference of the bits i of 3k and k (Galbraith, "Mathematics of Public
+# Key Cryptography", Lemma 11.1.4). As in Section 3.4 of the paper above, with
+# (x, y) the only precomputed point, W = a*Z^4 is kept from one doubling to the
+# next and computed anew after an addition.
+function _jacobian_multiple(k::Union{Integer, ZZRingElem}, x::T, y::T,
+                            a::T) where {T}
+  h = 3 * k
+  yneg = -y
+  t = (zero(x), zero(x), zero(x), zero(x))
+  X, Y, Z, W = deepcopy(x), deepcopy(y), one(x), deepcopy(a)
+  for i in (nbits(h) - 2):-1:1
+    X, Y, Z, U = _jacobian_double!(X, Y, Z, W, t)
+    hi, ki = _bit(h, i), _bit(k, i)
+    if hi == ki
+      if i > 1
+        W = mul!(W, U, W)
+        W = add!(W, W, W)
+      end
+    else
+      X, Y, Z = _jacobian_add_affine!(X, Y, Z, x, hi ? y : yneg, a, t)
+      if i > 1
+        W = mul!(W, Z, Z)
+        W = mul!(W, W, W)
+        W = mul!(W, a, W)
+      end
+    end
+  end
+  return X, Y, Z
+end
+
+# (true, x', y') with (x', y') = k(x, y) for k > 0 and a point of the curve with
+# invariants a1, a2, a3, a4 over a field of characteristic > 3, or (false, x, y)
+# if the multiple is the point at infinity.
+function _multiple_by_jacobian_coordinates(k, x::T, y::T, short::Bool,
+                                           (a1, a2, a3, a4)::NTuple{4, T}
+                                           ) where {T}
+  if short
+    X, Y, Z = _jacobian_multiple(k, x, y, a4)
+    iszero(Z) && return false, x, y
+    zi = inv(Z)
+    zi2 = zi * zi
+    return true, X * zi2, Y * (zi2 * zi)
+  end
+  # (x, y) -> (36x + 3b2, 108(2y + a1*x + a3)) maps the curve to
+  # y^2 = x^3 - 27c4*x - 54c6 (Silverman, "The Arithmetic of Elliptic Curves",
+  # Section III.1)
+  b2 = a1 * a1 + 4 * a2
+  c4 = b2 * b2 - 24 * (a1 * a3 + 2 * a4)
+  X, Y, Z = _jacobian_multiple(k, 36 * x + 3 * b2,
+                               108 * (2 * y + a1 * x + a3), -(27 * c4))
+  iszero(Z) && return false, x, y
+  # the way back, with s = 1/6
+  zi = inv(6 * Z)
+  s = Z * zi
+  zi2 = zi * zi
+  x3 = X * zi2 - 3 * (b2 * (s * s))
+  return true, x3, Y * (zi2 * zi) - 3 * (s * (a1 * x3 + a3))
+end
+
+_lift_to_word(x::fpFieldElem) = data(x)
+_lift_to_word(x::FqFieldElem) = UInt(lift(ZZ, x))
+
+_is_word_size_prime_field(K) = false
+_is_word_size_prime_field(K::fpField) = true
+_is_word_size_prime_field(K::FqField) =
+  absolute_degree(K) == 1 && fits(UInt, characteristic(K))
+
+# Whether n * P is computed in Jacobian coordinates: over a finite field of
+# characteristic > 3, unless n is so small that the inversions saved do not make
+# up for the one at the end (by experiment: up to 3 in absolute value, and up to
+# 1 where residues are single words).
+_use_jacobian_coordinates(K, n) = false
+
+function _use_jacobian_coordinates(K::FinField, n)
+  b = _is_word_size_prime_field(K) ? 1 : 3
+  return !(-b <= n <= b) && characteristic(K) > 3
+end
+
+# R <- nP for n != 0 over a finite field of characteristic > 3
+function _mul_jacobian!(R::EllipticCurvePoint{T}, n::Union{Integer, ZZRingElem},
+                        P::EllipticCurvePoint{T}) where {T <: FinFieldElem}
+  if is_infinite(P)
+    R.is_infinite = true
+    return R
+  end
+  E = parent(P)
+  K = base_field(E)
+  invariants = a_invariants(E)[1:4]
+  # 3n must not overflow
+  k = typemin(Int) <= n <= typemax(Int) ? abs(widen(Int(n))) : abs(ZZ(n))
+  if _is_word_size_prime_field(K)
+    m = _MontgomeryModulus(UInt(characteristic(K)))
+    into_montgomery(c) = _to_montgomery(_lift_to_word(c), m)
+    finite, u, v = _multiple_by_jacobian_coordinates(
+      k, into_montgomery(P[1]), into_montgomery(P[2]), E.short,
+      map(into_montgomery, invariants))
+    x, y = K(_from_montgomery(u)), K(_from_montgomery(v))
+  else
+    finite, x, y = _multiple_by_jacobian_coordinates(k, P[1], P[2], E.short,
+                                                     invariants)
+  end
+  R.is_infinite = !finite
+  if finite
+    R.coordx = x
+    R.coordy = y
+    n < 0 && neg!(R, R)
+  end
+  return R
+end
+
+################################################################################
+#
 #  Point order
 #
 ################################################################################
