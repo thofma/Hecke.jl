@@ -83,6 +83,11 @@
   for L in [Ls[1], Ls[4], Ls[5], integer_lattice(gram = QQ[4 1; 1 4])]
     @test up_to_sign(rescale(L, ZZ(2)^70)) == up_to_sign(L)
   end
+  # nor on the sign, and their coordinates can be too large as well
+  @test up_to_sign(rescale(Ls[1], -1)) == up_to_sign(Ls[1])
+  N = ZZ(2)^70
+  @test up_to_sign(integer_lattice(gram = QQ[1 N; N N^2+1])) ==
+        Set([ZZRingElem[1, 0], ZZRingElem[N, -1]])
 
   # why lll is needed:
   L = integer_lattice(gram=QQ[-2 0 0 0 0 0 0 0 0 1 1 1 1 -1 0 0; 0 -2 1 -1 1 0 0 0 0 1 1 1 1 -1 1 0; 0 1 -2 1 -1 0 0 0 0 0 -1 0 -1 1 -1 0; 0 -1 1 -2 1 0 0 0 0 0 0 1 0 0 0 0; 0 1 -1 1 -2 0 0 0 0 0 -1 -1 0 1 -1 0; 0 0 0 0 0 -2 0 0 0 1 0 0 0 0 -1 -1; 0 0 0 0 0 0 -2 1 1 -1 -1 1 1 -1 1 0; 0 0 0 0 0 0 1 -2 -1 0 0 -1 -1 0 -1 0; 0 0 0 0 0 0 1 -1 -2 1 0 -1 -1 0 -1 0; 1 1 0 0 0 1 -1 0 1 -4 -2 0 -1 0 1 1; 1 1 -1 0 -1 0 -1 0 0 -2 -4 0 -1 1 -1 0; 1 1 0 1 -1 0 1 -1 -1 0 0 -4 -1 1 -1 0; 1 1 -1 0 0 0 1 -1 -1 -1 -1 -1 -4 2 -2 0; -1 -1 1 0 1 0 -1 0 0 0 1 1 2 -4 2 0; 0 1 -1 0 -1 -1 1 -1 -1 1 -1 -1 -2 2 -4 -1; 0 0 0 0 0 -1 0 0 0 1 0 0 0 0 -1 -2]);
