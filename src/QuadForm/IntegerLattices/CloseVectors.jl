@@ -364,9 +364,12 @@ function _closest_vectors(L::ZZLat, v::Vector, elem_type::Type{S} = ZZRingElem; 
   if gram_matrix(L)[1,1]<0
     L = rescale(L,-1)
   end
-  # the distance of `v` to the lattice vector with the rounded coordinates
+  # Two upper bounds for the distance of `v` to the lattice: its distance to
+  # the lattice vector with the rounded coordinates and the trace of the Gram
+  # matrix. Neither is always the smaller one.
+  G = gram_matrix(L)
   w = matrix(QQ, 1, length(v), [x - round(ZZRingElem, x) for x in v])
-  cur_min = (w*gram_matrix(L)*transpose(w))[1, 1]
+  cur_min = min((w*G*transpose(w))[1, 1], sum(diagonal(G)))
   cur_vec = Vector{S}[]
 
   done = false

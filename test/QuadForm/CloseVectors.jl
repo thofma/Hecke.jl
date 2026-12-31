@@ -284,3 +284,12 @@ end
     @test issetequal(vs, [ZZ.([0, 0]), ZZ.([1, 0])])
   end
 end
+
+@testset "Closest vectors in a basis which is not reduced" begin
+  # the vector with the rounded coordinates has distance 18, which is more
+  # than the trace of the Gram matrix; the closest vectors differ from the
+  # given one by 1/2 in four coordinates and by -1/2 in the other four
+  G = matrix(QQ, 8, 8, [i == j ? 2 : 1 for i in 1:8, j in 1:8])
+  m, vs = Hecke._closest_vectors(integer_lattice(; gram=G), fill(QQ(1, 2), 8))
+  @test m == 2 && length(vs) == 70 && allunique(vs)
+end
