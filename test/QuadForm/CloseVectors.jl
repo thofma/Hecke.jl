@@ -292,6 +292,16 @@ end
   G = matrix(QQ, 8, 8, [i == j ? 2 : 1 for i in 1:8, j in 1:8])
   m, vs = Hecke._closest_vectors(integer_lattice(; gram=G), fill(QQ(1, 2), 8))
   @test m == 2 && length(vs) == 70 && allunique(vs)
+  # with machine integers the same vectors are found, if they fit
+  v = QQFieldElem[1//2, 1//2]
+  L = integer_lattice(; gram=QQ[1 10; 10 101])
+  m, vs = Hecke._closest_vectors(L, v)
+  mi, ws = Hecke._closest_vectors(L, v, Int)
+  @test mi == m && length(vs) == 4 && Set(ws) == Set(Vector{Int}.(vs))
+  N = ZZ(2)^70
+  L = integer_lattice(; gram=QQ[1 N; N N^2+1])
+  @test Hecke._closest_vectors(L, v)[1] == 1//2
+  @test_throws InexactError Hecke._closest_vectors(L, v, Int)
 end
 
 @testset "Limit for the closest vectors" begin

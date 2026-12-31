@@ -39,13 +39,25 @@ julia> close_vectors(L, [1, 1], 1, 1)
 close_vectors(L::ZZLat, v::Vector, arg...; kw...)
 
 function _close_vector_and_assemble(v::V, transform::U, dotransform::Bool,
-                                    tmp::Vector{ZZRingElem},
+                                    tmp::Vector{ZZRingElem}, buffers,
                                     elem_type::Type{S}) where {V, U, S}
   if dotransform
     return S.(_transform(v, transform, tmp))
   else
     return S.(v)
   end
+end
+
+# With machine integers `v*transform` is computed in the two buffers, so that
+# only the result is allocated.
+function _close_vector_and_assemble(v::Vector{Int}, transform::ZZMatrix,
+                                    dotransform::Bool, tmp::Vector{ZZRingElem},
+                                    (a, b)::NTuple{2, ZZMatrix}, ::Type{Int})
+  for i in 1:length(v)
+    a[1, i] = v[i]
+  end
+  mul!(b, a, transform)
+  return Int[Int(getindex!(tmp[1], b, 1, i)) for i in 1:length(v)]
 end
 
 function _close_vectors_gram(::Type{T}, _G, target::Vector{QQFieldElem},
@@ -87,8 +99,9 @@ function _close_vectors_gram(::Type{T}, _G, target::Vector{QQFieldElem},
   n = nrows(G)
   tmp = zeros_array(ZZ, n)
   dotransform = output_transform !== nothing
+  buffers = (zero_matrix(ZZ, 1, n), zero_matrix(ZZ, 1, n))
   cleanvec = v -> _close_vector_and_assemble(v, output_transform, dotransform,
-                                             tmp, elem_type)
+                                             tmp, buffers, elem_type)
   cleanscalar = l -> l//scale
 
   return __enumerate_gram(T, Glll, lb, ub, QQFieldElem, cleanvec,
