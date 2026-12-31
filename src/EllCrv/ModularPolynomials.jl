@@ -98,6 +98,8 @@ end
 #   classical modular polynomial", Ramanujan J. 22 (2010), 293-313.
 # [Sut11] A. V. Sutherland, "Computing Hilbert class polynomials with the
 #   Chinese remainder theorem", Math. Comp. 80 (2011), 501-538.
+# [BS07] D. J. Bernstein, J. P. Sorenson, "Modular exponentiation via the
+#   explicit Chinese remainder theorem", Math. Comp. 76 (2007), 443-454.
 # [Wat04] M. Watkins, "Class numbers of imaginary quadratic fields",
 #   Math. Comp. 73 (2004), 907-938.
 #
@@ -556,7 +558,7 @@ function _modular_polynomial_crt_primes_upto(ell::Int, D::Int, Y::Int128)
 end
 
 # Phi_ell(X, Y) as the table of its coefficients, the entry [a + 1, b + 1] that
-# of X^a Y^b, for ell <= 59.
+# of X^a Y^b, for a prime ell.
 function _modular_polynomial_table(ell::Int)
   phi = classical_modular_polynomial(ell)
   T = zero_matrix(ZZ, ell + 2, ell + 2)
@@ -876,37 +878,52 @@ function _modular_polynomial_coefficients(ell::Int, ord,
 end
 
 # The coefficient vector of Phi_ell mod m by the explicit CRT ([BLS12],
-# Section 6.2; [Sut11], Section 6): with M the product of the primes p_i,
-# M_i = M/p_i and a_i = 1/M_i mod p_i, every coefficient c of Phi_ell
-# satisfies c = sum_i d_i M_i - r M with d_i = c a_i mod p_i, where r is the
-# integer closest to s = sum_i d_i/p_i, as M > 4|c|. Only C = sum d_i M_i
-# mod m and s are kept, so the memory is that of Phi_ell mod m. In double
-# precision each summand of s has error below 3 * 2^-53, and the sum of n
-# summands below n (n + 3) 2^-53, under the 1/4 that rounding to r tolerates
-# when n < 2^25.
+# Section 6.2): the product of the primes exceeds 4|c| for every coefficient c.
 function _modular_polynomial_coefficients_mod(ell::Int, ord,
                                               ps::Vector{Tuple{Int, Int}},
-                           m::ZZRingElem)
-  @assert length(ps) < 2^25
+                                              m::ZZRingElem)
   HK, tables = _modular_polynomial_crt_setup(ord)
   n = _triangle_index(ell + 1, ell + 1)
-  M = prod(ZZ(p) for (p, _) in ps)
+  return _explicit_crt(first.(ps), m, n) do i
+    p, t = ps[i]
+    return _modular_polynomial_mod_p(ell, ord, HK, tables, p, t)
+  end
+end
+
+# The explicit CRT ([Sut11], Section 6.2, Algorithms 2.3 to 2.5): the residues
+# in [0, m) of n integers c, given by their residues modulo distinct primes
+# p_i. residues(i) returns the vector of the n residues in [0, p_i) modulo
+# p_i = ps[i]; it is called once for each i, in order, and its result is not
+# kept, so the memory is that of n integers modulo m.
+#
+# The product M of the primes must exceed 4|c|. Then, with M_i = M/p_i,
+# a_i = 1/M_i mod p_i and d_i = c a_i mod p_i, c = sum_i d_i M_i - r M, where r
+# is the integer closest to sum_i d_i/p_i ([BS07], Theorem 3.1), and
+#   r = floor(3/4 + 2^-delta s),   s = sum_i floor(2^delta d_i/p_i),
+# for 2^delta >= 2k, k the number of primes ([BS07], Theorem 2.2). Here
+# delta = floor(log2(k)) + 2 ([Sut11], Section 6.2), so 2k < 2^delta <= 4k and
+# s < 2^delta k <= 4k^2, which fits in an Int for k < 2^30.
+function _explicit_crt(residues, ps::Vector{Int}, m::ZZRingElem, n::Int)
+  k = length(ps)
+  @assert k < 2^30
+  delta = ndigits(k; base = 2) + 1
+  M = prod(ZZ, ps)
   C = ZZRingElem[ZZ() for _ in 1:n]
-  s = zeros(Float64, n)
-  for (p, t) in ps
+  s = zeros(Int, n)
+  for (i, p) in enumerate(ps)
     Mi = divexact(M, p)
     ai = Int(invmod(mod(Mi, p), ZZ(p)))
-    Mim = mod(Mi, m)
-    r = _modular_polynomial_mod_p(ell, ord, HK, tables, p, t)
-    for k in 1:n
-      d = Int(mod(Int128(r[k]) * ai, p))
-      addmul!(C[k], Mim, d)
-      s[k] += d / p
-    end
-    for k in 1:n
-      mod!(C[k], m)
+    mod!(Mi, m)
+    c = residues(i)
+    for j in 1:n
+      d = mod(widemul(c[j], ai), p)
+      addmul!(C[j], Mi, Int(d))
+      mod!(C[j], m)
+      s[j] += Int(div(d << delta, p))
     end
   end
   Mm = mod(M, m)
-  return ZZRingElem[mod(C[k] - round(Int, s[k]) * Mm, m) for k in 1:n]
+  # floor(3/4 + 2^-delta s), as delta >= 2
+  return ZZRingElem[mod(C[j] - ((s[j] + (3 << (delta - 2))) >> delta) * Mm, m)
+                    for j in 1:n]
 end

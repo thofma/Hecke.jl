@@ -52,6 +52,36 @@
   end
 end
 
+@testset "Explicit CRT" begin
+  # Integers recovered modulo m from their residues, for numbers of primes on
+  # both sides of a power of 2, small primes and primes just below
+  # typemax(Int), and the largest |c| allowed, next to M/4, where the rounding
+  # is tightest; the residues modulo each prime are asked for once.
+  large = Int[]
+  q = ZZ(typemax(Int)) + 1
+  while length(large) < 65
+    q -= 1
+    is_prime(q) && push!(large, Int(q))
+  end
+  small = [Int(p) for p in PrimesSet(5, 400)]
+  for ps in ([5], [2, 3, 5, 7, 11], small[1:63], small[1:64], small[1:65],
+             large[1:1], large[1:2], large[1:63], large[1:65])
+    M = prod(ZZ, ps)
+    b = div(M - 1, 4)
+    c = [ZZ(0); [s * max(b - i, ZZ(0)) for i in 0:20 for s in (1, -1)];
+         [rand(-b:b) for _ in 1:20]; b >= 1 ? ZZRingElem[1, -1] : []]
+    for m in ZZRingElem[1, 2, 1000003, ZZ(2)^200 + 1, ps[1]]
+      calls = Int[]
+      residues(i) = (push!(calls, i); Int[mod(x, ps[i]) for x in c])
+      @test Hecke._explicit_crt(residues, ps, m, length(c)) == mod.(c, m)
+      @test calls == eachindex(ps)
+    end
+  end
+  c = ZZRingElem[-1, 0, 1]
+  @inferred Hecke._explicit_crt(i -> Int[mod(x, small[i]) for x in c],
+                                small, ZZ(7), 3)
+end
+
 @testset "Classical, prime levels above 59" begin
   # The algorithm of Broker-Lauter-Sutherland for prime levels above 59:
   # against the database below 60, over Z and modulo m by the explicit CRT,
