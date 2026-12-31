@@ -444,6 +444,24 @@ end
   end
 end
 
+@testset "Projections to orthogonal summands" begin
+  # the bases of the projections, their Gram matrices and the forms of the
+  # projections satisfy the identities which define them
+  for G in [QQ[2 1 1; 1 2 1; 1 1 6], QQ[2 1; 1 2], QQ[3 0 0; 0 1 0; 0 0 2]]
+    L = integer_lattice(; gram=G)
+    S = Hecke._successive_sublattices(L)
+    projL, projL_gram, ranges, denoms, _, Binv, grams = Hecke._grams_proj(L, S)
+    @test isone(reduce(vcat, projL)*Binv)
+    @test sum(QQ(1, denoms[i])*change_base_ring(QQ, grams[i])
+              for i in 1:length(S)) == G
+    for i in 1:length(S)
+      @test denoms[i]*projL[i]*G*transpose(projL[i]) == projL_gram[i]
+      C = Binv[:, ranges[i]]
+      @test C*projL_gram[i]*transpose(C) == grams[i]
+    end
+  end
+end
+
 @testset "Theta series" begin
   # Classical formulas (Conway-Sloane, Chapter 2, Section 2.3, and Chapter 4),
   # the vectors counted by short_vectors, and the input checks
