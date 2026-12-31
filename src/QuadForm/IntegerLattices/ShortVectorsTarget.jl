@@ -126,8 +126,8 @@ function _short_vectors_with_condition_preprocessing(L::ZZLat,
   R_cofix = [lattice(V, b; is_basis=true, check=false) for b in isotypic_coinvariant_space]
   R = reduce(vcat, fundamental_roots; init=zero_matrix(ZZ, 0, rank(L)))
   GZZ,_  = _integral_split_gram(L)
-  Rperp = lattice(V, QQ.(kernel(GZZ*transpose(R); side=:left)); is_basis=true, check=false)
-  successive_sublattices = append!([R_fix], R_cofix, _successive_sublattices(Rperp; use_dual=false))
+  Rperp = ZZLat[lattice(V, b; is_basis=true, check=false) for b in _successive_sublattices(GZZ, kernel(GZZ*transpose(R); side=:left))]
+  successive_sublattices = append!([R_fix], R_cofix, Rperp)
   @vprintln :ShortVec 1 "largest successive sublattice of rank $(maximum(rank.(successive_sublattices)[2:end]))"
   m = length(successive_sublattices)
   if sort == :rank
@@ -1441,8 +1441,8 @@ function _short_vectors_with_condition_direct(L::ZZLat; use_projections=true, us
     R_fix = lattice(V, fixed_space; is_basis=true, check=false)
     R_cofix = [lattice(V, b; is_basis=true, check=false) for b in isotypic_coinvariant_space]
     R = reduce(vcat, fundamental_roots; init=zero_matrix(ZZ, 0, rank(L)))
-    Rperp = lattice(V, QQ.(kernel(G*transpose(R); side=:left)); is_basis=true, check=false)
-    successive_sublattices = append!([R_fix], R_cofix, _successive_sublattices(Rperp; use_dual=false))
+    Rperp = ZZLat[lattice(V, b; is_basis=true, check=false) for b in _successive_sublattices(G, kernel(G*transpose(R); side=:left))]
+    successive_sublattices = append!([R_fix], R_cofix, Rperp)
     @vprintln :ShortVec 1 "largest successive sublattice of rank $(maximum(rank.(successive_sublattices)[2:end]))"
     projL, projL_gram, projection_ranges,denoms,successive_sublattices = _grams_proj(L, successive_sublattices; split_further=use_dual)
     B = reduce(vcat, projL)
