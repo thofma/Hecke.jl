@@ -312,4 +312,10 @@ end
         (QQ(7, 9), [ZZRingElem[0, 0]])
   @test Hecke._closest_vectors(L, QQFieldElem[1, 2]; limit=0) ==
         (QQ(0), [ZZRingElem[1, 2]])
+  # the coordinates of the target can be rationals and integers of Julia
+  L = integer_lattice(; gram=identity_matrix(ZZ, 2))
+  m, vs = Hecke._closest_vectors(L, [1//2, 1//3])
+  @test m == QQ(13, 36) && Set(vs) == Set([ZZRingElem[0, 0], ZZRingElem[1, 0]])
+  @test Hecke._closest_vectors(L, [1//2, 1//3]; limit=0)[1] == m
+  @test Hecke._closest_vectors(L, [1, 2]) == (QQ(0), [ZZRingElem[1, 2]])
 end

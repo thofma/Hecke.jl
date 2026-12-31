@@ -371,7 +371,8 @@ function _closest_vectors(L::ZZLat, v::Vector, elem_type::Type{S} = ZZRingElem;
   # the lattice vector with the rounded coordinates and the trace of the Gram
   # matrix. Neither is always the smaller one.
   G = gram_matrix(L)
-  w = matrix(QQ, 1, length(v), [x - round(ZZRingElem, x) for x in v])
+  vQ = QQFieldElem[QQ(x) for x in v]
+  w = matrix(QQ, 1, length(v), [x - round(ZZRingElem, x) for x in vQ])
   cur_min = min((w*G*transpose(w))[1, 1], sum(diagonal(G)))
   cur_vec = Vector{S}[]
 
@@ -385,7 +386,7 @@ function _closest_vectors(L::ZZLat, v::Vector, elem_type::Type{S} = ZZRingElem;
         iszero(cur_min) && return cur_min, cur_vec
         # Too many, unless there is a closer vector. The distances are
         # multiples of `step`, so a closer one is closer by at least `step`.
-        step = QQ(1, denominator(gram_matrix(L))*lcm(denominator.(v))^2)
+        step = QQ(1, denominator(gram_matrix(L))*lcm(denominator.(vQ))^2)
         closer = iterate(close_vectors_iterator(L, v, lowerbound, cur_min - step,
                                                 elem_type; kw...))
         closer === nothing && return cur_min, cur_vec
