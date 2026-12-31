@@ -467,7 +467,7 @@ function _relation_count_by_walks(Fx::PolyRing{E},
   Ts = [get!(() -> _modular_polynomial_table(K, ell), tables, ell)
         for (ell, _) in R]
   j1 = first(_isogenous_j_invariants(Fx, Ts[1], j))
-  start = _walk_isogeny_cycle(Fx, Ts[1], j, j1, R[1][2])
+  start = last(_walk_isogeny_cycle(Fx, Ts[1], j, j1, R[1][2]))
   return 2 * _count_walks_ending_at(Fx, Ts, R, j, start, 2)
 end
 
@@ -476,12 +476,10 @@ function _count_walks_ending_at(Fx::PolyRing{E}, Ts::Vector,
                                 i::Int) where {E}
   i > length(R) && return Int(cur == j)
   a, b = _isogenous_j_invariants(Fx, Ts[i], cur)
-  return _count_walks_ending_at(Fx, Ts, R, j,
-                                _walk_isogeny_cycle(Fx, Ts[i], cur, a,
-                                                    R[i][2]), i + 1) +
-         _count_walks_ending_at(Fx, Ts, R, j,
-                                _walk_isogeny_cycle(Fx, Ts[i], cur, b,
-                                                    R[i][2]), i + 1)
+  ja = last(_walk_isogeny_cycle(Fx, Ts[i], cur, a, R[i][2]))
+  jb = last(_walk_isogeny_cycle(Fx, Ts[i], cur, b, R[i][2]))
+  return _count_walks_ending_at(Fx, Ts, R, j, ja, i + 1) +
+         _count_walks_ending_at(Fx, Ts, R, j, jb, i + 1)
 end
 
 # The two roots of Phi_ell(X, j), counted with multiplicity: for a prime ell
@@ -494,19 +492,19 @@ function _isogenous_j_invariants(Fx::PolyRing{E}, T::MatElem{E},
   return nbrs[1], nbrs[2]
 end
 
-# The end j_e of the walk WalkCycle(j_0, ell, e) of [BS11], Section 2.3,
-# given its first step j_1. Each next j-invariant is the root of
-# Phi_ell(X, j_s) / (X - j_(s - 1)); [BS11] divides once even when
+# The j-invariants j_0, ..., j_e of the walk WalkCycle(j_0, ell, e) of [BS11],
+# Section 2.3, given its first step j_1; e >= 1. Each next j-invariant is the
+# root of Phi_ell(X, j_s) / (X - j_(s - 1)); [BS11] divides once even when
 # j_(s - 1) is a double root. Ends: e - 1 steps.
 function _walk_isogeny_cycle(Fx::PolyRing{E}, T::MatElem{E}, j0::E, j1::E,
                              e::Int) where {E}
   X = gen(Fx)
-  prev, cur = j0, j1
-  for _ in 2:e
-    prev, cur = cur, _only_root(divexact(_modular_polynomial_at(Fx, T, cur),
-                                         X - prev))
+  js = [j0, j1]
+  for s in 2:e
+    f = divexact(_modular_polynomial_at(Fx, T, js[s]), X - js[s - 1])
+    push!(js, _only_root(f))
   end
-  return cur
+  return js
 end
 
 ################################################################################
