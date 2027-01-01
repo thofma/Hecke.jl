@@ -901,15 +901,15 @@ end
 # is the integer closest to sum_i d_i/p_i ([BS07], Theorem 3.1), and
 #   r = floor(3/4 + 2^-delta s),   s = sum_i floor(2^delta d_i/p_i),
 # for 2^delta >= 2k, k the number of primes ([BS07], Theorem 2.2). Here
-# delta = floor(log2(k)) + 2 ([Sut11], Section 6.2), so 2k < 2^delta <= 4k and
-# s < 2^delta k <= 4k^2, which fits in an Int for k < 2^30.
+# delta = ceil(log2(k)) + 2 ([Sut11], Section 6.2), so 2^delta >= 4k. For
+# k < 2^30, 2^delta <= 2^32 and s < 2^delta k < 2^62, which fits in an Int64.
 function _explicit_crt(residues, ps::Vector{Int}, m::ZZRingElem, n::Int)
   k = length(ps)
-  @assert k < 2^30
-  delta = ndigits(k; base = 2) + 1
+  @assert 0 < k < 2^30
+  delta = clog(ZZ(k), 2) + 2
   M = prod(ZZ, ps)
   C = ZZRingElem[ZZ() for _ in 1:n]
-  s = zeros(Int, n)
+  s = zeros(Int64, n)
   for (i, p) in enumerate(ps)
     Mi = divexact(M, p)
     ai = Int(invmod(mod(Mi, p), ZZ(p)))
@@ -919,11 +919,12 @@ function _explicit_crt(residues, ps::Vector{Int}, m::ZZRingElem, n::Int)
       d = mod(widemul(c[j], ai), p)
       addmul!(C[j], Mi, Int(d))
       mod!(C[j], m)
-      s[j] += Int(div(d << delta, p))
+      s[j] += Int64(div(d << delta, p))
     end
   end
   Mm = mod(M, m)
   # floor(3/4 + 2^-delta s), as delta >= 2
-  return ZZRingElem[mod(C[j] - ((s[j] + (3 << (delta - 2))) >> delta) * Mm, m)
+  offset = Int64(3) << (delta - 2)
+  return ZZRingElem[mod(C[j] - ((s[j] + offset) >> delta) * Mm, m)
                     for j in 1:n]
 end

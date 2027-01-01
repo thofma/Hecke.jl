@@ -80,6 +80,7 @@ end
   c = ZZRingElem[-1, 0, 1]
   @inferred Hecke._explicit_crt(i -> Int[mod(x, small[i]) for x in c],
                                 small, ZZ(7), 3)
+  @test_throws AssertionError Hecke._explicit_crt(i -> Int[], Int[], ZZ(7), 1)
 end
 
 @testset "Classical, prime levels above 59" begin
