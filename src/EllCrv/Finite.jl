@@ -15,52 +15,63 @@ Random.gentype(::Type{EllipticCurve{T}}) where {T} = EllipticCurvePoint{T}
 @doc raw"""
     rand(E::EllipticCurve) -> EllipticCurvePoint
 
-Return a random point on the elliptic curve $E$ defined over a finite field.
+Return a random point on the elliptic curve $E$ defined over a finite field,
+uniformly distributed.
 """
 function rand(rng::AbstractRNG, Esp::Random.SamplerTrivial{<:EllipticCurve})
-  # Algorithm 6 of Miller, "The Weil Pairing, and Its Efficient Calculation"
+  # Algorithm 6 of Miller, "The Weil Pairing, and Its Efficient Calculation",
+  # DOI: 10.1007/s00145-004-0315-8
   E = Esp[]
   R = base_field(E)
-
-  if E.short == false
-    while true
-      return_infinity = rand(rng, 0:order(R))
-      if return_infinity == 1
-        return infinity(E)
-      end
-      # choose random x-coordinate and check if there exists a corresponding y-coordinate
-      x = rand(rng, R)
-      a1, a2, a3, a4, a6 = a_invariants(E)
-      Ry, y = polynomial_ring(R,"y")
-      f = y^2 +a1*x*y + a3*y - x^3 - a2*x^2 - a4*x - a6
-      ys = roots(f)
-      if length(ys) != 0
-        t = rand(rng, ys)
-        P = E([x,t])
-        return P
-      end
-    end
-  end
-
+  q = order(R)
+  # Each pass returns a point with probability #E(R)/(2(q + 1)). By Hasse's
+  # theorem this is at least 1/10 (q = 4 and one point), so the loop ends with
+  # probability 1.
   while true
-  # choose random x-coordinate and check if it is a square in F_q
-  # if not, choose new x-coordinate
-    return_infinity = rand(rng, 0:order(R))
-    if return_infinity == 1
-      return infinity(E)
+    # x is infinity or an element of R, each with probability 1/(q + 1)
+    if iszero(rand(rng, 0:q))
+      points = [infinity(E)]
+    else
+      points = points_with_x_coordinate(E, rand(rng, R))
     end
-
-    x = rand(rng, R)
-    _,_,_, a4, a6 = a_invariants(E)
-    Ry, y = polynomial_ring(R,"y")
-    f = y^2 - x^3 - a4*x - a6
-    ys = roots(f)
-      if length(ys)!=0
-        t = rand(rng, ys)
-        P = E([x,t])
-        return P
-      end
+    # At most two points lie above x, and each is returned with probability
+    # 1/2: if there is only one (P = -P), x is rejected with probability 1/2.
+    i = rand(rng, 1:2)
+    i <= length(points) && return points[i]
   end
+end
+
+################################################################################
+#
+#  Points with given x-coordinate
+#
+################################################################################
+
+function points_with_x_coordinate(E::EllipticCurve{T},
+                                  x) where T <: FinFieldElem
+  R = base_field(E)
+  # the square below cannot be completed: use the general method
+  if characteristic(R) == 2
+    return invoke(points_with_x_coordinate, Tuple{EllipticCurve, Any}, E, x)
+  end
+  x = R(x)
+  a1, a2, a3, a4, a6 = a_invariants(E)
+  # y^2 + h*y = g is (2*y + h)^2 = d
+  h = a1*x + a3
+  g = ((x + a2)*x + a4)*x + a6
+  d = h^2 + 4*g
+  # d is a square if and only if its norm to the prime field is one. In a
+  # proper extension this test costs much less than the search for a root.
+  # The other types of finite fields have no norm with values in the prime
+  # field.
+  if R isa FqField && absolute_degree(R) > 1 && !is_square(absolute_norm(d))
+    return EllipticCurvePoint{T}[]
+  end
+  fl, s = is_square_with_sqrt(d)
+  fl || return EllipticCurvePoint{T}[]
+  y = (s - h)//2
+  P = E([x, y]; check = false)
+  return is_zero(s) ? [P] : [P, E([x, -y - h]; check = false)]
 end
 
 ################################################################################
