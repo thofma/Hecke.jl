@@ -222,13 +222,14 @@ function _grams_proj(L::ZZLat, successive_sublattices::Vector{ZZLat}; split_furt
     di = divexact(di, g)
     denoms[i] = di
     YS = SZ*gramLZZ
-    Gi = divexact(YS*transpose(SZ), di)
+    Gi = divexact!(YS*transpose(SZ), di)
     if i > 1
       Gi, U = lll_gram_with_transform(Gi) # inplace variant caused segfault problems
-      SZ = U*SZ
-      YS = U*YS
+      SZ = mul!(SZ, U, SZ)
+      YS = mul!(YS, U, YS)
     end
-    Si = change_base_ring(QQ, SZ)*QQ(1, di)
+    Si = change_base_ring(QQ, SZ)
+    Si = mul!(Si, QQ(1, di))
     if split_further
       # this part is not optimized, turned off by default
       if rkLL[i] > 1 && !(i in no_split)
