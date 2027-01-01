@@ -12,7 +12,8 @@ DocTestSetup = Hecke.doctestsetup()
   rand(E::EllipticCurve{<: FinFieldElem})
 ```
 
-Return a random point on the elliptic curve $E$ defined over a finite field.
+Return a random point on the elliptic curve $E$ defined over a finite field,
+uniformly distributed.
 
 ```jldoctest; filter = r"\(.*"
 julia> E = elliptic_curve(GF(3), [1, 2]);

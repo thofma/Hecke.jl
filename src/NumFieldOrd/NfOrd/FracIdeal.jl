@@ -349,8 +349,9 @@ function _gens_for_show(a::AbsNumFieldOrderFractionalIdeal)
 end
 
 function show(io::IO, s::AbsNumFieldOrderFractionalIdealSet)
-   print(io, "Set of fractional ideals of ")
-   print(io, Lowercase(), order(s))
+  io = pretty(io)
+  print(io, "Set of fractional ideals of ")
+  print(io, Lowercase(), order(s))
 end
 
 function show(io::IO, id::AbsNumFieldOrderFractionalIdeal)
@@ -492,7 +493,7 @@ is_prime_known(A::AbsNumFieldOrderFractionalIdeal) = is_prime_known(numerator(A,
 ################################################################################
 
 function ==(A::AbsNumFieldOrderFractionalIdeal, B::AbsNumFieldOrderFractionalIdeal)
-  #return B.den * basis_matrix(FakeFmpqMat, A.num) == A.den * basis_matrix(FakeFmpqMat, B.num)
+  order(A) === order(B) || return false
   if !is_maximal_known(order(A)) || !is_maximal(order(A))
     return basis_matrix(FakeFmpqMat, A, copy = false) == basis_matrix(FakeFmpqMat, B, copy = false)
   end
@@ -506,6 +507,11 @@ function ==(A::AbsNumFieldOrderFractionalIdeal, B::AbsNumFieldOrderFractionalIde
     if A.den == B.den && A.num == B.num
       return true
     end
+  end
+  if iszero(A)
+    return iszero(B)
+  elseif iszero(B)
+    return false
   end
   D = inv(B)
   E = prod(A, D)
@@ -702,8 +708,8 @@ end
 Computes the unique coprime integral ideals $N$ and $D$ s.th. $A = ND^{-1}$
 """
 function integral_split(A::AbsNumFieldOrderFractionalIdeal)
-  if isone(A.den)
-    return A.num, ideal(order(A), 1)
+  if isone(denominator(A, copy = false))
+    return numerator(A, copy = false), ideal(order(A), 1)
   end
   I1 = A + ideal(order(A), ZZRingElem(1))
   I2 = inv(I1)

@@ -31,6 +31,89 @@
     @test reproducible(E1)
   end
 
+  @testset "Points with given x-coordinate" begin
+    # Against a search over all y: each finite field type, each
+    # characteristic, short and long forms, 0, 1 and 2 points above x.
+    coefficients = [[0, 0, 0, 1, 1], [0, 0, 0, -1, 0], [1, 2, 3, 4, 5],
+                    [1, 0, 1, 1, 0], [0, 1, 0, 0, 1], [1, 0, 0, 0, 1],
+                    [0, 0, 1, 0, 0], [0, 0, 1, 1, 1]]
+    K, = finite_field(7, 2, "a")
+    Kt, t = K[:t]
+    L, = finite_field(t^2 - gen(K), "b") # an extension of an extension
+    fields = [GF(2), Native.GF(2), Native.GF(ZZ(2)), GF(2, 3),
+              Native.GF(2, 3), Native.GF(ZZ(2), 3), GF(3), GF(3, 2),
+              Native.GF(3, 2), Native.GF(7), Native.GF(ZZ(7)), GF(7),
+              Native.GF(ZZ(7), 2), K, GF(13)]
+    numbers_of_points = Set{Int}()
+    for F in fields
+      T = EllipticCurvePoint{elem_type(F)}
+      for c in coefficients
+        E = elliptic_curve(F, map(F, c); check = false)
+        is_zero(discriminant(E)) && continue
+        for x in F
+          Ps = @inferred points_with_x_coordinate(E, x)
+          @test Ps isa Vector{T}
+          @test allunique(Ps)
+          @test Set(P[2] for P in Ps) ==
+                Set(y for y in F if is_on_curve(E, [x, y]))
+          @test all(P -> parent(P) === E && P[1] == x, Ps)
+          @test all(P -> parent(P[1]) === parent(P[2]) === F, Ps)
+          push!(numbers_of_points, length(Ps))
+        end
+        @test Set(points_with_x_coordinate(E, 1)) ==
+              Set(points_with_x_coordinate(E, F(1)))
+      end
+    end
+    @test numbers_of_points == Set([0, 1, 2])
+
+    # Larger fields: y^2 + (x + 3)y = g is (2y + x + 3)^2 = d, and Euler's
+    # criterion for d gives the number of points.
+    p = next_prime(ZZ(2)^64)
+    for F in (GF(p), Native.GF(p), GF(p, 2), GF(next_prime(2^30), 3), L)
+      E = elliptic_curve(F, map(F, [1, 2, 3, 4, 5]))
+      for _ in 1:20
+        x = rand(rng, F)
+        Ps = points_with_x_coordinate(E, x)
+        d = (x + 3)^2 + 4*(x^3 + 2*x^2 + 4*x + 5)
+        n = is_zero(d) ? 1 : is_one(d^div(order(F) - 1, 2)) ? 2 : 0
+        @test length(Ps) == n && allunique(Ps)
+        @test all(P -> is_on_curve(E, [x, P[2]]) && P[1] == x, Ps)
+      end
+    end
+  end
+
+  @testset "Distribution of random points" begin
+    # Each point has probability 1/n, n the number of points. Its number of
+    # occurrences in N draws is within 9 standard deviations of N/n, except
+    # with probability below 10^-15. If the point at infinity and the points
+    # of order 2 came twice as often as the others, they would be at least 15
+    # standard deviations off.
+    N = 20000
+    function is_uniform(E)
+      n = Int(order(E))
+      count = Dict{elem_type(E), Int}()
+      for _ in 1:N
+        P = rand(rng, E)
+        count[P] = get(count, P, 0) + 1
+      end
+      return length(count) == n &&
+             all(c -> (c - N/n)^2 <= 81 * N/n * (1 - 1/n), values(count))
+    end
+    for (F, a, n) in ((GF(7), [6, 0], 8),                 # E[2] rational
+                      (Native.GF(7), [6, 0], 8),
+                      (GF(7), [1, 2, 3, 4, 5], 9),        # no point of order 2
+                      (GF(3, 2), [0, 1, 0, 0, 1], 12),
+                      (GF(2, 3), [1, 0, 0, 0, 1], 4),     # ordinary
+                      (GF(2, 2), [0, 0, 1, 0, 0], 9),     # supersingular
+                      (GF(2), [0, 0, 1, 1, 1], 1),        # infinity only
+                      (GF(3), [2, 2], 1))
+      E = elliptic_curve(F, map(F, a))
+      @test order(E) == n
+      @test is_uniform(E)
+      @test parent(rand(rng, E)) === E
+    end
+  end
+
   @testset "Smallest signed scalars" begin
     # The curve has 24 points, so scalars can be reduced modulo 24.
     P = E1([R1(3), R1(6)])
