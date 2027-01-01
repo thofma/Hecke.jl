@@ -355,13 +355,18 @@ function _minuscule_vector(D::Vector{Tuple{UnitRange{Int},_MinusculeTable}}, g::
 end
 
 # The vector of minimal norm of the coset `v + R` lying in the closed
-# fundamental chamber, where `g` are the weight coordinates of the vector `v`
-# and `gd` those of the minuscule vector of its class. The difference lies in
-# `R` and has coordinates `(gd - g)*C^-1` with respect to the fundamental
-# roots, so in the coordinates of `L` it is `(gd - g)*dweights//dd` for
-# `dweights` as in `_dual_weights`.
-function _minuscule_translate(v::ZZMatrix, g::ZZMatrix, gd::Vector{Int}, dweights::ZZMatrix, dd::ZZRingElem)
-  return v + divexact((matrix(ZZ, 1, length(gd), gd) - g)*dweights, dd)
+# fundamental chamber, where `gd` are the weight coordinates of the minuscule
+# vector of its class. It is the sum of the projection of `v` to the
+# orthogonal complement of `R` and of that minuscule vector. Here `w` is `dd`
+# times the projection, which is overwritten by the result, and `dweights[i]`
+# is `dd` times the `i`-th fundamental weight of `R` in the coordinates of
+# `L`, for `dd` as in `_dual_weights`.
+function _minuscule_translate!(w::ZZMatrix, gd::Vector{Int},
+                               dweights::Vector{ZZMatrix}, dd::ZZRingElem)
+  for i in 1:length(gd)
+    is_zero(gd[i]) || addmul!(w, dweights[i], gd[i])
+  end
+  return divexact!(w, w, dd)
 end
 
 # `dd*C^-1*roots` for `dd` the least common multiple of the `d` of the
@@ -560,49 +565,61 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat, sv2,
       push!(cosets, a.coeff*BP)
     end
   end
-  for v in cosets[2:end]
-    g = v*gram_roots
-    push!(res, _minuscule_translate(v, g, _minuscule_vector(D, g)[1], dweights, dd))
+  # `dd` times the projection to the orthogonal complement of `R` is
+  # `dd - G*roots^t*dd*cartan^-1*roots`, and `dd*cartan^-1*roots` is
+  # `dweights`, so there is nothing to invert.
+  pr = dd*identity_matrix(ZZ, n) - gram_roots*dweights
+  dweights_rows = ZZMatrix[dweights[i:i, :] for i in 1:nr]
+  # the weight coordinates of the cosets and their projections
+  cosets_g = ZZMatrix[v*gram_roots for v in cosets]
+  cosets_pr = ZZMatrix[v*pr for v in cosets]
+  for i in 2:length(cosets)
+    gd = _minuscule_vector(D, cosets_g[i])[1]
+    w = deepcopy(cosets_pr[i])
+    push!(res, _minuscule_translate!(w, gd, dweights_rows, dd))
   end
   nr == n && return res, types, roots, ZZMatrix[]
 
   # the remaining characteristic vectors are the lifts of minimal norm of the
   # characteristic vectors of the projection `L2` of `L` to the orthogonal
-  # complement of `R`
-  # `dd` times that projection is `dd - G*roots^t*dd*cartan^-1*roots`, and
-  # `dd*cartan^-1*roots` is `dweights`, so there is nothing to invert. The
-  # vectors `C` project to a basis of `L2`. The projection
-  # is self-adjoint, so the Gram matrix of this basis is `C*pr*G*C^t/dd`;
-  # the characteristic vectors do not depend on the scale.
-  pr = dd*identity_matrix(ZZ, n) - gram_roots*dweights
+  # complement of `R`. The vectors `C` project to a basis of `L2`. The
+  # projection is self-adjoint, so the Gram matrix of this basis is
+  # `C*pr*G*C^t/dd`; the characteristic vectors do not depend on the scale.
   prG = pr*gram
   G2 = C*prG*transpose(C)
   # the basis can be badly conditioned
   G2, T = lll_gram_with_transform(divexact(G2, content(G2)))
   cv2 = _characteristic_vectors(G2, cap)
   cv2 === nothing && return nothing
-  # `_characteristic_vectors` returns the characteristic vectors only up to
-  # sign; we need all of them for the result to be canonical
-  cv2 = append!(cv2, ZZMatrix[-a for a in cv2])
   # vectors of `L` projecting to the elements of `cv2`
   lifts = reduce(vcat, cv2)*(T*C)
-  gs = Vector{ZZMatrix}(undef, length(cosets))
+  # `_characteristic_vectors` returns the characteristic vectors only up to
+  # sign; we need all of them for the result to be canonical
+  lifts = vcat(lifts, -lifts)
+  # their weight coordinates and projections
+  lifts_g = lifts*gram_roots
+  lifts_pr = lifts*pr
+  gs = ZZMatrix[zero_matrix(ZZ, 1, nr) for _ in cosets]
   gds = Vector{Vector{Int}}(undef, length(cosets))
   ns = Vector{QQFieldElem}(undef, length(cosets))  #squared norms
-  for k in 1:length(cv2)
-    # the lifts of `cv2[k]` are the vectors of `vL + P`; their norm is the
-    # norm of `cv2[k]` plus the norm of the part in `P`, so it is minimal
+  for k in 1:nrows(lifts)
+    # the lifts of a characteristic vector of `L2` are the vectors of
+    # `vL + P` for the `k`-th row `vL` of `lifts`; their norm is its norm
+    # plus the norm of the part in `P`, so it is minimal
     # exactly for the cosets of `P/R` with the shortest minuscule vectors
     # brute force this here
-    vL = lifts[k:k, :]
-    for (i, c) in enumerate(cosets)
-      gs[i] = (vL + c)*gram_roots
+    vg = view(lifts_g, k:k, :)
+    vpr = view(lifts_pr, k:k, :)
+    for i in 1:length(cosets)
+      # the weight coordinates of `vL + cosets[i]`
+      gs[i] = add!(gs[i], vg, cosets_g[i])
       gds[i], ns[i] = _minuscule_vector(D, gs[i])
     end
     best = minimum(ns)
-    for (i, c) in enumerate(cosets)
+    for i in 1:length(cosets)
       ns[i] == best || continue
-      push!(res, _minuscule_translate(vL + c, gs[i], gds[i], dweights, dd))
+      w = vpr + cosets_pr[i]
+      push!(res, _minuscule_translate!(w, gds[i], dweights_rows, dd))
     end
   end
   return res, types, roots, ZZMatrix[prG]
