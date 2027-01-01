@@ -37,6 +37,23 @@ function _adapted_basis(S::ZZMatrix)
   return V[(n - r + 1):n, :], V[1:(n - r), :], index
 end
 
+# `f(Int)`, or `f(ZZRingElem)` if a number does not fit into an `Int` on the
+# way. For an enumeration of vectors with entries of the given type, machine
+# integers are faster, but one of the vectors which are enumerated may not
+# fit although those which are asked for do.
+function _int_or_big(f)
+  try
+    return f(Int)
+  catch e
+    e isa InexactError || rethrow()
+    return f(ZZRingElem)
+  end
+end
+
+# the vectors `_int_or_big(f)` as rows of length `n`
+_rows_int_or_big(f, n::Int) =
+  ZZMatrix[matrix(ZZ, 1, n, v) for v in _int_or_big(f)]
+
 # The same for the lattice with the positive definite Gram matrix `G`; the
 # vectors are given by their coordinates. If there are more than `cap` of
 # them, `nothing` is returned. This also happens if a coset of the span of
@@ -44,16 +61,11 @@ end
 # of minimal norm, although only one of `v` and `-v` is returned.
 function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
   n = nrows(G)
-  # the shortest vectors, with machine integers, which is faster, unless one
-  # of the enumerated vectors does not fit
-  sv = try
-    _shortest_vectors_gram(FinckePohstInt, G; elem_type = Int)[2]
-  catch e
-    e isa InexactError || rethrow()
-    _shortest_vectors_gram(FinckePohstInt, G; elem_type = ZZRingElem)[2]
+  # the shortest vectors
+  cv = _rows_int_or_big(n) do T
+    _shortest_vectors_gram(FinckePohstInt, G; elem_type = T)[2]
   end
-  length(sv) > cap && return nothing
-  cv = ZZMatrix[matrix(ZZ, 1, n, a) for a in sv]
+  length(cv) > cap && return nothing
   # `S1` spans the shortest vectors and `P1` is its primitive closure
   S1 = _row_span!(cv)
   r = nrows(S1)
@@ -71,9 +83,11 @@ function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
       push!(done, a)
       aL = a.coeff*BP
       v = (change_base_ring(QQ, a.coeff)*Mi)[1, :]
-      js = _closest_vectors(LS1, v, Int; check=false, limit=cap)[2]
+      js = _rows_int_or_big(r) do T
+        _closest_vectors(LS1, v, T; check=false, limit=cap)[2]
+      end
       length(js) > cap && return nothing
-      tmp = ZZMatrix[aL - matrix(ZZ, 1, r, j)*S1 for j in js]
+      tmp = ZZMatrix[aL - j*S1 for j in js]
       # if `a` is 2-torsion, then its coset is preserved by negation and the
       # vectors of minimal norm in it come in pairs `w`, `-w`
       iszero(a + a) && unique!(map!(_canonicalize!, tmp, tmp))
@@ -110,7 +124,7 @@ function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
   # which has the coordinates `w = W[k, :]/den`. They only depend on `w`
   # modulo `P1`, so each closest vector problem is solved only once, for
   # the fractional part of `w`.
-  closest = Dict{Vector{ZZRingElem}, Vector{Vector{Int}}}()
+  closest = Dict{Vector{ZZRingElem}, Vector{ZZMatrix}}()
   q = zero_matrix(ZZ, 1, r)
   for k in 1:nrows(lifts)
     f = ZZRingElem[mod(W[k, j], den) for j in 1:r]
@@ -125,11 +139,13 @@ function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
       continue
     end
     js = get!(closest, f) do
-      _closest_vectors(LP1, QQFieldElem[QQ(a, den) for a in f], Int;
-                       check=false, limit=cap)[2]
+      w = QQFieldElem[QQ(a, den) for a in f]
+      _rows_int_or_big(r) do T
+        _closest_vectors(LP1, w, T; check=false, limit=cap)[2]
+      end
     end
     length(js) > cap && return nothing
-    append!(cv, ZZMatrix[x - matrix(ZZ, 1, r, j)*BP for j in js])
+    append!(cv, ZZMatrix[x - j*BP for j in js])
     length(cv) > cap && return nothing
   end
   return cv
@@ -178,7 +194,8 @@ function _reduce_characteristic_vectors(cv_set::Vector{Matrix{Int}}, L::ZZLat)
 end
 
 # The vectors `cv_set` as matrices of machine integers, or `nothing` if their
-# norms with respect to `gram` are too large for that.
+# norms with respect to `gram` are too large for that. Entries which do not
+# fit are an error: unlike the norms, they depend on the basis.
 function _try_convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
   tmp = ZZ(0)
   n = ZZ(0)
@@ -199,6 +216,9 @@ function _try_convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
   # we use Cauchy-Schwarz to check if char vector inner products are small enough to be converted to Int.
   # As we need at least w_max+1 and w_max+2 weights further, we need to lower bound by -2.
   n-2 < ZZ(typemax(Int)) || return nothing
+  # the entries can be large although the norms are small
+  all(LatticePartitionBacktrack.fits_int, cv_set) ||
+    throw(OverflowError("The characteristic vectors have too large entries to be converted to Int."))
   return [_int_matrix_with_overflow(v, tmp) for v in cv_set]
 end
 
@@ -340,7 +360,7 @@ end
 # `R` and has coordinates `(gd - g)*C^-1` with respect to the fundamental
 # roots, so in the coordinates of `L` it is `(gd - g)*dweights//dd` for
 # `dweights` as in `_dual_weights`.
-function _minuscule_translate(v::ZZMatrix, g::ZZMatrix, gd::Vector{Int}, dweights::ZZMatrix, dd::Int)
+function _minuscule_translate(v::ZZMatrix, g::ZZMatrix, gd::Vector{Int}, dweights::ZZMatrix, dd::ZZRingElem)
   return v + divexact((matrix(ZZ, 1, length(gd), gd) - g)*dweights, dd)
 end
 
@@ -349,8 +369,8 @@ end
 # coordinates of `L`. We assemble it from the `adj` of the components rather
 # than inverting the Cartan matrix.
 function _dual_weights(D::Vector{Tuple{UnitRange{Int},_MinusculeTable}}, roots::ZZMatrix)
-  dd = reduce(lcm, t.d for (_, t) in D)
-  A = block_diagonal_matrix(ZZMatrix[matrix(ZZ, div(dd, t.d)*t.adj) for (_, t) in D])
+  dd = reduce(lcm, ZZ(t.d) for (_, t) in D)
+  A = block_diagonal_matrix(ZZMatrix[divexact(dd, t.d)*matrix(ZZ, t.adj) for (_, t) in D])
   return A*roots, dd
 end
 
@@ -383,9 +403,11 @@ function _long_fundamental_roots(G::ZZMatrix, fundamental_roots::Vector{ZZMatrix
     # the minimum only matters if it is smaller.
     m0 = minimum(diagonal(GK))
     bound = is_divisible_by(d, m0) ? m0 : m0 - 1
-    vectors = LatticePartitionBacktrack.fits_int(GK) ?
-                __short_vectors(GK, nothing, bound) :
-                _short_vectors_gram_integral(Vector, GK, ZZ(0), bound, ZZRingElem)
+    vectors = _int_or_big() do T
+      T === Int && LatticePartitionBacktrack.fits_int(GK) ?
+        __short_vectors(GK, nothing, bound) :
+        _short_vectors_gram_integral(Vector, GK, ZZ(0), bound, ZZRingElem)
+    end
     isempty(vectors) && break
     m = ZZ(minimum(last, vectors))
     is_divisible_by(d, m) || break
