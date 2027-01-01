@@ -177,7 +177,9 @@ function _reduce_characteristic_vectors(cv_set::Vector{Matrix{Int}}, L::ZZLat)
   return res
 end
 
-function _convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
+# The vectors `cv_set` as matrices of machine integers, or `nothing` if their
+# norms with respect to `gram` are too large for that.
+function _try_convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
   tmp = ZZ(0)
   n = ZZ(0)
   d = number_of_columns(gram)
@@ -196,11 +198,14 @@ function _convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
   end
   # we use Cauchy-Schwarz to check if char vector inner products are small enough to be converted to Int.
   # As we need at least w_max+1 and w_max+2 weights further, we need to lower bound by -2.
-  if n-2 < ZZ(typemax(Int))
-    cv_set_int = [_int_matrix_with_overflow(v, tmp) for v in cv_set]
-  else
+  n-2 < ZZ(typemax(Int)) || return nothing
+  return [_int_matrix_with_overflow(v, tmp) for v in cv_set]
+end
+
+function _convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
+  cv_set_int = _try_convert_cv_set_to_int(cv_set, gram)
+  cv_set_int === nothing &&
     throw(OverflowError("The characteristic vectors have to large inner products to be converted to Int."))
-  end
   return cv_set_int
 end
 
@@ -437,6 +442,26 @@ _reduced_characteristic_vectors_without_1(L::ZZLat) =
 function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
                                                         sv2 = nothing,
                                                         long_roots::Bool = false)
+  gram = _integral_split_gram(L)[1]
+  if long_roots
+    # The long roots are optional: they are not used if they leave too many
+    # vectors, or vectors whose norms are too large for machine integers
+    # although those found without them need not be. Both only depend on `L`.
+    res = _reduced_characteristic_vectors_and_root_types(L, sv2, true)
+    if res !== nothing
+      set = _try_convert_cv_set_to_int(res[1], gram)
+      set === nothing || return set, res[2], res[3], res[4]
+    end
+  end
+  set, types, roots, forms =
+    _reduced_characteristic_vectors_and_root_types(L, sv2, false)
+  return _convert_cv_set_to_int(set, gram), types, roots, forms
+end
+
+# The same before the conversion to machine integers, with or without the
+# long roots; with them `nothing` is returned if they leave too many vectors.
+function _reduced_characteristic_vectors_and_root_types(L::ZZLat, sv2,
+                                                        long_roots::Bool)
   n = rank(L)
   gram, d = _integral_split_gram(L)
   @assert isone(d)
@@ -468,8 +493,8 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
     # `_characteristic_vectors` returns the characteristic vectors only up to
     # sign; we need all of them for the result to be canonical
     cv = _characteristic_vectors(L)
-    set = _convert_cv_set_to_int(append!(cv, ZZMatrix[-v for v in cv]), gram)
-    return set, types, zero_matrix(ZZ, 0, n), ZZMatrix[]
+    append!(cv, ZZMatrix[-v for v in cv])
+    return cv, types, zero_matrix(ZZ, 0, n), ZZMatrix[]
   end
   roots = reduce(vcat, components)
   nr = nrows(roots)
@@ -503,8 +528,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   BP, C, index = _adapted_basis(roots)
   # every non-trivial coset of `P/R` contributes a characteristic vector, so
   # with long roots their number is bounded by `cap` as well
-  long_roots && index > cap &&
-    return _reduced_characteristic_vectors_and_root_types(L; sv2)
+  long_roots && index > cap && return nothing
   # the vectors of minimal norm of the non-trivial cosets of `P/R` are
   # characteristic vectors
   cosets = ZZMatrix[zero_matrix(ZZ, 1, n)]
@@ -518,7 +542,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
     g = v*gram_roots
     push!(res, _minuscule_translate(v, g, _minuscule_vector(D, g)[1], dweights, dd))
   end
-  nr == n && return _convert_cv_set_to_int(res, gram), types, roots, ZZMatrix[]
+  nr == n && return res, types, roots, ZZMatrix[]
 
   # the remaining characteristic vectors are the lifts of minimal norm of the
   # characteristic vectors of the projection `L2` of `L` to the orthogonal
@@ -534,8 +558,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   # the basis can be badly conditioned
   G2, T = lll_gram_with_transform(divexact(G2, content(G2)))
   cv2 = _characteristic_vectors(G2, cap)
-  cv2 === nothing &&
-    return _reduced_characteristic_vectors_and_root_types(L; sv2)
+  cv2 === nothing && return nothing
   # `_characteristic_vectors` returns the characteristic vectors only up to
   # sign; we need all of them for the result to be canonical
   cv2 = append!(cv2, ZZMatrix[-a for a in cv2])
@@ -560,7 +583,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
       push!(res, _minuscule_translate(vL + c, gs[i], gds[i], dweights, dd))
     end
   end
-  return _convert_cv_set_to_int(res, gram), types, roots, ZZMatrix[prG]
+  return res, types, roots, ZZMatrix[prG]
 end
 
 # Return the fundamental roots of `L` together with the characteristic vectors

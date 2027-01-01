@@ -207,6 +207,17 @@ end
   end
   M = integer_lattice(; gram = T*G*transpose(T))
   @test Hecke._canonical_gram_matrix(L)[1] == Hecke._canonical_gram_matrix(M)[1]
+  # The long roots are not used if the vectors which are found with them do
+  # not fit machine integers: a long root of norm 2^63 + 2, and long roots of
+  # norm 2^63 - 2 with a coset of norm 5*2^61 in their primitive closure.
+  d = ZZ(2)^61
+  for (G, o) in [(ZZ[2 1; 1 d + 1], 4),
+                 (block_diagonal_matrix(fill(ZZ[2 1; 1 d], 5)), 4^5*120)]
+    L = integer_lattice(; gram = G)
+    f = Hecke._reduced_characteristic_vectors_and_root_types
+    @test f(L; long_roots = true) == f(L)
+    @test Hecke._canonical_gram_matrix(L)[4] == o
+  end
   # the minimum 7 is not a diagonal entry and does not divide the determinant
   @test isempty(Hecke._long_fundamental_roots(
           ZZ[8 4 4 0; 4 8 5 0; 4 5 9 -1; 0 0 -1 10], ZZMatrix[]))
