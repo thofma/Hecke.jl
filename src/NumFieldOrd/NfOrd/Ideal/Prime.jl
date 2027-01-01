@@ -106,8 +106,9 @@ function lift(K::AbsSimpleNumField, f::T) where {T <: Zmodn_poly}
 end
 
 function lift(K::AbsSimpleNumField, f::FpPolyRingElem)
-  if degree(f)>=degree(K)
-    f = mod(f, parent(f)(K.pol))
+  if degree(f) >= degree(K)
+    R = parent(f)
+    f = mod(f, change_base_ring(base_ring(R), K.pol; parent = R))
   end
   r = K()
   for i=0:degree(f)
@@ -220,7 +221,8 @@ function prime_decomposition(O::AbsSimpleNumFieldOrder, p::IntegerUnion, degree_
         lp = O.index_div[ZZRingElem(p)]::Vector{Tuple{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}, Int}}
         z = Tuple{AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}, Int}[]
         for (Q, e) in lp
-          if degree_limit == 0 || degree(Q) <= degree_limit
+          f = degree(Q)
+          if f >= lower_limit && (degree_limit == 0 || f <= degree_limit)
             push!(z, (Q, e))
           end
         end
@@ -528,7 +530,7 @@ function prime_ideals_up_to(O::AbsSimpleNumFieldOrder, B::Int;
       continue
     end
     if !complete
-      deg_lim = Int(floor(log(B)/log(p)))
+      deg_lim = flog(ZZRingElem(B), p)
       if degree_limit >0
         deg_lim = min(deg_lim, degree_limit)
       end
@@ -611,7 +613,7 @@ function prime_ideals_up_to(O::AbsSimpleNumFieldOrder, B::Int, F::Function, bad:
         push!(r, P[1])
       end
     else
-      if F(p) <= deg_lim
+      if complete || F(p) <= deg_lim
         li = prime_decomposition(O, p, deg_lim)
         for P in li
           push!(r, P[1])
@@ -636,40 +638,23 @@ Checks if $B$ divides $A$.
 """
 function divides(A::AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}, B::AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem})
   @assert order(A) === order(B)
-  minimum(A, copy = false) % minimum(B, copy = false) == 0 || return false
+  m = minimum(B, copy = false)
+  minimum(A, copy = false) % m == 0 || return false
 
   O = order(A)
   if !(is_defining_polynomial_nice(nf(O)) && contains_equation_order(O))
     return (valuation(A, B) > 0)::Bool
   end
 
-  if B.is_prime == 1 && has_2_elem(A) && !is_index_divisor(order(A), minimum(B, copy = false))
-    #I can just test the polynomials!
-    K = nf(order(A))
-    Qx = parent(K.pol)
-    if !fits(Int, minimum(B))
-      R = residue_ring(ZZ, minimum(B), cached = false)[1]
-      Rx = polynomial_ring(R, "t", cached = false)[1]
-      f1 = change_base_ring(R, Qx(A.gen_two.elem_in_nf); parent = Rx)
-      f2 = change_base_ring(R, Qx(B.gen_two.elem_in_nf); parent = Rx)
-      if iszero(f2)
-        res = iszero(f1)
-      else
-        res = iszero(mod(f1, f2))
-      end
-    else
-      R1 = residue_ring(ZZ, Int(minimum(B)), cached = false)[1]
-      R1x = polynomial_ring(R1, "t", cached = false)[1]
-      f11 = change_base_ring(R1, Qx(A.gen_two.elem_in_nf); parent = R1x)
-      f21 = change_base_ring(R1, Qx(B.gen_two.elem_in_nf); parent = R1x)
-      if iszero(f21)
-        res = iszero(f11)
-      else
-        res = iszero(mod(f11, f21))
-      end
-    end
-    #@assert res == (valuation(A, B) > 0)
-    return res
+  if B.is_prime == 1 && has_2_elem(A) && has_2_elem(B) && !is_index_divisor(O, m)
+    # The minimum check puts A.gen_one in B. Since m is prime to the index,
+    # O/mO is F_m[x]/(f), and B corresponds to gcd(B.gen_two, f) modulo m.
+    f = defining_polynomial(nf(O))
+    p = fits(Int, m) ? Int(m) : m
+    # _test checks if both generators share a nonconstant factor of f mod p.
+    # Since B's factor is irreducible, sharing a factor means B's factor
+    # divides A.gen_two modulo p.
+    return _test(p, elem_in_nf(A.gen_two), elem_in_nf(B.gen_two), f)
   end
   if has_2_elem(A)
     OK = order(A)
@@ -1176,6 +1161,9 @@ function Base.iterate(S::PrimeIdealsSet, x)
     if P.splitting_type[2] > S.degreebound
       continue
     end
+    if S.iscoprimeto && !is_coprime(P, S.coprimeto)
+      continue
+    end
     newindex = i
     break
   end
@@ -1289,7 +1277,7 @@ prime_ideals_over(O::AbsNumFieldOrder, p::Integer) = prime_ideals_over(O, ZZRing
 function prime_ideals_over(O::AbsNumFieldOrder, p::ZZRingElem)
   if is_maximal_known_and_maximal(O)
     lp = prime_decomposition(O, p)
-    return AbsNumFieldOrderIdeal{AbsSimpleNumField, AbsSimpleNumFieldElem}[x[1] for x in lp]
+    return ideal_type(O)[P for (P, _) in lp]
   end
   M = maximal_order(O)
   lp = prime_decomposition(M, p)

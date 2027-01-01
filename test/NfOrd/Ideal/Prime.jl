@@ -64,6 +64,211 @@
   @test_throws ErrorException PrimeIdealsSet(O, ZZRingElem(1), 2, coprimeto = "bla")
 end
 
+@testset "Gaussian prime decomposition and degree bounds" begin
+  # Gaussian prime norms, ramification, and split valuations are explicit.
+  K, a = quadratic_field(-1; cached = false)
+  O = maximal_order(K)
+  for (p, expected) in ((2, [(2, 2)]), (3, [(9, 1)]), (5, [(5, 1), (5, 1)]))
+    for warm in (false, true)
+      I = ideal(O, p)
+      if warm
+        basis(I)
+        minimum(I)
+        norm(I)
+      end
+      factors = prime_decomposition(O, p; cached = true)
+      @test sort([(Int(norm(P)), e) for (P, e) in factors]) == expected
+      @test all(norm(P) == abs(det(basis_matrix(P))) for (P, _) in factors)
+      @test basis_matrix(prod(P^e for (P, e) in factors)) ==
+            p * identity_matrix(ZZ, 2)
+      @test factor(I) == Dict(factors)
+    end
+  end
+
+  @test isempty(prime_decomposition(O, 5, 0, 2; cached = true))
+  @test isempty(prime_decomposition(O, 3, 1, 0; cached = true))
+  @test only(prime_decomposition(O, 3, 2, 2; cached = true))[1] == ideal(O, 3)
+
+  d = prime_decomposition(O, 5; cached = true)
+  P = only(R for (R, _) in d if O(2 + a) in R)
+  Q = only(R for (R, _) in d if O(2 - a) in R)
+  b = (2 + a)^32 / ZZ(5)^7
+  @test valuation(b, P) == 25
+  @test valuation(b, Q) == -7
+end
+
+@testset "Prime ideals at the norm bound" begin
+  # x^5 - x + 1 is irreducible modulo 3, so (3) has norm 3^5.
+  _, x = QQ[:x]
+  K, _ = number_field(x^5 - x + 1; cached = false)
+  O = maximal_order(K)
+  @test all(P -> minimum(P) != 3, prime_ideals_up_to(O, 3^5 - 1))
+  @test only(P for P in prime_ideals_up_to(O, 3^5) if minimum(P) == 3) ==
+        ideal(O, 3)
+end
+
+@testset "Divisibility by primes with different generators" begin
+  # Both generators define the kernel of evaluation at 3 modulo 5.
+  _, x = QQ[:x]
+  K, a = number_field(x^3 - x + 1; cached = false)
+  O = maximal_order(K)
+  for warm in (false, true)
+    A = ideal(O, 5, O(a - 3))
+    B = ideal(O, 5, O((a - 3)*(a + 1)))
+    @test is_prime(B)
+    if warm
+      @test basis_matrix(A) == basis_matrix(B) == ZZ[5 0 0; 2 1 0; 1 0 1]
+      @test norm(A) == 5
+    end
+    @test divides(A, B)
+    @test !divides(ideal(O, 5, O(a^2 + 3a + 3)), B)
+  end
+end
+
+@testset "Divisibility and coprimality at large primes" begin
+  # In Z[i], p splits at the two square roots of -1 modulo p.
+  K, a = quadratic_field(-1; cached = false)
+  O = maximal_order(K)
+  p = ZZ(18446744073709551629)
+  r = powermod(ZZ(2), divexact(p - 1, 4), p)
+  @test is_prime(p)
+  @test mod(r^2 + 1, p) == 0
+  _, t = polynomial_ring(Hecke.Native.GF(p))
+  @test lift(K, t^2 + t + 1) == a
+  A = ideal(O, p, O(a - r))
+  B = ideal(O, p, O(a + r))
+  @test is_coprime(A, B)
+  @test !is_coprime(A, ideal(O, p, O(2*(a - r))))
+  P, Q = prime_ideals_over(O, p)
+  @test P != Q
+  @test norm(P) == norm(Q) == p
+  @test P*Q == ideal(O, p)
+  @test is_prime(A)
+  @test divides(ideal(O, p, O(2*(a - r))), A)
+  @test !divides(B, A)
+end
+
+@testset "Prime ideal enumeration filters" begin
+  # The Gaussian primes over 2, 3 and 5 have norms 2, 9 and 5 respectively.
+  K, a = quadratic_field(-1; cached = false)
+  O = maximal_order(K)
+  P = ideal(O, O(1 + a))
+  Q = ideal(O, 3)
+  R = ideal(O, O(2 + a))
+  S = ideal(O, O(2 - a))
+  F(p) = p % 4 == 1 ? 1 : 2
+  @test prime_ideals_up_to(O, 4, F) == [P]
+  @test Set(prime_ideals_up_to(O, 5, F)) == Set([P, R, S])
+  @test Set(prime_ideals_up_to(O, 9, F)) == Set([P, Q, R, S])
+  @test Set(prime_ideals_up_to(O, 9, F; degree_limit = 1)) == Set([P, R, S])
+  @test Set(prime_ideals_up_to(O, 9; degree_limit = 1)) == Set([P, R, S])
+  @test Set(prime_ideals_up_to(O, 4; complete = true)) == Set([P, Q])
+  @test Set(prime_ideals_up_to(O, 4, F; complete = true)) == Set([P, Q])
+  @test isempty(collect(PrimeIdealsSet(O, 4, 4)))
+  @test isempty(collect(PrimeIdealsSet(O, 3, 3; degreebound = 1)))
+  @test collect(PrimeIdealsSet(O, 5, 5; coprimeto = R)) == [S]
+  @test collect(PrimeIdealsSet(O, 5, 5; coprimeto = S)) == [R]
+
+  _, x = QQ[:x]
+  L, _ = number_field(x^2 + 4; cached = false)
+  OL = maximal_order(L)
+  @test is_index_divisor(OL, 2)
+  @test length(prime_ideals_up_to(OL, 2)) == 1
+  @test isempty(prime_ideals_up_to(OL, 2; index_divisors = false))
+end
+
+@testset "Ramification in quadratic fields" begin
+  # At 2, conjugation changes the uniformizers by elements of valuation 2 and 3.
+  K, _ = quadratic_field(-1; cached = false)
+  L, _ = quadratic_field(2; cached = false)
+  M, _ = quadratic_field(5; cached = false)
+  P = only(prime_ideals_over(maximal_order(K), 2))
+  Q = only(prime_ideals_over(maximal_order(L), 2))
+  @test !is_tamely_ramified(K)
+  @test is_tamely_ramified(M)
+  @test is_weakly_ramified(K, P)
+  @test !is_weakly_ramified(L, Q)
+
+  _, x = QQ[:x]
+  N, b = number_field(x^2 + 4; cached = false)
+  ON = maximal_order(N)
+  @test is_index_divisor(ON, 2)
+  R = only(prime_ideals_over(ON, 2))
+  @test Set(g(b) for g in decomposition_group(R)) == Set([b, -b])
+  @test Set(g(b) for g in inertia_subgroup(R)) == Set([b, -b])
+  @test is_weakly_ramified(N, R)
+end
+
+@testset "Primary and squarefree Gaussian ideals" begin
+  # Distinct primes over 5 give two separate primary components.
+  K, _ = quadratic_field(-1; cached = false)
+  O = maximal_order(K)
+  P, Q = prime_ideals_over(O, 5)
+  @test is_maximal(P)
+  @test is_prime(ideal(O, 0))
+  @test !is_maximal(ideal(O, 0))
+  @test is_primary(P^2)
+  @test !is_primary(P^2*Q)
+  @test is_squarefree(P*Q)
+  @test !is_squarefree(P^2*Q)
+  @test Hecke.integral_split(P) == (P, ideal(O, 1))
+  @test Set(primary_decomposition(P^2*Q)) == Set([(P^2, P), (Q, Q)])
+  a = Hecke.approximate_simple([-1, 2], [P, Q])
+  @test valuation(a, P) == -1
+  @test valuation(a, Q) == 2
+end
+
+@testset "Coprime bases and prefactorization" begin
+  # 2 ramifies and the two primes over 5 have disjoint support.
+  K, _ = quadratic_field(-1; cached = false)
+  O = maximal_order(K)
+  P = only(prime_ideals_over(O, 2))
+  Q, R = prime_ideals_over(O, 5)
+  A = P*Q
+  B = R^2
+  @test Set(Hecke.prefactorization(A)) == Set([P, Q])
+  for C in (Hecke.coprime_base([A, B], ZZ(10)),
+            Hecke.coprime_base([A, B]; refine = true))
+    @test Hecke.is_pairwise_coprime(C)
+    @test Set(S for I in C for S in keys(factor(I))) == Set([P, Q, R])
+    for I in (A, B)
+      @test prod(J^valuation(I, J) for J in C) == I
+    end
+  end
+end
+
+@testset "Prime ideals at a nonmaximal conductor" begin
+  # Modulo (2, 2i), this order reduces to F_2[zeta_3] of size four.
+  K, z = cyclotomic_field(12)
+  w = z^4
+  O = order(K, [one(K), w, 2z^3, 2z^3*w])
+  P = ideal(O, [O(2), O(2z^3)])
+  @test norm(P) == 4
+  @test only(prime_ideals_over(O, 2)) == P
+  @test is_prime(P)
+  @test !is_prime(ideal(O, 2))
+end
+
+@testset "Prime decomposition in a scaled quadratic field" begin
+  # With a^2 = -1/4, the maximal order still has Gaussian splitting types.
+  _, x = QQ[:x]
+  K, a = number_field(x^2 + 1//4; cached = false)
+  O = maximal_order(K)
+  for (p, expected) in ((2, [(2, 2)]), (3, [(9, 1)]), (5, [(5, 1), (5, 1)]))
+    d = prime_decomposition(O, p)
+    @test sort!([(Int(norm(P)), e) for (P, e) in d]) == expected
+    @test basis_matrix(prod(P^e for (P, e) in d)) ==
+          p * identity_matrix(ZZ, 2)
+  end
+  P = ideal(O, O(1 + 2a))
+  @test factor(P^3) == Dict(P => 3)
+
+  M, (b,) = number_field([x^2 + 1])
+  OM = maximal_order(M)
+  J = ideal(OM, 2, OM(1 + b))
+  @test factor(J) == Dict(only(prime_ideals_over(OM, 2)) => 1)
+end
+
 
 @testset "PrimeIdealsSet" begin
   l = Hecke.primes_up_to(20)

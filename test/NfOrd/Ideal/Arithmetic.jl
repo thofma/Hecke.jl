@@ -95,3 +95,22 @@
     @test !is_subset(1*O, 2*O)
   end
 end
+
+@testset "Conductor and invertibility in the order Z[2i]" begin
+  # The conductor 2Z[i] has index two and squares to twice itself.
+  K, a = quadratic_field(-1; cached = false)
+  O = order(K, [one(K), 2a])
+  P = ideal(O, ZZ[2 0; 0 1])
+  @test Hecke.pradical(O, 2) == P
+  @test norm(P) == 2
+  @test basis_matrix(P^2) == ZZ[4 0; 0 2]
+  b, B = Hecke.is_invertible(P)
+  @test !b
+  @test basis_matrix(P*B) == QQ[2 0; 0 1]
+
+  I = ideal(O, O(2a))
+  b, B = Hecke.is_invertible(I)
+  @test b
+  @test I*B == ideal(O, 1)
+  @test norm(B) == 1 // 4
+end

@@ -21,6 +21,112 @@ end
   @test U^ZZ(typemin(Int)) == U
 end
 
+@testset "Integral split of a fractional ideal given by a matrix" begin
+  # (2 + i)^2 / (2 - i) = (2 + 11i)/5 has valuations 2 and -1 above 5.
+  K, a = quadratic_field(-1; cached = false)
+  O = maximal_order(K)
+  M = QQ[2//5 11//5; -11//5 2//5]
+  P = ideal(O, O(2 + a))
+  Q = ideal(O, O(2 - a))
+  for warm in (false, true)
+    I = fractional_ideal(O, M)
+    if warm
+      basis(I)
+      norm(I)
+      minimum(I)
+    end
+    N, D = Hecke.integral_split(I)
+    @test N == P^2
+    @test D == Q
+    @test N + D == ideal(O, 1)
+    @test I*D == N
+    @test norm(I) == abs(det(M)) == 5
+    @test minimum(I) == 25
+  end
+
+  I = fractional_ideal(O, M)
+  F = FacElem(Dict(I => 1, fractional_ideal(P) => -1))
+  @test factor(F) == Dict(P => 1, Q => -1)
+  @test norm(F) == 1
+end
+
+@testset "Fractional ideal equality with zero or different orders" begin
+  # Equal coordinate matrices can represent different ambient lattices.
+  K, a = quadratic_field(-1; cached = false)
+  O = maximal_order(K)
+  R = order(K, [one(K), 2a])
+  I = fractional_ideal(O, 1)
+  Z = fractional_ideal(O, 0)
+  @test I != Z
+  @test Z != I
+  @test Z == fractional_ideal(O, ideal(O, 0), 2)
+
+  J = fractional_ideal(R, 1)
+  @test basis_matrix(J) == basis_matrix(I)
+  @test J != I
+  @test I != J
+end
+
+@testset "Fractional ideal bases and conversions" begin
+  # The matrix and generator descriptions both give (3/2) in Z[i].
+  K, a = quadratic_field(-1; cached = false)
+  O = maximal_order(K)
+  R = order(K, [one(K), 2a])
+  A = ideal(O, 3)
+  I = fractional_ideal(O, ZZ[3 0; 0 3], 2)
+  @test occursin("//2", sprint(show, I))
+  @test occursin("Z-basis", sprint(show, MIME"text/plain"(), I))
+  @test occursin("Set of fractional ideals", sprint(show, parent(I)))
+  @test Hecke.parent_type(typeof(I)) === typeof(parent(I))
+  @test basis_matrix_inverse(I) == QQ[2//3 0; 0 2//3]
+  @test I == fractional_ideal(O, 3//2)
+  Ic = copy(I)
+  @test basis_matrix(Ic) == basis_matrix(I)
+  @test basis_matrix(Hecke.FakeFmpqMat, Ic; copy = false) !==
+        basis_matrix(Hecke.FakeFmpqMat, I; copy = false)
+  @test Hecke.is_consistent(I)
+  @test I == O * QQ(3, 2)
+  @test one(I) == ideal(O, 1)
+  @test one(parent(I)) == ideal(O, 1)
+  @test I + ideal(O, 0) == I
+  Z = fractional_ideal(O, 0)
+  @test I + Z == Z + I == I
+  @test A + Z == A
+  @test I*(1 + a) == (1 + a)*I == fractional_ideal(O, K(3//2)*(1 + a))
+  @test A*(1 + a) == (1 + a)*A == fractional_ideal(O, 3*(1 + a))
+  @test fractional_ideal(O, [K(2), K(0), K(3//2)]) == fractional_ideal(O, 1//2)
+  @test iszero(fractional_ideal(O, elem_type(K)[]))
+  @test I // K(3) == fractional_ideal(O, K(1//2))
+  @test A // I == fractional_ideal(O, 2)
+  @test parent(A)(fractional_ideal(A)) == A
+  @test_throws ErrorException parent(A)(I)
+  @test A != I
+  @test evaluate(ideal(O, FacElem(K(3//2)))) == I
+  @test basis_matrix(fractional_ideal(R, A)) == QQ[3 0; 0 3//2]
+  @test A != fractional_ideal(R, 3)
+  J = Hecke._as_fractional_ideal_of_smaller_order(R, I)
+  @test basis_matrix(J) == QQ[3//2 0; 0 3//4]
+  @test J*O == I
+
+  P = only(prime_ideals_over(O, 2))
+  Q = only(prime_ideals_over(O, 3))
+  @test Hecke.is_prime_known(fractional_ideal(P))
+  @test factor(I) == Dict(P => -2, Q => 1)
+  @test_throws ErrorException factor(fractional_ideal(O, 0))
+end
+
+@testset "Fractional ideal coprime witness" begin
+  # The first basis vector of the other prime over 5 is divisible by P.
+  K, _ = quadratic_field(-1; cached = false)
+  O = maximal_order(K)
+  P, Q = prime_ideals_over(O, 5)
+  I = fractional_ideal(Q)
+  @test valuation(first(basis(I)), P) == 1
+  a = Hecke.coprime_to(I, P)
+  @test a in I
+  @test valuation(a, P) == 0
+end
+
 @testset "Non-simple ideal scaling and membership" begin
   L, _ = quadratic_field(-1)
   OL = maximal_order(L)
