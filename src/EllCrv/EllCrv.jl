@@ -1112,6 +1112,7 @@ end
 function mul!(R::EllipticCurvePoint, n::S, P::EllipticCurvePoint, C::EllipticCurvePoint = infinity(parent(P))) where S<:Union{Integer, ZZRingElem}
   @req(parent(R) == parent(P), "Can only write to a point on the same curve")
   @req(R !== C, "Result point R can not alias the buffer point C")
+  @req(parent(C) == parent(P), "The buffer point must be on the same curve")
 
   if _use_jacobian_coordinates(base_field(parent(P)), n)
     return _mul_jacobian!(R, n, P)

@@ -147,6 +147,10 @@
       @test_throws ArgumentError mul!(R, 5, P, R)
       @test_throws ArgumentError mul!(infinity(E5), 5, E4([3, 6]))
     end
+    # a buffer on another curve, in affine and in Jacobian coordinates
+    for n in (1, 5)
+      @test_throws ArgumentError mul!(infinity(E4), n, E4([3, 6]), infinity(E5))
+    end
   end
 
   @testset "Order computation (Exhaustive_search)" begin
