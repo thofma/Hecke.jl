@@ -20,6 +20,98 @@ end
   end
 end
 
+@testset "Strong exact division" begin
+  # Both 2 and 3 split completely. A random quotient is strong with
+  # probability 1/3^8.
+  _, t = polynomial_ring(QQ, :t)
+  L, = number_field([t^2 - d for d in (-23, -47, 73)])
+  K, = simple_extension(L)
+  O = maximal_order(K)
+  Q, = quo(O, 84*O)
+  x, y = Q(36), Q(12)
+  q = Hecke._divexact_strong(x, y)
+  @test q*y == x
+  @test Hecke.euclid(q) == 1
+  @test !Hecke.has_attribute(Q, :_partial_factorization)
+  q0 = divexact(x, y)
+  @test Hecke.euclid(q0) > 1
+  @test q == q0 - Q(7)
+  q = Hecke._divexact_strong_split(x, y, q0, Hecke._annihilator_ideal(y),
+                                  ZZ(1), Hecke.euclid(y))
+  @test q*y == x
+  @test Hecke.euclid(q) == 1
+
+  # x vanishes modulo 4, while v_P(y) = 1 for the primes over 2.
+  x, y = Q(12), Q(6)
+  q0 = divexact(x, y)
+  @test Hecke.euclid(q0) > 2^8
+  q = Hecke._divexact_strong(x, y)
+  @test q == q0 + Q(14)
+  @test q*y == x
+  @test Hecke.euclid(q) == 2^8
+
+  K, w = number_field(t^2 - t - 4)
+  O = maximal_order(K)
+  Q, = quo(O, 2*O)
+  y = Q(O(w))
+  @test isone(Hecke._divexact_strong(y, y))
+
+  # The quotient needs different valuations at the two primes over 3.
+  K, w = quadratic_field(-5)
+  O = maximal_order(K)
+  Q, = quo(O, 63*O)
+  y = Q(O(6*(1 - w)))
+  x = 3*y
+  q0 = divexact(x, y)
+  @test Hecke.euclid(q0) > 3
+  Hecke.factor(Q)
+  q = Hecke._divexact_strong_split(x, y, q0, Hecke._annihilator_ideal(y),
+                                  ZZ(3), Hecke.euclid(y))
+  @test q*y == x
+  @test Hecke.euclid(q) == 3
+
+  # 17 exceeds the trial division bound.
+  K, = number_field(t)
+  O = maximal_order(K)
+  Q, = quo(O, (17*19)*O)
+  q0 = y = Q(17)
+  x = q0*y
+  q = Hecke._divexact_strong_split(x, y, q0, Hecke._annihilator_ideal(y),
+                                  ZZ(1), Hecke.euclid(y))
+  @test q*y == x
+  @test Hecke.euclid(q) == 1
+end
+
+@testset "Partial factorization of a residue ring" begin
+  # The first division inspects 2. The second also inspects 3.
+  _, t = polynomial_ring(QQ, :t)
+  K, = number_field(t)
+  O = maximal_order(K)
+  Q, = quo(O, 60*O)
+  @test !Hecke.has_attribute(Q, :_partial_factorization)
+
+  x, y = Q(4), Q(2)
+  A = Hecke._annihilator_ideal(y)
+  q = Hecke._divexact_strong_split(x, y, Q(32), A, ZZ(2), Hecke.euclid(y))
+  @test q*y == x
+  @test Hecke.euclid(q) == 2
+  fac = Hecke._partial_factorization(Q)
+  @test collect(keys(fac)) == [2]
+  fac2 = fac[2]
+  @test fac2 == [(2*O, 2)]
+
+  x, y = Q(12), Q(6)
+  A = Hecke._annihilator_ideal(y)
+  q = Hecke._divexact_strong_split(x, y, Q(12), A, ZZ(2), Hecke.euclid(y))
+  @test q*y == x
+  @test Hecke.euclid(q) == 2
+  @test Set(keys(fac)) == Set([2, 3])
+  @test fac[2] === fac2
+  @test fac[3] == [(3*O, 1)]
+  @test !isdefined(Q, :factor)
+  @test Hecke.factor(Q) == Dict(2*O => 2, 3*O => 1, 5*O => 1)
+end
+
 @testset "rand" begin
   Qx,  x = polynomial_ring(QQ, "x");
   K,  a = number_field(x,"a");

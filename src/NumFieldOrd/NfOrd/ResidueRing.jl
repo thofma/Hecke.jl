@@ -493,39 +493,166 @@ end
 ################################################################################
 
 function _divexact_strong(x::AbsSimpleNumFieldOrderQuoRingElem, y::AbsSimpleNumFieldOrderQuoRingElem)
-  n = euclid(x)
-  m = euclid(y)
-  @hassert :AbsOrdQuoRing 1 mod(n, m) == 0
-  target = divexact(n, m)
+  nx = euclid(x)
+  ny = euclid(y)
+  @hassert :AbsOrdQuoRing 1 mod(nx, ny) == 0
+  target = divexact(nx, ny)
 
-  #println("target valuation: $target")
-  #println("doing first an ordinary divexact with\n $x \n and \n $y")
   q0 = divexact(x, y)
-  #println("valuation of first quotient: $(euclid(q0))")
-
   if euclid(q0) == target
     return q0
-  else
-    i = annihilator(y)
-    #println("generator of annihilator: $i")
+  end
 
-    q = q0 + rand(parent(x))*i
+  Q = parent(x)
+  O = base_ring(Q)
+  I = ideal(Q)
+  A = _annihilator_ideal(y)
+  a = lift(q0)
+  mI = minimum(I, copy = false)
+  mA = minimum(A, copy = false)
 
-    k = 0
-    while euclid(q) != target
-      k += 1
-      q = q0 + rand(parent(x))*i
-      #println("current valuation $(euclid(q))")
-      if k > 5500
-        error("Could not find proper quotion for strong division")
+  # First try adding or subtracting the minimum of the annihilator.
+  if mA != mI
+    c = O(mA)
+    for b in (a + c, a - c)
+      q = Q(b)
+      if euclid(q) == target
+        return q
       end
     end
   end
 
-  @hassert :AbsOrdQuoRing 1 q*y == x
-  @hassert :AbsOrdQuoRing 1 euclid(q) *euclid(y) == euclid(x)
+  B = basis(A, copy = false)
+  r = ZZ(0):(mI - 1)
+  for _ in 1:3
+    q = Q(a + rand!(O(), B, r))
+    if euclid(q) == target
+      return q
+    end
+  end
 
+  q = _divexact_strong_split(x, y, q0, A, target, ny)
+  @hassert :AbsOrdQuoRing 1 q*y == x
+  @hassert :AbsOrdQuoRing 1 euclid(q) == target
   return q
+end
+
+# Cache the pairs (P, v_P(I)) above each p separately from factor(Q).
+@attr Dict{Int, Vector{Tuple{AbsSimpleNumFieldOrderIdeal, Int}}} function
+    _partial_factorization(Q::AbsSimpleNumFieldOrderQuoRing)
+  return Dict{Int, Vector{Tuple{AbsSimpleNumFieldOrderIdeal, Int}}}()
+end
+
+function _divexact_strong_split(x::AbsSimpleNumFieldOrderQuoRingElem,
+                               y::AbsSimpleNumFieldOrderQuoRingElem,
+                               q0::AbsSimpleNumFieldOrderQuoRingElem,
+                               A::AbsSimpleNumFieldOrderIdeal,
+                               target::ZZRingElem, ny::ZZRingElem)
+  Q = parent(x)
+  O = base_ring(Q)
+  I = ideal(Q)
+  X, Y, a = lift(x), lift(y), lift(q0)
+  B = basis(A, copy = false)
+  J = I
+  d = gcd(minimum(I, copy = false), ny)
+  moduli = AbsSimpleNumFieldOrderIdeal[]
+  residues = AbsSimpleNumFieldOrderElem[]
+  U = ideal(O, 1) # Product of moduli with quotient 1
+
+  # At most nbits(ny) primes divide I + (y). At the primes over
+  # p > 2*nbits(ny), the sum of the failure probabilities is < 1/2.
+  fac = Tuple{AbsSimpleNumFieldOrderIdeal, Int}[]
+  if isdefined(Q, :factor)
+    for (P, e) in factor(Q)
+      push!(fac, (P, e))
+    end
+  else
+    for p in primes_set(2, 2*nbits(ny))
+      if isone(d)
+        break
+      end
+      if !is_divisible_by(d, p)
+        continue
+      end
+      _, d = remove(d, p)
+      fac_p = get!(_partial_factorization(Q), p) do
+        f = Tuple{AbsSimpleNumFieldOrderIdeal, Int}[]
+        for (P, _) in prime_decomposition(O, p; cached = true)
+          e = valuation(I, P)
+          e > 0 && push!(f, (P, e))
+        end
+        return f
+      end
+      append!(fac, fac_p)
+    end
+  end
+
+  # For e = v_P(I), truncate valuations at e. If v_P(x) < e or
+  # v_P(y) = 0, any quotient has the right valuation. Otherwise we
+  # need v_P(q) = v_P(A).
+  lp = Tuple{AbsSimpleNumFieldOrderIdeal, AbsSimpleNumFieldOrderIdeal, Int}[]
+  for (P, e) in fac
+    if !(Y in P)
+      continue
+    end
+    M = P^e
+    if X in M
+      v = Y in M ? 0 : e - valuation(elem_in_nf(Y), P)
+      push!(lp, (P, M, v))
+    end
+  end
+  sort!(lp; by = t -> norm(t[1], copy = false))
+
+  # Belabas, "Topics in computational algebraic number theory",
+  # Remark 6.17(3). The success probability at P is 1 - 1/N(P).
+  # Split off factors of smallest norm until their product of
+  # probabilities is <= 1/2, then try again modulo J.
+  J1 = ideal(O, 1)
+  prob = one(QQ)
+  q = nothing
+  for (i, (P, M, v)) in enumerate(lp)
+    nP = norm(P, copy = false)
+    J1 *= M
+    prob *= QQ(nP - 1, nP)
+    target = divexact(target, nP^v)
+    if iszero(v)
+      U *= M
+    else
+      push!(moduli, M)
+      push!(residues, uniformizer(P)^v)
+    end
+    if prob > 1//2 && i < length(lp)
+      continue
+    end
+
+    J = divexact(J, J1)
+    J1 = ideal(O, 1)
+    prob = one(QQ)
+    r = ZZ(0):(minimum(J, copy = false) - 1)
+    for j in 0:3
+      b = j == 0 ? a : a + rand!(O(), B, r)
+      if norm(J + b*O, copy = false) == target
+        q = b
+        break
+      end
+    end
+    q === nothing || break
+  end
+
+  if q === nothing
+    r = ZZ(0):(minimum(J, copy = false) - 1)
+    q = a
+    while norm(J + q*O, copy = false) != target
+      q = a + rand!(O(), B, r)
+    end
+  end
+  if !isone(U)
+    push!(moduli, U)
+    push!(residues, one(O))
+  end
+  push!(moduli, J)
+  push!(residues, q)
+  return Q(crt(residues, moduli))
 end
 
 ################################################################################
@@ -640,24 +767,27 @@ end
 ################################################################################
 
 function annihilator(x::AbsSimpleNumFieldOrderQuoRingElem)
-  I = parent(x).ideal
-  O = base_ring(parent(x))
+  Q = parent(x)
+  return NfOrdQuoMap(base_ring(Q), Q)(_annihilator_ideal(x))
+end
+
+function _annihilator_ideal(x::AbsSimpleNumFieldOrderQuoRingElem)
+  Q = parent(x)
+  I = ideal(Q)
+  O = base_ring(Q)
   d = degree(O)
-  f = NfOrdQuoMap(O, parent(x))
-  U = parent(x).tmp_ann
-  # We first compute a Z-basis of the annihilator ideal
-  # The basis is the kernel of the following matrix
-  # ( M_I )
+  U = Q.tmp_ann
+
+  # The left kernel of
   # ( M_x )
-   _copy_matrix_into_matrix(U, 1, 1, representation_matrix(x.elem))
-   _copy_matrix_into_matrix(U, d + 1, 1, I.basis_matrix)
+  # ( M_I )
+  # has rows (a, b) with a*M_x + b*M_I = 0.
+  # Keep the first d columns to get a Z-basis of the annihilator.
+  _copy_matrix_into_matrix(U, 1, 1, representation_matrix(x.elem))
+  _copy_matrix_into_matrix(U, d + 1, 1, I.basis_matrix)
 
   m = kernel(U, side = :left)
-  I = ideal(O, _hnf_modular_eldiv(sub(m, 1:degree(O), 1:degree(O)),
-                                  minimum(I), :lowerleft))
-  z = f(I)
-  #@assert iszero(z*x)
-  return z
+  return ideal(O, _hnf_modular_eldiv(sub(m, 1:d, 1:d), minimum(I), :lowerleft))
 end
 
 ################################################################################
