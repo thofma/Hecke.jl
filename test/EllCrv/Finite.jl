@@ -123,6 +123,119 @@
     end
   end
 
+  @testset "Scalar multiplication" begin
+    # n * P against repeated addition: every point and more multiples than the
+    # group has elements, over every kind of field, then large fields and
+    # scalars against the scalar modulo the order of the group.
+    function multiples_agree(E, points)
+      K = base_field(E)
+      N = length(points)
+      @test all(points) do P
+        x, y, z = deepcopy(P[1]), deepcopy(P[2]), P[3]
+        S = infinity(E)
+        for n in 0:(2 * N + 2)
+          for (Q, T) in ((n * P, S), (-n * P, -S))
+            Q == T && parent(Q) === E && parent(Q[1]) === K || return false
+          end
+          S = S + P
+        end
+        return P[1] == x && P[2] == y && P[3] == z
+      end
+    end
+
+    function all_points(E)
+      K = base_field(E)
+      a1, a2, a3, a4, a6 = a_invariants(E)
+      points = [E([x, y]) for x in K for y in K
+                if y^2 + a1*x*y + a3*y == x^3 + a2*x^2 + a4*x + a6]
+      return push!(points, infinity(E))
+    end
+
+    F7 = GF(7)
+    F7x, x = F7[:x]
+    F49 = GF(7, 2)
+    F49y, y = F49[:y]
+    fields = [Native.GF(5), GF(5), Native.GF(7), GF(7), Native.GF(23), GF(23),
+              finite_field(x - 3)[1], finite_field(y - gen(F49))[1],
+              Native.finite_field(7, 1, "a")[1], Native.GF(ZZ(7)),
+              Native.finite_field(ZZ(7), 1, "a")[1],
+              Hecke.AbstractAlgebra.GF(7),
+              GF(5, 2), Native.GF(5, 2), Native.GF(ZZ(5), 2), GF(7, 2),
+              # characteristic 2 and 3, in affine coordinates
+              GF(2), GF(2, 3), Native.GF(3), GF(3), GF(3, 2)]
+    for K in fields
+      p = characteristic(K)
+      curves = [[1, 1, 1, 1, 1], [1, 2, 3, 4, 5], [1, 0, 0, 2, 3],
+                [0, 1, 0, 1, 0], [0, 0, 1, 0, 0]]
+      # j = 0, points of order 3; j = 1728, points of order 2; and another
+      p > 2 && append!(curves, [[0, 0, 0, 0, 1], [0, 0, 0, -1, 0],
+                                [0, 0, 0, 1, 1]])
+      for a in curves
+        E = elliptic_curve(K, a; check = false)
+        iszero(discriminant(E)) && continue
+        points = all_points(E)
+        multiples_agree(E, points)
+        @inferred 5 * points[1]
+      end
+    end
+
+    # the word size and its neighbours, where sums and products may overflow
+    for q in (ZZ(typemax(UInt32)), ZZ(typemax(Int)), ZZ(typemax(UInt))),
+        p in (first(n for n in q:-1:1 if is_prime(n)), next_prime(q))
+      for K in (fits(UInt, p) ? Native.GF(UInt(p)) : Native.GF(p), GF(p)),
+          a in ([0, 0, 0, -1, 2], [-1, -2, -3, -4, 5])
+        E = elliptic_curve(K, a)
+        for _ in 1:5
+          P = rand(rng, E)
+          Q = infinity(E)
+          @test all(0:40) do n
+            fl = n * P == Q
+            Q = Q + P
+            return fl
+          end
+          # [m]([n]P) = [mn]P with mn beyond a word
+          m, n = rand(rng, ZZ(1):p), rand(rng, ZZ(1):p)
+          @test m * (n * P) == (m * n) * P
+          @test m * P + n * P == (m + n) * P
+        end
+      end
+    end
+
+    # scalars of every type, on a curve with 24 points
+    for E in (E1, elliptic_curve(Native.GF(23), [2, 3]))
+      P = E([3, 6])
+      multiple(n) = sum(P for _ in 1:Int(mod(ZZ(n), 24)); init = infinity(E))
+      for T in (Int8, UInt8, Int, UInt, Int128, UInt128),
+          n in (typemin(T), typemax(T))
+        @test n * P == multiple(n)
+      end
+      for n in (ZZ(2)^64, ZZ(2)^64 + 5, -ZZ(3)^50, ZZ(typemin(Int)) - 1)
+        @test n * P == multiple(n)
+        @test BigInt(n) * P == multiple(n)
+      end
+    end
+
+    # in place, with the result in P, with a buffer, and between finite points
+    # and the point at infinity
+    for E in (elliptic_curve(Native.GF(23), [2, 3]), E1, E4)
+      P = E([3, 6])
+      P5 = P + P + P + P + P
+      R = infinity(E)
+      @test mul!(R, 5, P) === R == P5
+      @test mul!(R, 24, P) === R == infinity(E)
+      @test mul!(R, 5, P, infinity(E)) === R == P5
+      @test mul!(R, 0, P) === R == infinity(E)
+      Q = E([3, 6])
+      @test mul!(Q, -5, Q) === Q == -P5
+      @test_throws ArgumentError mul!(R, 5, P, R)
+      @test_throws ArgumentError mul!(infinity(E5), 5, E4([3, 6]))
+    end
+    # a buffer on another curve, in affine and in Jacobian coordinates
+    for n in (1, 5)
+      @test_throws ArgumentError mul!(infinity(E4), n, E4([3, 6]), infinity(E5))
+    end
+  end
+
   @testset "Order computation (Exhaustive_search)" begin
     @test 24 == @inferred Hecke.order_via_exhaustive_search(E1)
   end

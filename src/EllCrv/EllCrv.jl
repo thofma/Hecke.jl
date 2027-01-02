@@ -866,7 +866,8 @@ end
 #
 ################################################################################
 
-# algorithm 'integer times a point', [Washington, p. 18]
+# algorithm 'integer times a point', [Washington, p. 18]; over most finite
+# fields in Jacobian coordinates, see _mul_jacobian!
 @doc raw"""
     *(n::Int, P::EllipticCurvePoint) -> EllipticCurvePoint
 
@@ -1085,6 +1086,7 @@ end
 #     The point $P$ can be used for either the buffer point $C$ or for the result point $R$.
 #     However, $P$ can't be used for both $C$ and $R$ because the points become distinct in the computation
 #     of $nP$.
+#     Over a finite field the buffer point $C$ may be left unused.
 #
 # # Examples
 #
@@ -1110,6 +1112,11 @@ end
 function mul!(R::EllipticCurvePoint, n::S, P::EllipticCurvePoint, C::EllipticCurvePoint = infinity(parent(P))) where S<:Union{Integer, ZZRingElem}
   @req(parent(R) == parent(P), "Can only write to a point on the same curve")
   @req(R !== C, "Result point R can not alias the buffer point C")
+  @req(parent(C) == parent(P), "The buffer point must be on the same curve")
+
+  if _use_jacobian_coordinates(base_field(parent(P)), n)
+    return _mul_jacobian!(R, n, P)
+  end
 
   # Have to copy first, in case R === P
   set!(C,P)
