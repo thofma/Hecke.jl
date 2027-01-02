@@ -218,6 +218,48 @@
     @test count1 > Hecke._relation_count_in_class_group(R, D2)
   end
 
+  @testset "Isogeny walks" begin
+    # Walks on isogeny cycles of known length. For D = -131, h(D) = 5, the
+    # class of a prime above 5 or 7 has order 5: the walk visits each root of
+    # H_D once and closes after 5 steps; the other first step gives the reverse
+    # walk. For D = -35, h(D) = 2, the class of the prime above 3 has order 2,
+    # and the walk goes back and forth. 4p = t^2 + 131 with t prime to 35, so
+    # that 5 and 7 do not divide the conductor of Z[pi] over F_(p^2) either.
+    Zx, _ = polynomial_ring(ZZ, :x)
+    p, q = 270953, 1901
+    for (D, F) in ((-131, Native.GF(p)), (-131, GF(p)), (-131, GF(p, 2)),
+                   (-35, Native.GF(q)), (-35, GF(q)))
+      Fx, _ = polynomial_ring(F, :X)
+      js = roots(map_coefficients(F, hilbert_class_polynomial(D, Zx);
+                                  parent = Fx))
+      h = length(js)
+      for ell in (D == -131 ? (5, 7) : (3,))
+        T = Hecke._modular_polynomial_table(F, ell)
+        j0 = js[1]
+        a, b = Hecke._isogenous_j_invariants(Fx, T, j0)
+        w = @inferred Hecke._walk_isogeny_cycle(Fx, T, j0, a, h + 2)
+        @test length(w) == h + 3 && w[1:2] == [j0, a]
+        @test Set(w[1:h]) == Set(js) && w[(h + 1):end] == w[1:3]
+        @test all(iszero(Hecke._modular_polynomial_at(Fx, T, w[i])(w[i + 1]))
+                  for i in 1:(h + 2))
+        @test Hecke._walk_isogeny_cycle(Fx, T, j0, a, 1) == [j0, a]
+        @test Hecke._walk_isogeny_cycle(Fx, T, j0, b, h) ==
+              reverse(w[1:(h + 1)])
+      end
+    end
+    # the relations of 5 and 7 counted by walks and in the class group
+    F = Native.GF(p)
+    Fx, _ = polynomial_ring(F, :X)
+    H = map_coefficients(F, hilbert_class_polynomial(-131, Zx); parent = Fx)
+    tables = Dict(ell => Hecke._modular_polynomial_table(F, ell)
+                  for ell in (5, 7))
+    for j in roots(H), e in 1:5, f in 1:5
+      R = [(5, e), (7, f)]
+      @test Hecke._relation_count_by_walks(Fx, tables, j, R) ==
+            Hecke._relation_count_in_class_group(R, ZZ(-131))
+    end
+  end
+
   @testset "Isomorphism classes of each endomorphism ring" begin
     # The class numbers counted over prime fields, a field not prime, and
     # characteristics 2 and 3, with the default volcano bound; over the prime
