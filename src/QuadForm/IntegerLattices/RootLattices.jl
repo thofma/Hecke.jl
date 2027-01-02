@@ -1160,7 +1160,7 @@ _canonicalize!(x::Union{Vector, LinearAlgebra.Adjoint}) = _canonicalize_with_dat
 function _canonicalize!(x::MatElem)
   for i in eachindex(x)
     if !is_zero_entry(x, i[1], i[2])
-      if is_negative(x[i])
+      if is_negative_entry(x, i[1], i[2])
         neg!(x)
       end
       break

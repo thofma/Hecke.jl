@@ -340,6 +340,44 @@ end
   @test length(enumerate(O, 2)) == 24
 end
 
+@testset "Integer Fincke-Pohst with rows" begin
+  # The vectors as rows are those with big integers, each one a new matrix,
+  # also if their entries do not fit into machine integers, with either
+  # context and with a transformation of the basis.
+  N = ZZ(2)^64
+  A3 = ZZ[2 -1 0; -1 2 -1; 0 -1 2]
+  B = ZZ[1 0 0; N 1 0; -N 3 1]
+  for G in [A3, B * A3 * transpose(B), ZZ(2)^70 * A3]
+    m = minimum(diagonal(lll_gram(G)))
+    for T in [Hecke.FinckePohstInt, Hecke.FinckePohstIntIterCtx]
+      rows = collect(Hecke._short_vectors_gram_integral(T, G, m, 2 * m, ZZMatrix))
+      vecs = collect(Hecke._short_vectors_gram_integral(T, G, m, 2 * m, ZZRingElem))
+      @test rows isa Vector{Tuple{ZZMatrix, QQFieldElem}}
+      @test length(rows) == 9 && allunique(objectid.(first.(rows)))
+      @test [(v[1, :], l) for (v, l) in rows] == vecs
+    end
+  end
+  G = B * A3 * transpose(B)
+  @test_throws InexactError Hecke._short_vectors_gram_integral(
+    Hecke.FinckePohstInt, G, ZZ(2), ZZ(4), Int)
+  @test Hecke._shortest_vectors_gram(Hecke.FinckePohstInt, G;
+                                     elem_type = ZZMatrix)[2] isa Vector{ZZMatrix}
+  # with a target the signs are kept
+  for T in [Hecke.FinckePohstInt, Hecke.FinckePohstIntIterCtx]
+    rows = collect(Hecke.__enumerate_gram(
+      T, identity_matrix(ZZ, 2), nothing, ZZ(1), QQFieldElem, identity,
+      x -> x//4, ZZMatrix; target = QQFieldElem[-1//2, 0]))
+    @test issetequal(rows, [(ZZ[0 0], QQ(1, 4)), (ZZ[-1 0], QQ(1, 4))])
+  end
+  # rank 0
+  G0 = zero_matrix(ZZ, 0, 0)
+  @test isempty(Hecke.__enumerate_gram(Hecke.FinckePohstInt, G0, nothing, 3,
+                                       Int, identity, identity, ZZMatrix))
+  it = Hecke.__enumerate_gram(Hecke.FinckePohstIntIterCtx, G0, nothing, 3,
+                              Int, identity, identity, ZZMatrix)
+  @test eltype(it) == Tuple{ZZMatrix, Int} && isempty(collect(it))
+end
+
 @testset "Fincke-Pohst entry points" begin
   # rank 0, with and without target, and a pseudo-Cholesky denominator
   # which needs Int64 (both diagonal entries are the prime 4099)

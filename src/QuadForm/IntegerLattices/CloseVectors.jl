@@ -60,14 +60,21 @@ function _close_vector_and_assemble(v::Vector{Int}, transform::ZZMatrix,
   return Int[Int(getindex!(tmp[1], b, 1, i)) for i in 1:length(v)]
 end
 
+# a row is a new matrix, so it is transformed in place
+function _close_vector_and_assemble(v::ZZMatrix, transform, dotransform::Bool,
+                                    tmp::Vector{ZZRingElem}, buffers,
+                                    ::Type{ZZMatrix})
+  return dotransform ? mul!(v, transform) : v
+end
+
 function _close_vectors_gram(::Type{T}, _G, target::Vector{QQFieldElem},
                              lowerbound, upperbound::QQFieldElem,
                              elem_type::Type{S}; hard::Bool = false) where {T, S}
   if nrows(_G) == 0
     # the only vector of the zero lattice is at distance 0 from the target
-    cv = Tuple{Vector{S}, QQFieldElem}[]
+    cv = Tuple{_fp_vector_type(S), QQFieldElem}[]
     if lowerbound === nothing || lowerbound <= 0
-      push!(cv, (S[], zero(QQ)))
+      push!(cv, (_fp_vector(S, 0), zero(QQ)))
     end
     return cv
   end
@@ -387,7 +394,7 @@ function _closest_vectors(L::ZZLat, v::Vector, elem_type::Type{S} = ZZRingElem;
   vQ = QQFieldElem[QQ(x) for x in v]
   w = matrix(QQ, 1, length(v), [x - round(ZZRingElem, x) for x in vQ])
   cur_min = min((w*G*transpose(w))[1, 1], sum(diagonal(G)))
-  cur_vec = Vector{S}[]
+  cur_vec = _fp_vector_type(S)[]
 
   done = false
   while !done

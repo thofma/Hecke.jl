@@ -845,6 +845,14 @@ function __clean_and_assemble(v::V, transform::U, dotransform::Bool, tmp::Vector
   end
 end
 
+# A row is a new matrix and its first non-zero entry is positive, so it is
+# transformed in place.
+function __clean_and_assemble(v::ZZMatrix, transform, dotransform::Bool,
+                              tmp::Vector{ZZRingElem}, ::Type{ZZMatrix})
+  dotransform || return v
+  return _canonicalize!(mul!(v, transform))
+end
+
 function __assemble_result!(W, V::T, transform, n) where {T}
   k = 0
   tmp = zeros_array(ZZ, n)
@@ -955,7 +963,7 @@ function _shortest_vectors_gram(::Type{S}, _G; dolll=true, elem_type=ZZRingElem)
     V = _short_vectors_gram_nolll_integral(S, Glll, 0, ub, T, one(Int), elem_type, norm_type)
   end
   min = minimum(v[2] for v in V)
-  return min//d, Vector{elem_type}[ v[1] for v in V if v[2] == min]
+  return min//d, _fp_vector_type(elem_type)[ v[1] for v in V if v[2] == min]
 end
 
 function _shortest_vectors_gram(_G::MatElem, elem_type::Type{S} = ZZRingElem) where {S}

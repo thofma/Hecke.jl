@@ -304,6 +304,24 @@ end
   @test_throws InexactError Hecke._closest_vectors(L, v, Int)
 end
 
+@testset "Closest vectors as rows" begin
+  # the vectors as rows, also if their entries do not fit into machine
+  # integers: half of the second basis vector `(N, 1)` of the square lattice
+  L = integer_lattice(; gram=identity_matrix(ZZ, 2))
+  m, vs = Hecke._closest_vectors(L, [1//2, 1//3], ZZMatrix)
+  @test m == QQ(13, 36) && vs isa Vector{ZZMatrix}
+  @test Set(vs) == Set([ZZ[0 0], ZZ[1 0]])
+  N = ZZ(2)^64
+  L = integer_lattice(; gram=ZZ[1 N; N N^2+1])
+  m, vs = Hecke._closest_vectors(L, [0, 1//2], ZZMatrix)
+  @test m == QQ(1, 4) && Set(vs) == Set([ZZ[div(N, 2) 0], ZZ[-div(N, 2) 1]])
+  @test_throws InexactError Hecke._closest_vectors(L, [0, 1//2], Int)
+  cv = Hecke._close_vectors(integer_lattice(; gram=identity_matrix(ZZ, 0)),
+                            QQFieldElem[], nothing, QQ(1), ZZMatrix;
+                            algorithm=:fincke_pohst)
+  @test cv == [(zero_matrix(ZZ, 1, 0), QQ(0))]
+end
+
 @testset "Limit for the closest vectors" begin
   # with a limit, one vector more is returned if there are more closest
   # vectors, also if the first vectors which are found are not closest
