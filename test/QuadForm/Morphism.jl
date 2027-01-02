@@ -314,6 +314,14 @@
     @test automorphism_group_order(integer_lattice(; gram = G)) == 24
   end
 
+  # The forms are not compressed and the retry after an unfaithful
+  # compression is not needed: this crashed.
+  let
+    G = ZZ[2046 -1 2 2; -1 2044 1 -1; 2 1 2046 0; 2 -1 0 2044]
+    L = integer_lattice(; gram = G)
+    @test automorphism_group_order(L; algorithm = :plesken_souvignier) == 2
+  end
+
   # Issue #2311: `ZLatAutoCtx`'s `init` threw `UndefRefError` whenever
   # more than 2 simultaneous Gram matrices were used, because the
   # short-vector length loop inside `init` always wrote to `w[2]`

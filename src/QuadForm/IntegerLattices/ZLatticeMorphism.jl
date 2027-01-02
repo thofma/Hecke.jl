@@ -238,6 +238,12 @@ function __assert_has_automorphisms(
     @goto search_done
   end
   faithful = true
+  # The backup of an unfaithful compression is only read if there was one.
+  # It is defined on every path nevertheless: Julia 1.13 hoists the write
+  # barrier of `res = res2` out of the retry loop below, above the check
+  # that `res2` is defined, and crashes on reading it. See the pull request
+  # JuliaLang/julia#66027.
+  res2, vector_set2 = res, vector_set
   if compress && length(res) > 1 # nothing to compress if there is only a single
     # The compression changes the norms of every vector in place, and the
     # vectors of one bucket of the enumeration share theirs.
