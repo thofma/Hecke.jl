@@ -55,6 +55,7 @@ function __assert_has_automorphisms(
   use_dual::Bool=false,
   algorithm::Symbol=:partition_backtrack,
   target_enum_limit::Int=64000,
+  projections::Bool=false,
 )
   @req algorithm in (:partition_backtrack, :plesken_souvignier) "Unknown algorithm"
   if !redo && isdefined(L, :automorphism_group_generators)
@@ -157,7 +158,7 @@ function __assert_has_automorphisms(
     __assert_has_automorphisms(T; redo, try_small, depth, bacher_depth, use_weyl,
                                use_projections, use_norm_one=false, search_fixed_vectors, search_invariant_subspace,
                                compress, use_target_enum, allow_short_vectors_direct,
-                               algorithm, target_enum_limit)
+                               algorithm, target_enum_limit, projections)
     # we call directly .automorphism_group_generators, since we want the automorphisms as ZZMatrix
     # (with respect to the basis of T)
     gensOT = T.automorphism_group_generators
@@ -225,8 +226,13 @@ function __assert_has_automorphisms(
   if algorithm == :partition_backtrack
     # The vector set and its labels are invariant under the group, which the
     # algorithm of Plesken and Souvignier below relies on as well.
+    # Without `projections` the search does not see the further forms; the
+    # labels of the vectors, which were found with them, stay. The forms
+    # did not pay for themselves in the search on any of the families of
+    # lattices they were measured on.
     gens, order = LatticePartitionBacktrack.automorphism_group(
-                    res, vector_set, invariants[1], unsigned_invariants[1];
+                    projections ? res : res[1:1], vector_set,
+                    invariants[1], unsigned_invariants[1];
                     invariant = true)
     fl = true
     @goto search_done
@@ -738,7 +744,8 @@ end
 _is_isometric_with_isometry_definite(L, M; kwargs...) = __is_isometric_with_isometry_definite(L, M; kwargs...)
 
 function __is_isometric_with_isometry_definite(L::ZZLat, M::ZZLat; depth::Int = -1, bacher_depth::Int = 0, use_norm_one=true,
-                                              algorithm::Symbol = :partition_backtrack)
+                                              algorithm::Symbol = :partition_backtrack,
+                                              projections::Bool = false)
   @req algorithm in (:partition_backtrack, :plesken_souvignier) "Unknown algorithm"
   if rank(L) != rank(M)
     return false, zero_matrix(QQ, 0, 0)
@@ -799,7 +806,7 @@ function __is_isometric_with_isometry_definite(L::ZZLat, M::ZZLat; depth::Int = 
       if length(sv1)>0
         S1, T1, _, _ = _norm_one_sublattice_automorphism_group(_L1, sv1; doauto=false)
         S2, T2, _, _ = _norm_one_sublattice_automorphism_group(_L2, sv2; doauto=false)
-        b,T = is_isometric_with_isometry(T1, T2; algorithm)
+        b,T = is_isometric_with_isometry(T1, T2; algorithm, projections)
         !b && return false, zero_matrix(QQ,0,0)
         B1 = vcat(basis_matrix(S1),basis_matrix(T1))
         B2 = vcat(basis_matrix(S2),basis_matrix(T2))
@@ -820,6 +827,9 @@ function __is_isometric_with_isometry_definite(L::ZZLat, M::ZZLat; depth::Int = 
       # The two vector sets with their labels and the further forms are
       # compatible: every isometry of the lattices maps the ones to the
       # others.
+      if !projections
+        grams1, grams2 = grams1[1:1], grams2[1:1]
+      end
       b, T = LatticePartitionBacktrack.isometry(grams1, grams2, V1, V2,
                                                 invariants1[1],
                                                 invariants2[1];

@@ -234,6 +234,8 @@
     W = another_basis(nrows(forms[1]))
     @test PB.canonical_form([W * F * transpose(W) for F in forms])[1] ==
           canonical
+    # the table of scalar products does not change the result
+    @test PB.canonical_form(forms; cache_max_bytes = 0)[1] == canonical
   end
   @test PB.canonical_form([E8])[1] != PB.canonical_form([D4D4])[1]
   @test PB.canonical_form([A2, r * A2])[1] !=

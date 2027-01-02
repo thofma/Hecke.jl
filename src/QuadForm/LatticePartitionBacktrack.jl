@@ -248,42 +248,27 @@ import ..Hecke: @req, @vprintln, GrowingSubspace, RowSpan, ZZ, ZZLat,
 #
 # `tables[j]` caches the scalar products of all points with v_j, see
 # `tabulate!`.
-# A set of points, by their indices: the point with index i is in the set if
-# bit (i - 1) % 64 of the word (i - 1) >> 6 + 1 is set.
-# New datastructure because BitVector has no public API for allocation-free
-# intersection count, and reaching into its internals is bad
-const PointSet = Vector{UInt64}
-
-# The empty set of points with indices up to `N`.
-point_set(N::Int) = zeros(UInt64, (N + 63) >> 6)
-
-Base.@propagate_inbounds has(set::PointSet, i::Int) =
-  set[(i - 1) >> 6 + 1] >> ((i - 1) & 63) & 1 == 1
-
-# Add the point to the set if it is not in it, and remove it otherwise.
-Base.@propagate_inbounds function toggle!(set::PointSet, i::Int)
-  w = (i - 1) >> 6 + 1
-  set[w] = xor(set[w], UInt64(1) << ((i - 1) & 63))
-end
-
-# The number of common points of two sets.
-function count_common(a::PointSet, b::PointSet)
-  c = 0
-  @inbounds @simd for w in 1:length(a)
-    c += count_ones(a[w] & b[w])
-  end
-  return c
-end
-
 # The scalar products of all points with one vector v: `sets[r]` is the set
-# of points p with <p, v> = values[r]. The values are sorted and symmetric,
+# of points p with <p, v> = values[r], and <v_j, v> = values[ranks[j]]. The
+# sets serve to count the points of a cell with a given scalar product and
+# the ranks to split a cell. The values are sorted and symmetric,
 # values[r] == -values[end + 1 - r], which gives the scalar products with -v
 # as well. The type is mutable so that a table is passed around as a
 # reference: returned from `tabulate!` next to `nothing`, an immutable one
 # would be copied to the heap at every call.
 mutable struct Table
   values::Vector{Int}
-  sets::Vector{PointSet}
+  sets::Vector{BitVector}
+  ranks::Vector{Int32}
+end
+
+# The r with <i, x> = table.values[r] for the points with indices i and x,
+# where `table` is the table of the vector of x and `nv` the number of
+# vectors.
+Base.@propagate_inbounds function value_index(table::Table, nv::Int, i::Int,
+                                              x::Int)
+  r = Int(table.ranks[i <= nv ? i : i - nv])
+  return (i <= nv) == (x <= nv) ? r : length(table.values) + 1 - r
 end
 
 struct ShortVectors
@@ -561,7 +546,7 @@ function ShortVectors(exact_forms::Vector{ZZMatrix},
                         !everything && (invariant || (!labelled && !given)),
                       invariant,
                       everything, cutoff,
-                      fill(Table(Int[], PointSet[]), nv),
+                      fill(Table(Int[], BitVector[], Int32[]), nv),
                       zeros(Int, nv),
                       Ref(8 * min(cache_max_bytes, typemax(Int) >> 3)),
                       zeros(Int, n))
@@ -646,21 +631,23 @@ function tabulate!(S::ShortVectors, x::Int, demand::Int)
     s in values || push!(values, s, -s)
   end
   unique!(sort!(values))
-  sets = [point_set(2 * nv) for _ in values]
+  sets = [falses(2 * nv) for _ in values]
+  ranks = zeros(Int32, nv)
   for j in 1:nv
     r = searchsortedfirst(values, scalar_products[j])
-    toggle!(sets[r], j)
-    toggle!(sets[length(values) + 1 - r], nv + j)
+    ranks[j] = r
+    sets[r][j] = true
+    sets[length(values) + 1 - r][nv + j] = true
   end
-  S.budget[] -= 2 * nv * length(values)
-  return S.tables[k] = Table(values, sets)
+  S.budget[] -= 2 * nv * length(values) + 32 * nv
+  return S.tables[k] = Table(values, sets, ranks)
 end
 
 # A number which combines, for all c, the numbers of points q in a set with
 # <q, x> = c, where x is a point given by its index. The set is given by the
 # indices `elements` of its points and as the set `members`.
 function count_invariant(S::ShortVectors, elements::AbstractVector{Int},
-                         members::PointSet, x::Int)
+                         members::BitVector, x::Int)
   table = tabulate!(S, x, length(elements))
   result = 0
   if table === nothing
@@ -670,7 +657,8 @@ function count_invariant(S::ShortVectors, elements::AbstractVector{Int},
   else
     sign = x <= number_of_vectors(S) ? 1 : -1
     for (value, set) in zip(table.values, table.sets)
-      result += mix(sign * value) * count_common(set, members)
+      # the number of common points
+      result += mix(sign * value) * LinearAlgebra.dot(set, members)
     end
   end
   return result
@@ -842,7 +830,7 @@ mutable struct Node
   branch::Int
   basis::Vector{Int}
   span::GrowingSubspace
-  dependent::PointSet
+  dependent::BitVector
 end
 
 # For a set with `N` points in dimension `n`. The span is only used to tell
@@ -850,7 +838,7 @@ end
 # depend on the basis of the lattice; the rank modulo a prime serves for that,
 # so it need not be exact.
 Node(N::Int, n::Int) = Node(Partition(), 0, Int[],
-                            GrowingSubspace(1:n; exact = false), point_set(N))
+                            GrowingSubspace(1:n; exact = false), falses(N))
 
 # A `Walk` is the state of a walk through this tree.
 #
@@ -887,10 +875,11 @@ mutable struct Walk
   improved::Int
   scratch::Partition
   spare::Partition
-  members::PointSet
+  members::BitVector
   values::Vector{Int}
   invariants::Vector{Int}
   distinct::Vector{Int}
+  counts::Vector{Int}
   sums::Matrix{Int}
   total::Vector{Int}
   weights::Vector{Int}
@@ -903,7 +892,7 @@ function Walk(target::ShortVectors, reference::Reference, mode::Symbol,
   N = 2 * number_of_vectors(target)
   return Walk(target, reference, mode, planned, Int[], Node[], 0, 0,
               typemax(Int), Partition(), Partition(),
-              point_set(N), zeros(Int, N), zeros(Int, N), Int[],
+              falses(N), zeros(Int, N), zeros(Int, N), Int[], Int[],
               zeros(Int, n, 0), zeros(Int, n), zeros(Int, n),
               zeros(Int, 0, 0))
 end
@@ -999,20 +988,31 @@ function split_by_scalar_products!(walk::Walk, depth::Int, P::Partition,
     end
     return split!(walk, depth, P, elements, values)
   end
-  # <p, -v> = -<p, v>
-  positive = x <= number_of_vectors(S)
-  rows = positive ? (1:length(table.sets)) : (length(table.sets):-1:1)
-  for r in rows
-    set = table.sets[r]
-    before = length(P.elements)
-    @inbounds for i in elements
-      has(set, i) && push!(P.elements, i)
-    end
-    length(P.elements) == before && continue
-    push!(P.starts, length(P.elements) + 1)
-    observe!(walk, depth, positive ? table.values[r] : -table.values[r]) ||
-      return false
-    observe!(walk, depth, length(P.elements) - before) || return false
+  # Count the points for each value and report before the points are moved:
+  # a node which is abandoned here is spared the move.
+  nv = number_of_vectors(S)
+  values, counts = table.values, walk.counts
+  length(counts) < length(values) && resize!(counts, length(values))
+  @inbounds for r in 1:length(values)
+    counts[r] = 0
+  end
+  @inbounds for i in elements
+    counts[value_index(table, nv, i, x)] += 1
+  end
+  for r in 1:length(values)
+    counts[r] == 0 && continue
+    observe!(walk, depth, values[r]) || return false
+    observe!(walk, depth, counts[r]) || return false
+  end
+  last = length(P.elements)
+  resize!(P.elements, last + length(elements))
+  @inbounds for r in 1:length(values)
+    counts[r] == 0 && continue
+    counts[r], last = last, last + counts[r]
+    push!(P.starts, last + 1)
+  end
+  @inbounds for i in elements
+    P.elements[counts[value_index(table, nv, i, x)] += 1] = i
   end
   return true
 end
@@ -1025,9 +1025,9 @@ function next_fixed_point!(node::Node, S::ShortVectors, P::Partition)
     cell_size(P, c) == 1 || continue
     i = first(cell(P, c))
     j = i <= nv ? i : i - nv
-    has(node.dependent, j) && continue
+    node.dependent[j] && continue
     add_generator!(node.span, view(S.vectors, :, j)) && return i
-    toggle!(node.dependent, j)
+    node.dependent[j] = true
   end
   return 0
 end
@@ -1234,11 +1234,11 @@ function advance!(walk::Walk, depth::Int, x::Int = 0)
     append_cells!(Q, P, 1, refined - 1)
     elements = cell(P, refined)
     invariants, members = walk.invariants, walk.members
-    foreach(i -> toggle!(members, i), elements)
+    foreach(i -> members[i] = true, elements)
     for (t, i) in enumerate(elements)
       invariants[t] = count_invariant(S, elements, members, i)
     end
-    foreach(i -> toggle!(members, i), elements)
+    foreach(i -> members[i] = false, elements)
     split!(walk, depth, Q, elements, invariants) || return false
     append_cells!(Q, P, refined + 1, number_of_cells(P))
   end

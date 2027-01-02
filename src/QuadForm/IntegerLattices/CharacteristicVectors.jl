@@ -14,59 +14,141 @@ We follow ideas of Sikirić, Haensch, Voight and van Woerden [SHVW20](@cite).
     between different versions of Hecke.
 """
 function _characteristic_vectors(L::ZZLat)
-  L = lattice(rational_span(L))
-  S1, P1, v1 = _shortest_vectors_sublattice(L; check=false)
-  cvL = v1
-  A = abelian_group(change_base_ring(ZZ, coordinates(basis_matrix(S1), P1)))
-  done = Set{FinGenAbGroupElem}()
-  for a in A
-    -a in done && continue
-    iszero(a) && continue
-    push!(done, a)
-    v = coordinates(a.coeff*basis_matrix(P1), S1)[1,:]
-    tmp = [matrix(ZZ, 1, degree(S1), (v - j)*basis_matrix(S1)) for j in _closest_vectors(S1, v, Int; check=false)[2]]
-    # if `a` is 2-torsion, then its coset is preserved by negation and the
-    # vectors of minimal norm in it come in pairs `w`, `-w`
-    iszero(a + a) && unique!(map!(_canonicalize!, tmp, tmp))
-    append!(cvL, tmp)
+  G, _ = _integral_split_gram(L)
+  return _characteristic_vectors(G[1, 1] < 0 ? -G : G)
+end
+
+# Given a matrix `S` whose rows are linearly independent, let `P` be the
+# primitive closure of their span in `ZZ^n`. Return a basis of `P`, vectors
+# which complete it to a basis of `ZZ^n`, and the index of the span in `P`.
+function _adapted_basis(S::ZZMatrix)
+  r, n = nrows(S), ncols(S)
+  # With `U*transpose(S)` in Hermite normal form, the last `n - r` rows of
+  # `U` are a basis `K` of the vectors `x` with `S*transpose(x) = 0`, and
+  # the index is the determinant of the non-zero rows.
+  H, U = hnf_with_transform(transpose(S))
+  index = prod(H[i, i] for i in 1:r)
+  r == n && return identity_matrix(ZZ, n), zero_matrix(ZZ, 0, n), index
+  # `P` consists of the `y` with `K*transpose(y) = 0`. The rows of `K` are
+  # part of a basis of `ZZ^n`, so the Hermite normal form `V*transpose(K)`
+  # is the identity matrix above zero rows: the last `r` rows of `V` are a
+  # basis of `P`, and `V` is unimodular.
+  _, V = hnf_with_transform(transpose(U[(r + 1):n, :]))
+  return V[(n - r + 1):n, :], V[1:(n - r), :], index
+end
+
+# `f(Int)`, or `f(ZZRingElem)` if a number does not fit into an `Int` on the
+# way. For an enumeration of vectors with entries of the given type, machine
+# integers are faster, but one of the vectors which are enumerated may not
+# fit although those which are asked for do.
+function _int_or_big(f)
+  try
+    return f(Int)
+  catch e
+    e isa InexactError || rethrow()
+    return f(ZZRingElem)
   end
-  if rank(S1) == rank(L)
-    @hassert :Lattice 1 isone(hnf(reduce(vcat, cvL))[1:rank(L),:])
-    return cvL
+end
+
+# the vectors `_int_or_big(f)` as rows of length `n`
+_rows_int_or_big(f, n::Int) =
+  ZZMatrix[matrix(ZZ, 1, n, v) for v in _int_or_big(f)]
+
+# The same for the lattice with the positive definite Gram matrix `G`; the
+# vectors are given by their coordinates. If there are more than `cap` of
+# them, `nothing` is returned. This also happens if a coset of the span of
+# the shortest vectors in its primitive closure has more than `cap` vectors
+# of minimal norm, although only one of `v` and `-v` is returned.
+function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
+  n = nrows(G)
+  # the shortest vectors
+  cv = _rows_int_or_big(n) do T
+    _shortest_vectors_gram(FinckePohstInt, G; elem_type = T)[2]
   end
-  proj2 = orthogonal_projection(ambient_space(L), basis_matrix(P1); check=false)
-  # a reduced basis speeds up the closest vector problems in the recursion
-  L2 = lll(proj2(L); _is_definite = true)
-  # `L2` spans the orthogonal complement of `P1`, so the projection onto the
-  # orthogonal complement of `L2` is the projection complementary to `proj2`
-  pr1 = one(proj2.matrix) - proj2.matrix
-  P_Z = change_base_ring(ZZ, solve(basis_matrix(L2), proj2.matrix; side=:left))
-  ctx = solve_init(P_Z)
-  # the differences `w - j` only depend on `w` modulo `P1`, so we solve each
-  # closest vector problem only once
-  closest = Dict{Vector{QQFieldElem},Vector{Vector{QQFieldElem}}}()
-  # recurse
-  for a in _characteristic_vectors(L2)
-    aL = a*basis_matrix(L2)
-    # `L` has the identity as basis matrix, so `aL` lies in `L` precisely if
-    # its entries are integral
-    if isone(denominator(aL))
-      push!(cvL, change_base_ring(ZZ, aL))
+  length(cv) > cap && return nothing
+  # `S1` spans the shortest vectors and `P1` is its primitive closure
+  S1 = _row_span!(cv)
+  r = nrows(S1)
+  BP, C, index = _adapted_basis(S1)
+  if !isone(index)
+    # the vectors of minimal norm of the non-trivial cosets of `P1/S1`
+    M = solve(BP, S1; side=:left)
+    Mi = inv(change_base_ring(QQ, M))
+    LS1 = integer_lattice(; gram = S1*G*transpose(S1), cached = false,
+                          check = false)
+    done = Set{FinGenAbGroupElem}()
+    for a in abelian_group(M)
+      -a in done && continue
+      iszero(a) && continue
+      push!(done, a)
+      aL = a.coeff*BP
+      v = (change_base_ring(QQ, a.coeff)*Mi)[1, :]
+      js = _rows_int_or_big(r) do T
+        _closest_vectors(LS1, v, T; check=false, limit=cap)[2]
+      end
+      length(js) > cap && return nothing
+      tmp = ZZMatrix[aL - j*S1 for j in js]
+      # if `a` is 2-torsion, then its coset is preserved by negation and the
+      # vectors of minimal norm in it come in pairs `w`, `-w`
+      iszero(a + a) && unique!(map!(_canonicalize!, tmp, tmp))
+      append!(cv, tmp)
+    end
+  end
+  length(cv) > cap && return nothing
+  r == n && return cv
+
+  # The remaining characteristic vectors are the lifts of minimal norm of
+  # the characteristic vectors of the projection `L2` of the lattice to the
+  # orthogonal complement of `P1`. A reduced basis of `P1` speeds up the
+  # closest vector problems.
+  GP, T = lll_gram_with_transform(BP*G*transpose(BP))
+  BP = T*BP
+  # `x -> x*GB*N/den` are the coordinates of the projection to `P1`, and
+  # `pr/den` is the projection to its orthogonal complement. The vectors `C`
+  # project to a basis of `L2`. The projection is self-adjoint, so the Gram
+  # matrix of this basis is `C*pr*G*C^t/den`; the characteristic vectors do
+  # not depend on the scale.
+  N, den = pseudo_inv(GP)
+  GB = G*transpose(BP)
+  pr = den*identity_matrix(ZZ, n) - GB*N*BP
+  G2 = C*pr*G*transpose(C)
+  G2, T = lll_gram_with_transform(divexact(G2, content(G2)))
+  cv2 = _characteristic_vectors(G2, cap)
+  cv2 === nothing && return nothing
+  # vectors of the lattice projecting to the characteristic vectors of `L2`
+  lifts = reduce(vcat, cv2)*(T*C)
+  W = lifts*GB*N
+  LP1 = integer_lattice(; gram = GP, cached = false, check = false)
+  # A lift `x` is only determined modulo `P1`. Those of minimal norm are the
+  # `x - j*BP` for the vectors `j` of `P1` closest to the projection of `x`,
+  # which has the coordinates `w = W[k, :]/den`. They only depend on `w`
+  # modulo `P1`, so each closest vector problem is solved only once, for
+  # the fractional part of `w`.
+  closest = Dict{Vector{ZZRingElem}, Vector{ZZMatrix}}()
+  q = zero_matrix(ZZ, 1, r)
+  for k in 1:nrows(lifts)
+    f = ZZRingElem[mod(W[k, j], den) for j in 1:r]
+    for j in 1:r
+      q[1, j] = divexact(W[k, j] - f[j], den)
+    end
+    x = lifts[k:k, :] - q*BP
+    if all(is_zero, f)
+      # the projection of `x` to the complement lies in the lattice
+      push!(cv, x)
+      length(cv) > cap && return nothing
       continue
     end
-    # a vector in L projecting to a
-    vL = solve(ctx, a; side=:left)
-    w_amb = vL * pr1
-    # `w` is not integral: otherwise `w_amb` would lie in `P1` and hence `aL`
-    # in `L`, which was excluded above
-    w = coordinates(w_amb[1,:], P1)
-    cv = get!(() -> [w - j for j in _closest_vectors(P1, w, Int; check=false)[2]], closest, [x - floor(x) for x in w])
-    tmp = [change_base_ring(ZZ, aL + matrix(QQ, 1, length(w), j)*basis_matrix(P1)) for j in cv]
-    append!(cvL, tmp)
+    js = get!(closest, f) do
+      w = QQFieldElem[QQ(a, den) for a in f]
+      _rows_int_or_big(r) do T
+        _closest_vectors(LP1, w, T; check=false, limit=cap)[2]
+      end
+    end
+    length(js) > cap && return nothing
+    append!(cv, ZZMatrix[x - j*BP for j in js])
+    length(cv) > cap && return nothing
   end
-  @assert all(rank(L) == ncols(i) for i in cvL)
-  @hassert :Lattice 1 isone(hnf(reduce(vcat, cvL))[1:rank(L),:])
-  return cvL
+  return cv
 end
 
 
@@ -111,7 +193,10 @@ function _reduce_characteristic_vectors(cv_set::Vector{Matrix{Int}}, L::ZZLat)
   return res
 end
 
-function _convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
+# The vectors `cv_set` as matrices of machine integers, or `nothing` if their
+# norms with respect to `gram` are too large for that. Entries which do not
+# fit are an error: unlike the norms, they depend on the basis.
+function _try_convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
   tmp = ZZ(0)
   n = ZZ(0)
   d = number_of_columns(gram)
@@ -130,11 +215,17 @@ function _convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
   end
   # we use Cauchy-Schwarz to check if char vector inner products are small enough to be converted to Int.
   # As we need at least w_max+1 and w_max+2 weights further, we need to lower bound by -2.
-  if n-2 < ZZ(typemax(Int))
-    cv_set_int = [_int_matrix_with_overflow(v, tmp) for v in cv_set]
-  else
+  n-2 < ZZ(typemax(Int)) || return nothing
+  # the entries can be large although the norms are small
+  all(LatticePartitionBacktrack.fits_int, cv_set) ||
+    throw(OverflowError("The characteristic vectors have too large entries to be converted to Int."))
+  return [_int_matrix_with_overflow(v, tmp) for v in cv_set]
+end
+
+function _convert_cv_set_to_int(cv_set::Vector{ZZMatrix}, gram::ZZMatrix)
+  cv_set_int = _try_convert_cv_set_to_int(cv_set, gram)
+  cv_set_int === nothing &&
     throw(OverflowError("The characteristic vectors have to large inner products to be converted to Int."))
-  end
   return cv_set_int
 end
 
@@ -163,7 +254,7 @@ end
 struct _MinusculeTable
   d::Int                                                    # order of `R^vee/R`
   adj::Matrix{Int}                                          # `d*C^-1`
-  data::Dict{Vector{Int},Tuple{Vector{Int},Rational{Int}}}  # class -> minuscule vector and its norm
+  data::Dict{Vector{Int},Tuple{Vector{Int},QQFieldElem}}    # class -> minuscule vector and its norm
 end
 
 _minuscule_class(g::AbstractVector{Int}, adj::Matrix{Int}, d::Int) = Int[mod(sum(g[k]*adj[k, j] for k in 1:length(g)), d) for j in 1:length(g)]
@@ -225,12 +316,12 @@ function _minuscule_table(t::Symbol, k::Int)
     error("($t, $k) is not an irreducible root lattice of type ADE")
   end
   marks = highest_root(t, k)
-  data = Dict{Vector{Int},Tuple{Vector{Int},Rational{Int}}}(zeros(Int, k) => (zeros(Int, k), 0//1))
+  data = Dict{Vector{Int},Tuple{Vector{Int},QQFieldElem}}(zeros(Int, k) => (zeros(Int, k), QQ(0)))
   for i in 1:k
     isone(marks[1, i]) || continue
     w = zeros(Int, k)
     w[i] = 1
-    data[_minuscule_class(w, adj, d)] = (w, adj[i, i]//d)
+    data[_minuscule_class(w, adj, d)] = (w, QQ(adj[i, i], d))
   end
   @assert length(data) == d
   return _MinusculeTable(d, adj, data)
@@ -252,13 +343,13 @@ end
 # irreducible components, so that we may work component by component.
 function _minuscule_vector(D::Vector{Tuple{UnitRange{Int},_MinusculeTable}}, g::ZZMatrix)
   gd = zeros(Int, ncols(g))
-  nrm = zero(Rational{Int})
+  nrm = QQ(0)
   tmp = ZZ()
   for (r, t) in D
     class = Int[Int(mod(getindex!(tmp, g, 1, j), UInt(t.d))) for j in r]
     w, s = t.data[_minuscule_class(class, t.adj, t.d)]
     gd[r] = w
-    nrm += s
+    nrm = add!(nrm, s)
   end
   return gd, nrm
 end
@@ -269,7 +360,7 @@ end
 # `R` and has coordinates `(gd - g)*C^-1` with respect to the fundamental
 # roots, so in the coordinates of `L` it is `(gd - g)*dweights//dd` for
 # `dweights` as in `_dual_weights`.
-function _minuscule_translate(v::ZZMatrix, g::ZZMatrix, gd::Vector{Int}, dweights::ZZMatrix, dd::Int)
+function _minuscule_translate(v::ZZMatrix, g::ZZMatrix, gd::Vector{Int}, dweights::ZZMatrix, dd::ZZRingElem)
   return v + divexact((matrix(ZZ, 1, length(gd), gd) - g)*dweights, dd)
 end
 
@@ -278,9 +369,65 @@ end
 # coordinates of `L`. We assemble it from the `adj` of the components rather
 # than inverting the Cartan matrix.
 function _dual_weights(D::Vector{Tuple{UnitRange{Int},_MinusculeTable}}, roots::ZZMatrix)
-  dd = reduce(lcm, t.d for (_, t) in D)
-  A = block_diagonal_matrix(ZZMatrix[matrix(ZZ, div(dd, t.d)*t.adj) for (_, t) in D])
+  dd = reduce(lcm, ZZ(t.d) for (_, t) in D)
+  A = block_diagonal_matrix(ZZMatrix[divexact(dd, t.d)*matrix(ZZ, t.adj) for (_, t) in D])
   return A*roots, dd
+end
+
+# The fundamental roots of the root systems of vectors of norm greater than 2
+# of the lattice `L` with Gram matrix `G`, given its fundamental roots of
+# norm 2. Let `K` be the orthogonal complement of the roots found so far and
+# `m` its minimum. The vectors `v` of `K` of norm `m` with `2 b(v, L)` in
+# `m ZZ` are permuted by `O(L)` and by their own reflections, which preserve
+# `L`. Having the same norm, they form a root system of type ADE rescaled by
+# `m/2`, which is orthogonal to the roots found before. If there are such
+# vectors, their fundamental roots are added and the step is repeated. If `v`
+# is primitive then `2 v/m` lies in the dual and has order `m` or `m/2`
+# modulo `L`, so `m` divides `2 det(L)`; otherwise this norm is not looked at.
+#
+# The roots only depend on `L`, and the fundamental ones on the choice of a
+# Weyl chamber. `_append_long_roots!` reads the minimum off a reduced basis
+# and gives up if machine integers do not suffice, so that its result
+# depends on the basis.
+function _long_fundamental_roots(G::ZZMatrix, fundamental_roots::Vector{ZZMatrix})
+  n = nrows(G)
+  d = 2*det(G)
+  R = isempty(fundamental_roots) ? zero_matrix(ZZ, 0, n) :
+                                   reduce(vcat, fundamental_roots)
+  long = ZZMatrix[]
+  while d > 2 && nrows(R) < n
+    K = nrows(R) == 0 ? identity_matrix(ZZ, n) : kernel(G*transpose(R); side=:left)
+    GK, T = lll_gram_with_transform(K*G*transpose(K))
+    K = T*K
+    # The minimum of `K` is at most `m0`. If `m0` does not divide `d`, then
+    # the minimum only matters if it is smaller.
+    m0 = minimum(diagonal(GK))
+    bound = is_divisible_by(d, m0) ? m0 : m0 - 1
+    vectors = _int_or_big() do T
+      T === Int && LatticePartitionBacktrack.fits_int(GK) ?
+        __short_vectors(GK, nothing, bound) :
+        _short_vectors_gram_integral(Vector, GK, ZZ(0), bound, ZZRingElem)
+    end
+    isempty(vectors) && break
+    m = ZZ(minimum(last, vectors))
+    is_divisible_by(d, m) || break
+    # the shortest vectors `v` of `K` as rows, in the coordinates of `K`; the
+    # scalar products of `v` with `L` are `v*K*G`
+    V = transpose(matrix(ZZ, reduce(hcat, [v for (v, l) in vectors if l == m])))
+    P = reduce_mod(V*reduce_mod(2*K*G, m), m)
+    # one of `v` and `-v` for each root `v`, namely the one whose first
+    # non-zero entry is positive: these are the positive roots of a chamber
+    positive = ZZMatrix[_canonicalize!(V[i:i, :]*K)
+                        for i in 1:nrows(V) if is_zero_row(P, i)]
+    isempty(positive) && break
+    # a positive root is fundamental if and only if its scalar product with
+    # the sum of the positive roots is its norm
+    rho = G*transpose(sum(positive))
+    simple = ZZMatrix[w for w in positive if (w*rho)[1, 1] == m]
+    append!(long, simple)
+    R = vcat(R, reduce(vcat, simple))
+  end
+  return long
 end
 
 ################################################################################
@@ -306,10 +453,37 @@ _reduced_characteristic_vectors_without_1(L::ZZLat) =
   _reduced_characteristic_vectors_and_root_types(L)[1]
 
 # The same, together with the types of the irreducible components of the
-# root sublattice spanned by the roots of norm 2. For `sv2` see
-# `_root_lattice_recognition_fundamental`.
+# root sublattice `R` and the matrix of its fundamental roots. The roots are
+# those of norm 2 and, with `long_roots`, those of greater norm found by
+# `_long_fundamental_roots`, provided that `_characteristic_vectors` succeeds
+# for the complement with the bound 1000. The last value are the further
+# forms which the lattice determines: a multiple of the form
+# `(x, y) -> b(p(x), p(y))` for the projection `p` to the orthogonal
+# complement of `R`, if neither `R` nor that complement is zero. For `sv2`
+# see `_root_lattice_recognition_fundamental`.
 function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
-                                                        sv2 = nothing)
+                                                        sv2 = nothing,
+                                                        long_roots::Bool = false)
+  gram = _integral_split_gram(L)[1]
+  if long_roots
+    # The long roots are optional: they are not used if they leave too many
+    # vectors, or vectors whose norms are too large for machine integers
+    # although those found without them need not be. Both only depend on `L`.
+    res = _reduced_characteristic_vectors_and_root_types(L, sv2, true)
+    if res !== nothing
+      set = _try_convert_cv_set_to_int(res[1], gram)
+      set === nothing || return set, res[2], res[3], res[4]
+    end
+  end
+  set, types, roots, forms =
+    _reduced_characteristic_vectors_and_root_types(L, sv2, false)
+  return _convert_cv_set_to_int(set, gram), types, roots, forms
+end
+
+# The same before the conversion to machine integers, with or without the
+# long roots; with them `nothing` is returned if they leave too many vectors.
+function _reduced_characteristic_vectors_and_root_types(L::ZZLat, sv2,
+                                                        long_roots::Bool)
   n = rank(L)
   gram, d = _integral_split_gram(L)
   @assert isone(d)
@@ -318,15 +492,33 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
   # the fundamental roots of `L`, in the coordinates of `L` and grouped into
   # the irreducible components of the root sublattice
   types, components = _root_lattice_recognition_fundamental(L; sv2)
+  cap = typemax(Int)
+  if long_roots
+    # roots of norm greater than 2 are treated like those of norm 2
+    fundamental = ZZMatrix[c[i:i, :] for c in components for i in 1:nrows(c)]
+    long = _long_fundamental_roots(gram, fundamental)
+    if !isempty(long)
+      types, components = _root_lattice_recognition_fundamental(
+                            L, append!(fundamental, long))
+      # Usually this leaves far fewer vectors, but the projection to the
+      # complement of the long roots can also have many more characteristic
+      # vectors than `L`, and the long roots can have a large index in their
+      # primitive closure. So the long roots are only used if that index is
+      # at most `cap` and `_characteristic_vectors` succeeds for the
+      # projection with the bound `cap`; both only depend on `L`.
+      cap = 1000
+    end
+  end
   if is_empty(components)
-    # `L` has no vector of norm 1 or 2, so there is nothing to reduce: the
-    # closed fundamental chamber is all of the ambient space.
+    # `L` has no roots, so there is nothing to reduce: the closed
+    # fundamental chamber is all of the ambient space.
     # `_characteristic_vectors` returns the characteristic vectors only up to
     # sign; we need all of them for the result to be canonical
     cv = _characteristic_vectors(L)
-    return _convert_cv_set_to_int(append!(cv, ZZMatrix[-v for v in cv]), gram), types
+    append!(cv, ZZMatrix[-v for v in cv])
+    return cv, types, zero_matrix(ZZ, 0, n), ZZMatrix[]
   end
-  roots = reduce(vcat, components; init=zero_matrix(ZZ, 0, n))
+  roots = reduce(vcat, components)
   nr = nrows(roots)
   ranges = UnitRange{Int}[]
   k = 0
@@ -334,19 +526,35 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
     push!(ranges, (k+1):(k+nrows(c)))
     k += nrows(c)
   end
-  cartan = roots*gram*transpose(roots)
   D = _minuscule_tables_of(types, ranges)
   dweights, dd = _dual_weights(D, roots)
   # `v*gram_roots` are the weight coordinates of the vector `v` of `L`
   gram_roots = gram*transpose(roots)
+  # The roots of norm `m > 2` of a component form a root system of type ADE
+  # rescaled by `m/2`. Their columns are divided by `m/2`, which is exact for
+  # these roots; then the weight coordinates are those with respect to the
+  # system of type ADE, and only the norms of its minuscule vectors have to
+  # be rescaled.
+  for (i, (r, t)) in enumerate(D)
+    j = first(r)
+    m = (roots[j:j, :]*gram_roots[:, j:j])[1, 1]
+    m == 2 && continue
+    gram_roots[:, r] = divexact(2*gram_roots[:, r], m)
+    scaled = Dict(c => (w, s*QQ(m, 2)) for (c, (w, s)) in t.data)
+    D[i] = (r, _MinusculeTable(t.d, t.adj, scaled))
+  end
   res = ZZMatrix[roots[i:i, :] for i in 1:nr]
 
-  # the vectors of minimal norm of the non-trivial cosets of `P/R`, where `P`
-  # is the primitive closure of `R` in `L`, are characteristic vectors
-  BP = saturate(roots)
+  # a basis `BP` of the primitive closure `P` of `R` and vectors `C`
+  # completing it to a basis of `L`
+  BP, C, index = _adapted_basis(roots)
+  # every non-trivial coset of `P/R` contributes a characteristic vector, so
+  # with long roots their number is bounded by `cap` as well
+  long_roots && index > cap && return nothing
+  # the vectors of minimal norm of the non-trivial cosets of `P/R` are
+  # characteristic vectors
   cosets = ZZMatrix[zero_matrix(ZZ, 1, n)]
-  # the square of the index of `R` in `P`
-  if !isone(divexact(det(cartan), det(BP*gram*transpose(BP))))
+  if !isone(index)
     for a in abelian_group(solve(BP, roots; side=:left))
       is_zero(a) && continue
       push!(cosets, a.coeff*BP)
@@ -356,32 +564,31 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
     g = v*gram_roots
     push!(res, _minuscule_translate(v, g, _minuscule_vector(D, g)[1], dweights, dd))
   end
-  nr == n && return _convert_cv_set_to_int(res, gram), types
+  nr == n && return res, types, roots, ZZMatrix[]
 
   # the remaining characteristic vectors are the lifts of minimal norm of the
   # characteristic vectors of the projection `L2` of `L` to the orthogonal
   # complement of `R`
-  # The projection onto the orthogonal complement of `R`, which is the one of
-  # `P` since the two span the same space. It is `1 - G*roots^t*cartan^-1*roots`,
-  # and `cartan^-1` is `dweights` divided by `dd`, so there is nothing to
-  # invert. `L0` has the identity as basis matrix, so `pr` is at the same time
-  # the matrix of a generating system of `L2`.
-  L0 = lattice(rational_span(L))
-  pr = identity_matrix(QQ, n) - change_base_ring(QQ, gram_roots*dweights)*QQ(1, dd)
-  # the hnf basis can be badly conditioned
-  L2 = lll(lattice(ambient_space(L0), pr; is_basis=false, check=false);
-           _is_definite = is_definite(L))
-  PZ = change_base_ring(ZZ, solve(basis_matrix(L2), pr; side=:left))
-  cv2 = _characteristic_vectors(L2)
+  # `dd` times that projection is `dd - G*roots^t*dd*cartan^-1*roots`, and
+  # `dd*cartan^-1*roots` is `dweights`, so there is nothing to invert. The
+  # vectors `C` project to a basis of `L2`. The projection
+  # is self-adjoint, so the Gram matrix of this basis is `C*pr*G*C^t/dd`;
+  # the characteristic vectors do not depend on the scale.
+  pr = dd*identity_matrix(ZZ, n) - gram_roots*dweights
+  prG = pr*gram
+  G2 = C*prG*transpose(C)
+  # the basis can be badly conditioned
+  G2, T = lll_gram_with_transform(divexact(G2, content(G2)))
+  cv2 = _characteristic_vectors(G2, cap)
+  cv2 === nothing && return nothing
   # `_characteristic_vectors` returns the characteristic vectors only up to
   # sign; we need all of them for the result to be canonical
   cv2 = append!(cv2, ZZMatrix[-a for a in cv2])
-  # vectors of `L` projecting to the elements of `cv2`, by a single solve
-  lifts = solve(PZ, reduce(vcat, cv2; init=zero_matrix(ZZ, 0, ncols(PZ)));
-                side=:left)
+  # vectors of `L` projecting to the elements of `cv2`
+  lifts = reduce(vcat, cv2)*(T*C)
   gs = Vector{ZZMatrix}(undef, length(cosets))
   gds = Vector{Vector{Int}}(undef, length(cosets))
-  ns = Vector{Rational{Int}}(undef, length(cosets))  #squared norms
+  ns = Vector{QQFieldElem}(undef, length(cosets))  #squared norms
   for k in 1:length(cv2)
     # the lifts of `cv2[k]` are the vectors of `vL + P`; their norm is the
     # norm of `cv2[k]` plus the norm of the part in `P`, so it is minimal
@@ -398,7 +605,7 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat;
       push!(res, _minuscule_translate(vL + c, gs[i], gds[i], dweights, dd))
     end
   end
-  return _convert_cv_set_to_int(res, gram), types
+  return res, types, roots, ZZMatrix[prG]
 end
 
 # Return the fundamental roots of `L` together with the characteristic vectors
@@ -438,10 +645,12 @@ end
 # and must not represent 1, as a labelled set for the partition backtrack.
 # They are not closed under negation: a vector is listed up to sign, with the
 # label 1 if only it belongs to the set, -1 if only its negative does, and 0
-# if both do.
+# if both do. The types, roots and forms are those of
+# `_reduced_characteristic_vectors_and_root_types`.
 function _labelled_reduced_characteristic_vectors(L::ZZLat; sv2 = nothing)
   labels = Dict{Vector{Int}, Int}()
-  set, types = _reduced_characteristic_vectors_and_root_types(L; sv2)
+  set, types, roots, forms = _reduced_characteristic_vectors_and_root_types(
+                                L; sv2, long_roots = true)
   for m in set
     v = vec(m)
     s = v[findfirst(!is_zero, v)] < 0 ? -1 : 1
@@ -449,7 +658,7 @@ function _labelled_reduced_characteristic_vectors(L::ZZLat; sv2 = nothing)
     labels[v] = get(labels, v, s) == s ? s : 0
   end
   vectors = collect(keys(labels))
-  return [(v, 0) for v in vectors], Int[labels[v] for v in vectors], types
+  return [(v, 0) for v in vectors], Int[labels[v] for v in vectors], types, roots, forms
 end
 
 @doc raw"""
@@ -462,7 +671,9 @@ on the isometry class of `L`: two definite lattices are isometric if and only
 if their matrices `C` are equal. Generators of the group of all `g` with
 `g*G*transpose(g) == G` and its order are returned as well; with
 `compute_group = false` they are not computed and `nothing` is returned for
-them, which is faster.
+them, which is faster. With `projections = true` the search is guided in
+addition by the projection to the orthogonal complement of the roots; this
+changes `C`, which is canonical for either choice.
 
 Write `G = s*G1` with `G1` integral, primitive and positive definite. Then
 `C = s*C1`. If `G1` has vectors of norm 1, they span an orthogonal summand
@@ -470,12 +681,15 @@ Write `G = s*G1` with `G1` integral, primitive and positive definite. Then
 Gram matrix of the complement. Otherwise `C1` is the canonical form of `G1`
 together with its reduced characteristic vectors [BH, Section 7], which are
 determined by the lattice up to its Weyl group; see
-`LatticePartitionBacktrack.canonical_form`.
+`LatticePartitionBacktrack.canonical_form`. The Weyl group is the one
+generated by the reflections in the roots of norm 2 and in those of greater
+norm found by `_long_fundamental_roots`.
 
 !!! note
     The matrix `C` may change between different versions of Hecke.
 """
-function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
+function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true,
+                               projections::Bool = false)
   @req is_definite(L) "Lattice must be definite"
   G = gram_matrix(L)
   n = rank(L)
@@ -516,7 +730,8 @@ function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
     S, K, gensS, orderS = _norm_one_sublattice_automorphism_group(
                             M, sv; doauto = compute_group)
     k = rank(S)
-    CK, TK, gensK, orderK = _canonical_gram_matrix(K; compute_group)
+    CK, TK, gensK, orderK = _canonical_gram_matrix(K; compute_group,
+                                                   projections)
     BS = change_base_ring(ZZ, basis_matrix(S))
     BK = change_base_ring(ZZ, basis_matrix(K))
     C1 = diagonal_matrix(identity_matrix(QQ, k), CK)
@@ -530,32 +745,22 @@ function _canonical_gram_matrix(L::ZZLat; compute_group::Bool = true)
                    for g in gensK))
     order = orderS * orderK
   else
-    vectors, labels, types = _labelled_reduced_characteristic_vectors(M;
-                                                                      sv2)
+    vectors, labels, types, roots, forms =
+      _labelled_reduced_characteristic_vectors(M; sv2)
+    # The further forms are determined by the lattice, so the group and
+    # the result being canonical do not depend on them; they only guide the
+    # search.
+    projections || empty!(forms)
     canonical, T, gens, order = LatticePartitionBacktrack.canonical_form(
-                                  ZZMatrix[G1], vectors, labels;
+                                  pushfirst!(forms, G1), vectors, labels;
                                   compute_group)
     C1 = change_base_ring(QQ, canonical[1])
     compute_group || return s * C1, T * T1, none...
-    # The set consists of the fundamental roots of a Weyl chamber of the
-    # roots of norm 2 and of vectors of norm greater than 2 determined by
-    # them. The Weyl group W is normal in O(M) and acts simply transitively
-    # on the chambers, so O(M) is the semidirect product of W and the
-    # stabilizer of the set.
-    # The norms are computed with machine integers if no vector can make
-    # them overflow, which is decided once for all vectors.
-    # `maxabs`, since `abs` of the smallest machine integer is negative
-    entry = maximum(v -> LatticePartitionBacktrack.maxabs(v[1]), vectors;
-                    init = 0)
-    if ZZ(n)^2 * maximum(abs, G1) * ZZ(entry)^2 < typemax(Int)
-      GInt = Matrix{Int}(G1)
-      is_root = v -> dot(v, GInt * v) == 2
-    else
-      is_root = v -> (r = matrix(ZZ, 1, n, v);
-                      (r * G1 * transpose(r))[1, 1] == 2)
-    end
-    roots = ZZMatrix[matrix(ZZ, 1, n, v) for (v, _) in vectors if is_root(v)]
-    append!(gens, (_reflection(G1, v) for v in roots))
+    # The set consists of the fundamental roots of a Weyl chamber and of
+    # vectors determined by them, none of which is a root. The Weyl group W
+    # is normal in O(M) and acts simply transitively on the chambers, so
+    # O(M) is the semidirect product of W and the stabilizer of the set.
+    append!(gens, (_reflection(G1, roots[i:i, :]) for i in 1:nrows(roots)))
     order *= _weyl_group_order(types)
   end
   T1inv = inv(T1)
