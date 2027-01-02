@@ -548,6 +548,23 @@ function _canonicalize_finckepohstint!(v::Vector, l::Int = length(v))
   return v
 end
 
+# The vectors found by an enumeration with entries of type `ElemType` are of
+# type `Vector{ElemType}`, unless `ElemType` is `ZZMatrix`: then they are
+# rows, whose entries are not limited in size. Each row is a new matrix, so
+# `pp_vector` may change and return it.
+_fp_vector_type(::Type{T}) where {T} = Vector{T}
+_fp_vector_type(::Type{ZZMatrix}) = ZZMatrix
+
+_fp_vector(::Type{T}, n::Int) where {T} = Vector{T}(undef, n)
+_fp_vector(::Type{ZZMatrix}, n::Int) = zero_matrix(ZZ, 1, n)
+
+# An iterator writes each vector to its buffer `v`, and each row to a new
+# matrix.
+_fp_buffer(v::Vector) = v
+_fp_buffer(v::ZZMatrix) = zero(v)
+
+_canonicalize_finckepohstint!(v::ZZMatrix) = _canonicalize!(v)
+
 struct _FPCallback{S, T, U, V, W, X, Z}
   result::S
   per::T
@@ -573,7 +590,7 @@ function (f::_FPCallback{S, T, U, V, W, X, Z})(x, norm) where {S, T, U, V, W, X,
   pp_length = f.pp_length
   result = f.result
 
-  v = Vector{Z}(undef, n)
+  v = _fp_vector(Z, n)
   if per !== nothing
     @inbounds for j in 1:n
       v[per[j]] = x[j]
@@ -598,14 +615,14 @@ function __enumerate_gram(::Type{FinckePohstInt}, G::ZZMatrix,
   gram = G
   n = nrows(gram)
   if n == 0
-    return Tuple{Vector{ElemType}, NormType}[]
+    return Tuple{_fp_vector_type(ElemType), NormType}[]
   end
 
   if fits(Int, c) && begin
        success, ctx, per = _try_prepare_finckepohstint_small(gram, Int(c), chol; target)
        success
      end
-    result = Tuple{Vector{ElemType}, NormType}[]
+    result = Tuple{_fp_vector_type(ElemType), NormType}[]
     n = ctx.n
     callback = _FPCallback(result, per, l, pp_vector, pp_length, n,
                            target === nothing, ElemType)
@@ -613,7 +630,7 @@ function __enumerate_gram(::Type{FinckePohstInt}, G::ZZMatrix,
     return result
   else
     ctx, per = _prepare_finckepohstint_large(gram, ZZ(c), chol; target)
-    result = Tuple{Vector{ElemType}, NormType}[]
+    result = Tuple{_fp_vector_type(ElemType), NormType}[]
     _callback = _FPCallback(result, per, l, pp_vector, pp_length, n,
                             target === nothing, ElemType)
     _finckepohstint_rec!(_callback, ctx, n, ctx.M, true)
@@ -633,7 +650,7 @@ end
 
 # Per-level state arrays store exactly what is needed to resume the two-phase
 # enumeration (negative direction then positive direction) at each depth.
-mutable struct FinckePohstIntIterCtx{T, CVP, F1, F2, ElemType, NormType}
+mutable struct FinckePohstIntIterCtx{T, CVP, F1, F2, V, NormType}
   ctx::FinckePohstIntCtx{T, CVP}
   per::Union{Nothing, Vector{Int}}
   l::Union{T, Nothing}          # lower bound, or nothing
@@ -646,26 +663,26 @@ mutable struct FinckePohstIntIterCtx{T, CVP, F1, F2, ElemType, NormType}
   in_dNim1::Vector{T}           # initial dNim1 at entry (for phase switch)
   phase::Vector{Int8}           # 0 = negative direction, 1 = positive direction
   zero_so_far::Vector{Bool}     # whether all x[j] for j > i are zero at level i
-  tmp_v::Vector{ElemType}       # scratch buffer for building output vector
+  tmp_v::V                      # scratch buffer for building output vector
 end
 
 function _finckepohstint_iter_ctx(ctx::FinckePohstIntCtx{T, CVP}, per, l,
                                    pp_vector::F1, pp_length::F2,
                                    Nim1, dNim1, in_xi, in_Nim1, in_dNim1,
-                                   phase, zero_so_far, tmp_v::Vector{ElemType},
-                                   ::Type{NormType}) where {T, CVP, F1, F2, ElemType, NormType}
-  return FinckePohstIntIterCtx{T, CVP, F1, F2, ElemType, NormType}(
+                                   phase, zero_so_far, tmp_v::V,
+                                   ::Type{NormType}) where {T, CVP, F1, F2, V, NormType}
+  return FinckePohstIntIterCtx{T, CVP, F1, F2, V, NormType}(
     ctx, per, l, pp_vector, pp_length, Nim1, dNim1, in_xi, in_Nim1,
     in_dNim1, phase, zero_so_far, tmp_v)
 end
 
-Base.eltype(::Type{FinckePohstIntIterCtx{T, CVP, F1, F2, ElemType, NormType}}) where {T, CVP, F1, F2, ElemType, NormType} =
-  Tuple{Vector{ElemType}, NormType}
+Base.eltype(::Type{FinckePohstIntIterCtx{T, CVP, F1, F2, V, NormType}}) where {T, CVP, F1, F2, V, NormType} =
+  Tuple{V, NormType}
 
 Base.IteratorSize(::Type{S}) where {S <: FinckePohstIntIterCtx}= Base.SizeUnknown()
 
 # First iterate: initialise state at the top level and run state machine.
-function Base.iterate(C::FinckePohstIntIterCtx{T, CVP, F1, F2, ElemType, NormType}) where {T, CVP, F1, F2, ElemType, NormType}
+function Base.iterate(C::FinckePohstIntIterCtx{T, CVP, F1, F2, V, NormType}) where {T, CVP, F1, F2, V, NormType}
   ctx = C.ctx
   n   = ctx.n
   x   = ctx.x
@@ -682,7 +699,7 @@ function Base.iterate(C::FinckePohstIntIterCtx{T, CVP, F1, F2, ElemType, NormTyp
   l       = C.l
   pp_vector   = C.pp_vector
   pp_length   = C.pp_length
-  tmp_v       = C.tmp_v
+  tmp_v       = _fp_buffer(C.tmp_v)
   zero_so_far = C.zero_so_far
   i = n
 
@@ -727,7 +744,7 @@ function Base.iterate(C::FinckePohstIntIterCtx{T, CVP, F1, F2, ElemType, NormTyp
           if !CVP
             _canonicalize_finckepohstint!(tmp_v)
           end
-          return (pp_vector(tmp_v)::Vector{ElemType}, begin _r = pp_length(norm); _r isa NormType ? _r : NormType(_r) end::NormType), 1
+          return (pp_vector(tmp_v)::V, begin _r = pp_length(norm); _r isa NormType ? _r : NormType(_r) end::NormType), 1
         end
       end
       @goto update_neg
@@ -752,7 +769,7 @@ function Base.iterate(C::FinckePohstIntIterCtx{T, CVP, F1, F2, ElemType, NormTyp
           if !CVP
             _canonicalize_finckepohstint!(tmp_v)
           end
-          return (pp_vector(tmp_v)::Vector{ElemType}, begin _r = pp_length(norm); _r isa NormType ? _r : NormType(_r)end::NormType), 1
+          return (pp_vector(tmp_v)::V, begin _r = pp_length(norm); _r isa NormType ? _r : NormType(_r)end::NormType), 1
         end
       end
       @goto update_pos
@@ -800,7 +817,7 @@ end
 # per-step array loads/stores in the most frequently revisited levels.
 # The general state machine below only handles levels i >= 3; when it descends
 # back to level 2 or level 1 it reloads the locals and returns to the hot path.
-@inline function Base.iterate(C::FinckePohstIntIterCtx{T, CVP, F1, F2, ElemType, NormType}, it::Int) where {T, CVP, F1, F2, ElemType, NormType}
+@inline function Base.iterate(C::FinckePohstIntIterCtx{T, CVP, F1, F2, V, NormType}, it::Int) where {T, CVP, F1, F2, V, NormType}
   ctx      = C.ctx
   n        = ctx.n
   x        = ctx.x
@@ -814,7 +831,7 @@ end
   l        = C.l
   pp_vector  = C.pp_vector
   pp_length  = C.pp_length
-  tmp_v      = C.tmp_v
+  tmp_v      = _fp_buffer(C.tmp_v)
   zero_so_far = C.zero_so_far
   lambda   = ctx.lambda
   i = 3   # general state machine loop variable; always re-assigned before use
@@ -1058,7 +1075,7 @@ function __enumerate_gram(::Type{FinckePohstIntIterCtx}, G::ZZMatrix,
         Int[], Int[], Int[], Int[], Int[], Int[], Int[], Int[])
     end
     return _finckepohstint_iter_ctx(dummy, nothing, nothing, pp_vector, pp_length,
-      Int[], Int[], Int[], Int[], Int[], Int8[], Bool[], Vector{ElemType}(), NormType)
+      Int[], Int[], Int[], Int[], Int[], Int8[], Bool[], _fp_vector(ElemType, 0), NormType)
   end
   if fits(Int, c) && begin
        success, ctx, per = _try_prepare_finckepohstint_small(G, Int(c), chol; target)
@@ -1069,7 +1086,7 @@ function __enumerate_gram(::Type{FinckePohstIntIterCtx}, G::ZZMatrix,
       ctx, per, _l, pp_vector, pp_length,
       zeros(Int, n), zeros(Int, n), zeros(Int, n),
       zeros(Int, n), zeros(Int, n), zeros(Int8, n), falses(n),
-      Vector{ElemType}(undef, n), NormType)
+      _fp_vector(ElemType, n), NormType)
   else
     ctx, per = _prepare_finckepohstint_large(G, ZZ(c), chol; target)
     _l = l isa Nothing ? nothing : ZZ(l)
@@ -1077,6 +1094,6 @@ function __enumerate_gram(::Type{FinckePohstIntIterCtx}, G::ZZMatrix,
       ctx, per, _l, pp_vector, pp_length,
       zeros_array(ZZ, n), zeros_array(ZZ, n), zeros_array(ZZ, n),
       zeros_array(ZZ, n), zeros_array(ZZ, n), zeros(Int8, n), falses(n),
-      Vector{ElemType}(undef, n), NormType)
+      _fp_vector(ElemType, n), NormType)
   end
 end

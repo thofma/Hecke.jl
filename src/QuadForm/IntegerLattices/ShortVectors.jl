@@ -206,7 +206,7 @@ Return the list of shortest non-zero vectors in absolute value. Note that the
 vectors are computed up to sign (so only one of `v` and `-v` appears).
 
 The coordinates of the vectors have the type `elem_type`, which is `ZZRingElem`
-or `Int`.
+or `Int`. With `elem_type = ZZMatrix` the vectors are returned as rows.
 
 It is assumed and checked that `L` is definite.
 
@@ -214,33 +214,20 @@ See also [`minimum`](@ref).
 """
 shortest_vectors(L::ZZLat, ::ZZRingElem)
 
-function shortest_vectors(L::ZZLat, elem_type::Type{S} = ZZRingElem; check::Bool = true) where {S <: Union{Int, ZZRingElem}}
+function shortest_vectors(L::ZZLat, elem_type::Type{S} = ZZRingElem; check::Bool = true) where {S <: Union{Int, ZZRingElem, ZZMatrix}}
   if check
     @req is_definite(L) "Lattice must be definite"
   end
   if iszero(rank(L))
-    return Vector{S}[]
+    return _fp_vector_type(S)[]
   end
   _G = gram_matrix(L)
   if _G[1, 1] < 0
     _G = -_G
   end
-  if S === Int
-    # All vectors up to a bound are enumerated, and one of them may not fit
-    # into machine integers although the shortest ones do. Then they are
-    # enumerated with big integers and the shortest ones are converted.
-    min, V = try
-      _shortest_vectors_gram(FinckePohstInt, _G; elem_type = Int)
-    catch e
-      e isa InexactError || rethrow()
-      m, W = _shortest_vectors_gram(FinckePohstInt, _G; elem_type = ZZRingElem)
-      m, Vector{Int}[Int.(w) for w in W]
-    end
-  else
-    min, V = _shortest_vectors_gram(FinckePohstInt, _G; elem_type = S)
-  end
+  min, V = _shortest_vectors_gram(FinckePohstInt, _G; elem_type = S)
   L.minimum = min
-  return V::Vector{Vector{S}}
+  return V::Vector{_fp_vector_type(S)}
 end
 
 ################################################################################

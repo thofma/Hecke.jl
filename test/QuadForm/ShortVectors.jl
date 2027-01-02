@@ -109,9 +109,12 @@
     svi = @inferred shortest_vectors(L, Int)
     @test sv isa Vector{Vector{ZZRingElem}} && svi isa Vector{Vector{Int}}
     @test sv == svi
+    svr = @inferred shortest_vectors(L, ZZMatrix)
+    @test svr == ZZMatrix[matrix(ZZ, 1, rank(L), v) for v in sv]
     @test all(v -> abs(inner_product(ambient_space(L), QQ.(v), QQ.(v))) == abs(minimum(L)), svi)
   end
   @test shortest_vectors(integer_lattice(;gram = identity_matrix(ZZ, 0)), Int) isa Vector{Vector{Int}}
+  @test shortest_vectors(integer_lattice(;gram = identity_matrix(ZZ, 0)), ZZMatrix) isa Vector{ZZMatrix}
   @test_throws MethodError shortest_vectors(root_lattice(:E, 8), BigInt)
 
   # a longer vector below the enumeration bound which does not fit into
@@ -125,10 +128,14 @@
   L = integer_lattice(;gram = ZZ[2*N^2+1 2*N; 2*N 2])
   @test shortest_vectors(L) == [ZZRingElem[1, -N]]
   @test_throws InexactError shortest_vectors(L, Int)
+  @test shortest_vectors(L, ZZMatrix) == [ZZ[1 -N]]
   @test Hecke._shortest_vectors_sublattice(L)[3] == [ZZ[1 -N]]
+  # a reduced basis whose vectors up to the bound are not known to fit
+  L = integer_lattice(;gram = diagonal_matrix(ZZ, [1, 2^62, ZZ(2)^64]))
+  @test shortest_vectors(L, Int) == [[1, 0, 0]]
 
   # a coordinate which is the smallest machine integer: its negative does
-  # not fit, so the generators are computed with big integers
+  # not fit into machine integers
   N = ZZ(typemax(Int)) + 1
   L = integer_lattice(;gram = ZZ[2*N^2+1 2*N; 2*N 2])
   V = Hecke._short_vector_generators(L)
@@ -441,6 +448,24 @@ end
       @test all(i -> any(v -> count(!iszero, v) == 1 && abs(v[i]) == 1, V), 1:4)
     end
     @test is_isometric(L1, L2)
+  end
+end
+
+@testset "Projections to orthogonal summands" begin
+  # the bases of the projections, their Gram matrices and the forms of the
+  # projections satisfy the identities which define them
+  for G in [QQ[2 1 1; 1 2 1; 1 1 6], QQ[2 1; 1 2], QQ[3 0 0; 0 1 0; 0 0 2]]
+    L = integer_lattice(; gram=G)
+    S = Hecke._successive_sublattices(L)
+    projL, projL_gram, ranges, denoms, _, Binv, grams = Hecke._grams_proj(L, S)
+    @test isone(reduce(vcat, projL)*Binv)
+    @test sum(QQ(1, denoms[i])*change_base_ring(QQ, grams[i])
+              for i in 1:length(S)) == G
+    for i in 1:length(S)
+      @test denoms[i]*projL[i]*G*transpose(projL[i]) == projL_gram[i]
+      C = Binv[:, ranges[i]]
+      @test C*projL_gram[i]*transpose(C) == grams[i]
+    end
   end
 end
 

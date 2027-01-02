@@ -292,6 +292,34 @@ end
   G = matrix(QQ, 8, 8, [i == j ? 2 : 1 for i in 1:8, j in 1:8])
   m, vs = Hecke._closest_vectors(integer_lattice(; gram=G), fill(QQ(1, 2), 8))
   @test m == 2 && length(vs) == 70 && allunique(vs)
+  # with machine integers the same vectors are found, if they fit
+  v = QQFieldElem[1//2, 1//2]
+  L = integer_lattice(; gram=QQ[1 10; 10 101])
+  m, vs = Hecke._closest_vectors(L, v)
+  mi, ws = Hecke._closest_vectors(L, v, Int)
+  @test mi == m && length(vs) == 4 && Set(ws) == Set(Vector{Int}.(vs))
+  N = ZZ(2)^70
+  L = integer_lattice(; gram=QQ[1 N; N N^2+1])
+  @test Hecke._closest_vectors(L, v)[1] == 1//2
+  @test_throws InexactError Hecke._closest_vectors(L, v, Int)
+end
+
+@testset "Closest vectors as rows" begin
+  # the vectors as rows, also if their entries do not fit into machine
+  # integers: half of the second basis vector `(N, 1)` of the square lattice
+  L = integer_lattice(; gram=identity_matrix(ZZ, 2))
+  m, vs = Hecke._closest_vectors(L, [1//2, 1//3], ZZMatrix)
+  @test m == QQ(13, 36) && vs isa Vector{ZZMatrix}
+  @test Set(vs) == Set([ZZ[0 0], ZZ[1 0]])
+  N = ZZ(2)^64
+  L = integer_lattice(; gram=ZZ[1 N; N N^2+1])
+  m, vs = Hecke._closest_vectors(L, [0, 1//2], ZZMatrix)
+  @test m == QQ(1, 4) && Set(vs) == Set([ZZ[div(N, 2) 0], ZZ[-div(N, 2) 1]])
+  @test_throws InexactError Hecke._closest_vectors(L, [0, 1//2], Int)
+  cv = Hecke._close_vectors(integer_lattice(; gram=identity_matrix(ZZ, 0)),
+                            QQFieldElem[], nothing, QQ(1), ZZMatrix;
+                            algorithm=:fincke_pohst)
+  @test cv == [(zero_matrix(ZZ, 1, 0), QQ(0))]
 end
 
 @testset "Limit for the closest vectors" begin

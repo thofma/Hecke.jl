@@ -37,23 +37,6 @@ function _adapted_basis(S::ZZMatrix)
   return V[(n - r + 1):n, :], V[1:(n - r), :], index
 end
 
-# `f(Int)`, or `f(ZZRingElem)` if a number does not fit into an `Int` on the
-# way. For an enumeration of vectors with entries of the given type, machine
-# integers are faster, but one of the vectors which are enumerated may not
-# fit although those which are asked for do.
-function _int_or_big(f)
-  try
-    return f(Int)
-  catch e
-    e isa InexactError || rethrow()
-    return f(ZZRingElem)
-  end
-end
-
-# the vectors `_int_or_big(f)` as rows of length `n`
-_rows_int_or_big(f, n::Int) =
-  ZZMatrix[matrix(ZZ, 1, n, v) for v in _int_or_big(f)]
-
 # The same for the lattice with the positive definite Gram matrix `G`; the
 # vectors are given by their coordinates. If there are more than `cap` of
 # them, `nothing` is returned. This also happens if a coset of the span of
@@ -62,9 +45,7 @@ _rows_int_or_big(f, n::Int) =
 function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
   n = nrows(G)
   # the shortest vectors
-  cv = _rows_int_or_big(n) do T
-    _shortest_vectors_gram(FinckePohstInt, G; elem_type = T)[2]
-  end
+  cv = _shortest_vectors_gram(FinckePohstInt, G; elem_type = ZZMatrix)[2]
   length(cv) > cap && return nothing
   # `S1` spans the shortest vectors and `P1` is its primitive closure
   S1 = _row_span!(cv)
@@ -83,9 +64,7 @@ function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
       push!(done, a)
       aL = a.coeff*BP
       v = (change_base_ring(QQ, a.coeff)*Mi)[1, :]
-      js = _rows_int_or_big(r) do T
-        _closest_vectors(LS1, v, T; check=false, limit=cap)[2]
-      end
+      js = _closest_vectors(LS1, v, ZZMatrix; check=false, limit=cap)[2]
       length(js) > cap && return nothing
       tmp = ZZMatrix[aL - j*S1 for j in js]
       # if `a` is 2-torsion, then its coset is preserved by negation and the
@@ -139,10 +118,8 @@ function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
       continue
     end
     js = get!(closest, f) do
-      w = QQFieldElem[QQ(a, den) for a in f]
-      _rows_int_or_big(r) do T
-        _closest_vectors(LP1, w, T; check=false, limit=cap)[2]
-      end
+      _closest_vectors(LP1, QQFieldElem[QQ(a, den) for a in f], ZZMatrix;
+                       check=false, limit=cap)[2]
     end
     length(js) > cap && return nothing
     append!(cv, ZZMatrix[x - j*BP for j in js])
@@ -355,13 +332,18 @@ function _minuscule_vector(D::Vector{Tuple{UnitRange{Int},_MinusculeTable}}, g::
 end
 
 # The vector of minimal norm of the coset `v + R` lying in the closed
-# fundamental chamber, where `g` are the weight coordinates of the vector `v`
-# and `gd` those of the minuscule vector of its class. The difference lies in
-# `R` and has coordinates `(gd - g)*C^-1` with respect to the fundamental
-# roots, so in the coordinates of `L` it is `(gd - g)*dweights//dd` for
-# `dweights` as in `_dual_weights`.
-function _minuscule_translate(v::ZZMatrix, g::ZZMatrix, gd::Vector{Int}, dweights::ZZMatrix, dd::ZZRingElem)
-  return v + divexact((matrix(ZZ, 1, length(gd), gd) - g)*dweights, dd)
+# fundamental chamber, where `gd` are the weight coordinates of the minuscule
+# vector of its class. It is the sum of the projection of `v` to the
+# orthogonal complement of `R` and of that minuscule vector. Here `w` is `dd`
+# times the projection, which is overwritten by the result, and `dweights[i]`
+# is `dd` times the `i`-th fundamental weight of `R` in the coordinates of
+# `L`, for `dd` as in `_dual_weights`.
+function _minuscule_translate!(w::ZZMatrix, gd::Vector{Int},
+                               dweights::Vector{ZZMatrix}, dd::ZZRingElem)
+  for i in 1:length(gd)
+    is_zero(gd[i]) || addmul!(w, dweights[i], gd[i])
+  end
+  return divexact!(w, w, dd)
 end
 
 # `dd*C^-1*roots` for `dd` the least common multiple of the `d` of the
@@ -403,17 +385,14 @@ function _long_fundamental_roots(G::ZZMatrix, fundamental_roots::Vector{ZZMatrix
     # the minimum only matters if it is smaller.
     m0 = minimum(diagonal(GK))
     bound = is_divisible_by(d, m0) ? m0 : m0 - 1
-    vectors = _int_or_big() do T
-      T === Int && LatticePartitionBacktrack.fits_int(GK) ?
-        __short_vectors(GK, nothing, bound) :
-        _short_vectors_gram_integral(Vector, GK, ZZ(0), bound, ZZRingElem)
-    end
+    vectors = __enumerate_gram(FinckePohstInt, GK, nothing, bound, ZZRingElem,
+                               identity, identity, ZZMatrix)
     isempty(vectors) && break
-    m = ZZ(minimum(last, vectors))
+    m = minimum(last, vectors)
     is_divisible_by(d, m) || break
     # the shortest vectors `v` of `K` as rows, in the coordinates of `K`; the
     # scalar products of `v` with `L` are `v*K*G`
-    V = transpose(matrix(ZZ, reduce(hcat, [v for (v, l) in vectors if l == m])))
+    V = reduce(vcat, [v for (v, l) in vectors if l == m])
     P = reduce_mod(V*reduce_mod(2*K*G, m), m)
     # one of `v` and `-v` for each root `v`, namely the one whose first
     # non-zero entry is positive: these are the positive roots of a chamber
@@ -560,49 +539,61 @@ function _reduced_characteristic_vectors_and_root_types(L::ZZLat, sv2,
       push!(cosets, a.coeff*BP)
     end
   end
-  for v in cosets[2:end]
-    g = v*gram_roots
-    push!(res, _minuscule_translate(v, g, _minuscule_vector(D, g)[1], dweights, dd))
+  # `dd` times the projection to the orthogonal complement of `R` is
+  # `dd - G*roots^t*dd*cartan^-1*roots`, and `dd*cartan^-1*roots` is
+  # `dweights`, so there is nothing to invert.
+  pr = dd*identity_matrix(ZZ, n) - gram_roots*dweights
+  dweights_rows = ZZMatrix[dweights[i:i, :] for i in 1:nr]
+  # the weight coordinates of the cosets and their projections
+  cosets_g = ZZMatrix[v*gram_roots for v in cosets]
+  cosets_pr = ZZMatrix[v*pr for v in cosets]
+  for i in 2:length(cosets)
+    gd = _minuscule_vector(D, cosets_g[i])[1]
+    w = deepcopy(cosets_pr[i])
+    push!(res, _minuscule_translate!(w, gd, dweights_rows, dd))
   end
   nr == n && return res, types, roots, ZZMatrix[]
 
   # the remaining characteristic vectors are the lifts of minimal norm of the
   # characteristic vectors of the projection `L2` of `L` to the orthogonal
-  # complement of `R`
-  # `dd` times that projection is `dd - G*roots^t*dd*cartan^-1*roots`, and
-  # `dd*cartan^-1*roots` is `dweights`, so there is nothing to invert. The
-  # vectors `C` project to a basis of `L2`. The projection
-  # is self-adjoint, so the Gram matrix of this basis is `C*pr*G*C^t/dd`;
-  # the characteristic vectors do not depend on the scale.
-  pr = dd*identity_matrix(ZZ, n) - gram_roots*dweights
+  # complement of `R`. The vectors `C` project to a basis of `L2`. The
+  # projection is self-adjoint, so the Gram matrix of this basis is
+  # `C*pr*G*C^t/dd`; the characteristic vectors do not depend on the scale.
   prG = pr*gram
   G2 = C*prG*transpose(C)
   # the basis can be badly conditioned
   G2, T = lll_gram_with_transform(divexact(G2, content(G2)))
   cv2 = _characteristic_vectors(G2, cap)
   cv2 === nothing && return nothing
-  # `_characteristic_vectors` returns the characteristic vectors only up to
-  # sign; we need all of them for the result to be canonical
-  cv2 = append!(cv2, ZZMatrix[-a for a in cv2])
   # vectors of `L` projecting to the elements of `cv2`
   lifts = reduce(vcat, cv2)*(T*C)
-  gs = Vector{ZZMatrix}(undef, length(cosets))
+  # `_characteristic_vectors` returns the characteristic vectors only up to
+  # sign; we need all of them for the result to be canonical
+  lifts = vcat(lifts, -lifts)
+  # their weight coordinates and projections
+  lifts_g = lifts*gram_roots
+  lifts_pr = lifts*pr
+  gs = ZZMatrix[zero_matrix(ZZ, 1, nr) for _ in cosets]
   gds = Vector{Vector{Int}}(undef, length(cosets))
   ns = Vector{QQFieldElem}(undef, length(cosets))  #squared norms
-  for k in 1:length(cv2)
-    # the lifts of `cv2[k]` are the vectors of `vL + P`; their norm is the
-    # norm of `cv2[k]` plus the norm of the part in `P`, so it is minimal
+  for k in 1:nrows(lifts)
+    # the lifts of a characteristic vector of `L2` are the vectors of
+    # `vL + P` for the `k`-th row `vL` of `lifts`; their norm is its norm
+    # plus the norm of the part in `P`, so it is minimal
     # exactly for the cosets of `P/R` with the shortest minuscule vectors
     # brute force this here
-    vL = lifts[k:k, :]
-    for (i, c) in enumerate(cosets)
-      gs[i] = (vL + c)*gram_roots
+    vg = view(lifts_g, k:k, :)
+    vpr = view(lifts_pr, k:k, :)
+    for i in 1:length(cosets)
+      # the weight coordinates of `vL + cosets[i]`
+      gs[i] = add!(gs[i], vg, cosets_g[i])
       gds[i], ns[i] = _minuscule_vector(D, gs[i])
     end
     best = minimum(ns)
-    for (i, c) in enumerate(cosets)
+    for i in 1:length(cosets)
       ns[i] == best || continue
-      push!(res, _minuscule_translate(vL + c, gs[i], gds[i], dweights, dd))
+      w = vpr + cosets_pr[i]
+      push!(res, _minuscule_translate!(w, gds[i], dweights_rows, dd))
     end
   end
   return res, types, roots, ZZMatrix[prG]
