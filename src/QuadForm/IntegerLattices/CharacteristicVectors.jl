@@ -37,23 +37,6 @@ function _adapted_basis(S::ZZMatrix)
   return V[(n - r + 1):n, :], V[1:(n - r), :], index
 end
 
-# `f(Int)`, or `f(ZZRingElem)` if a number does not fit into an `Int` on the
-# way. For an enumeration of vectors with entries of the given type, machine
-# integers are faster, but one of the vectors which are enumerated may not
-# fit although those which are asked for do.
-function _int_or_big(f)
-  try
-    return f(Int)
-  catch e
-    e isa InexactError || rethrow()
-    return f(ZZRingElem)
-  end
-end
-
-# the vectors `_int_or_big(f)` as rows of length `n`
-_rows_int_or_big(f, n::Int) =
-  ZZMatrix[matrix(ZZ, 1, n, v) for v in _int_or_big(f)]
-
 # The same for the lattice with the positive definite Gram matrix `G`; the
 # vectors are given by their coordinates. If there are more than `cap` of
 # them, `nothing` is returned. This also happens if a coset of the span of
@@ -62,9 +45,7 @@ _rows_int_or_big(f, n::Int) =
 function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
   n = nrows(G)
   # the shortest vectors
-  cv = _rows_int_or_big(n) do T
-    _shortest_vectors_gram(FinckePohstInt, G; elem_type = T)[2]
-  end
+  cv = _shortest_vectors_gram(FinckePohstInt, G; elem_type = ZZMatrix)[2]
   length(cv) > cap && return nothing
   # `S1` spans the shortest vectors and `P1` is its primitive closure
   S1 = _row_span!(cv)
@@ -83,9 +64,7 @@ function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
       push!(done, a)
       aL = a.coeff*BP
       v = (change_base_ring(QQ, a.coeff)*Mi)[1, :]
-      js = _rows_int_or_big(r) do T
-        _closest_vectors(LS1, v, T; check=false, limit=cap)[2]
-      end
+      js = _closest_vectors(LS1, v, ZZMatrix; check=false, limit=cap)[2]
       length(js) > cap && return nothing
       tmp = ZZMatrix[aL - j*S1 for j in js]
       # if `a` is 2-torsion, then its coset is preserved by negation and the
@@ -139,10 +118,8 @@ function _characteristic_vectors(G::ZZMatrix, cap::Int = typemax(Int))
       continue
     end
     js = get!(closest, f) do
-      w = QQFieldElem[QQ(a, den) for a in f]
-      _rows_int_or_big(r) do T
-        _closest_vectors(LP1, w, T; check=false, limit=cap)[2]
-      end
+      _closest_vectors(LP1, QQFieldElem[QQ(a, den) for a in f], ZZMatrix;
+                       check=false, limit=cap)[2]
     end
     length(js) > cap && return nothing
     append!(cv, ZZMatrix[x - j*BP for j in js])
@@ -408,17 +385,14 @@ function _long_fundamental_roots(G::ZZMatrix, fundamental_roots::Vector{ZZMatrix
     # the minimum only matters if it is smaller.
     m0 = minimum(diagonal(GK))
     bound = is_divisible_by(d, m0) ? m0 : m0 - 1
-    vectors = _int_or_big() do T
-      T === Int && LatticePartitionBacktrack.fits_int(GK) ?
-        __short_vectors(GK, nothing, bound) :
-        _short_vectors_gram_integral(Vector, GK, ZZ(0), bound, ZZRingElem)
-    end
+    vectors = __enumerate_gram(FinckePohstInt, GK, nothing, bound, ZZRingElem,
+                               identity, identity, ZZMatrix)
     isempty(vectors) && break
-    m = ZZ(minimum(last, vectors))
+    m = minimum(last, vectors)
     is_divisible_by(d, m) || break
     # the shortest vectors `v` of `K` as rows, in the coordinates of `K`; the
     # scalar products of `v` with `L` are `v*K*G`
-    V = transpose(matrix(ZZ, reduce(hcat, [v for (v, l) in vectors if l == m])))
+    V = reduce(vcat, [v for (v, l) in vectors if l == m])
     P = reduce_mod(V*reduce_mod(2*K*G, m), m)
     # one of `v` and `-v` for each root `v`, namely the one whose first
     # non-zero entry is positive: these are the positive roots of a chamber

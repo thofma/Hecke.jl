@@ -221,7 +221,6 @@ end
   # the shortest vector `[-N, 1]` has an entry which does not fit
   N = ZZ(2)^64
   L = integer_lattice(; gram = 3*ZZ[1 N; N N^2 + 1])
-  @test Hecke._int_or_big(T -> T[N]) == [N]
   @test Hecke._characteristic_vectors(L) == [ZZ[1 0], ZZ[N -1]]
   @test_throws OverflowError Hecke._reduced_characteristic_vectors(L)
   # the minimum 7 is not a diagonal entry and does not divide the determinant
