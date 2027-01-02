@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # [Pseudo-matrices](@id PMatLink)
 
 This chapter deals with pseudo-matrices.

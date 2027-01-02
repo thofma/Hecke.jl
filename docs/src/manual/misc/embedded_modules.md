@@ -1,7 +1,5 @@
 ```@meta
 CurrentModule = Hecke.EmbeddedModules
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
 ```
 
 # Embedded modules

@@ -1,9 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # [Structure constant algebras](@id SCA)
 
 

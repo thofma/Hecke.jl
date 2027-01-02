@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # Introduction
 
 This chapter deals with functionality for elliptic curves, which is available over arbitrary fields, with

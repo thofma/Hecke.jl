@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # Maps
 Maps between abelian groups are mainly of type `FinGenAbGroupHom`. They
 allow normal map operations such as `image`, `preimage`, `domain`, `codomain`

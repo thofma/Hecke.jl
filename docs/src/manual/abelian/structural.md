@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # Structural Computations
 Abelian groups support a wide range of structural operations such as
  - enumeration of subgroups

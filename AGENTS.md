@@ -141,9 +141,10 @@ or `npm run docs:dev` from `docs/`. Register new manual pages in
 
 Before writing or changing `jldoctest` blocks, review
 `docs/src/manual/developer/documentation.md` and nearby examples. Check
-whether the doctests need labels, filters, or setup code. Use
-`Hecke.doctestsetup()` for Hecke's printing and module setup, as in the
-existing documentation.
+whether the doctests need labels, filters, or setup code. Manual pages need
+no `@meta` block for Hecke's printing and module setup: `Hecke.docmeta()`
+supplies `CurrentModule`, `CollapsedDocStrings` and `DocTestSetup` to every
+page.
 
 For EVERY change to a `jldoctest` block, run the documentation build with
 doctests explicitly enabled:

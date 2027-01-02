@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # Genera of Integer Lattices
 
 Two $\mathbb{Z}$-lattices $M$ and $N$ are said to be in the same genus if

@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-DocTestSetup = Hecke.doctestsetup()
-```
-
 # Define an order in a number field
 
 Usually, to create an order, one starts with a number field (respectively a defining polynomial):

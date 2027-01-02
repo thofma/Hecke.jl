@@ -1,8 +1,3 @@
-```@meta
-CurrentModule = Hecke
-CollapsedDocStrings = true
-DocTestSetup = Hecke.doctestsetup()
-```
 # [Introduction](@id AbelianGroupLink2)
 
 Within Hecke, abelian groups are of generic abstract type `GrpAb` which does not
