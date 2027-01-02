@@ -160,6 +160,18 @@ end
   @test unit(facts) * prod(p^e for (p, e) in facts) == f
   facs = factor_squarefree(f)
   @test unit(facts) * prod(p^e for (p, e) in facts) == f
+
+  # linear factors split off by roots before van Hoeij
+  Qx, x = QQ["x"]
+  K = splitting_field(x^3 - 2)
+  Kt, t = K["t"]
+  g = change_base_ring(K, defining_polynomial(K); parent = Kt)
+  for f in [g, g * (t^2 - gen(K) - 1), 3 * g * (t^7 + t + gen(K))]
+    fa = factor(f)
+    @test unit(fa) * prod(p^e for (p, e) in fa) == f
+    @test count(p -> degree(p) == 1, keys(fa.fac)) == 6
+    @test all(is_irreducible, keys(fa.fac))
+  end
 end
 
 @testset "Root computation" begin

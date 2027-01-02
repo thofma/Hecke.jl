@@ -236,8 +236,11 @@ end
 Direct factorisation over a number field, using either Zassenhaus' approach
 with the potentially exponential recombination or a van Hoeij like approach using LLL.
 The decision is based on the number of local factors.
+If `split_roots` is set, van Hoeij's approach is chosen and the polynomial
+has linear factors modulo every prime tried, its roots are computed first and
+only the remaining factor is passed to the recombination.
 """
-function factor_new(f::PolyRingElem{AbsSimpleNumFieldElem})
+function factor_new(f::PolyRingElem{AbsSimpleNumFieldElem}; split_roots::Bool = true)
   k = base_ring(f)
   local zk::AbsSimpleNumFieldOrder
   if is_maximal_order_known(k)
@@ -256,6 +259,10 @@ function factor_new(f::PolyRingElem{AbsSimpleNumFieldElem})
   bp = 1*zk
   br = 0
   s = Set{Int}()
+
+  # A root of f in k reduces to a root of f mod P, and P has degree 1, so
+  # the number of linear local factors bounds the number of roots.
+  max_roots = degree(f)
   while true
     @vprintln :PolyFactor 3 "Trying with $p"
     p = next_prime(p)
@@ -277,6 +284,7 @@ function factor_new(f::PolyRingElem{AbsSimpleNumFieldElem})
     end
     lf = factor_shape(fp)
     ns = degree_set(lf)
+    max_roots = min(max_roots, get(lf, 1, 0))
     if length(s) == 0
       s = ns
     else
@@ -301,7 +309,29 @@ function factor_new(f::PolyRingElem{AbsSimpleNumFieldElem})
     end
   end
   @vprintln :PolyFactor 1 "possible degrees: $s"
-  if br < 5 #TODO calibrate, the 5 is random...
+  use_zassenhaus = br < 5 #TODO calibrate, the 5 is random...
+
+  # Hensel lifting of roots needs far less precision than van Hoeij, which
+  # pays for every local factor; Zassenhaus with few local factors is cheaper
+  # than finding the roots.
+  # roots falls back to factor for a defining polynomial that is not nice.
+  if split_roots && !use_zassenhaus && max_roots > 0 &&
+      is_defining_polynomial_nice(k)
+    rts = roots(forig; max_roots = max_roots, is_squarefree = true)
+    if !isempty(rts)
+      @vprintln :PolyFactor 1 "splitting off $(length(rts)) linear factors"
+      x = gen(parent(forig))
+      lin = typeof(forig)[x - r for r in rts]
+      rest = divexact(forig, prod(lin))
+      if degree(rest) == 0
+        return lin
+      end
+      rest *= inv(leading_coefficient(rest))
+      return vcat(lin, factor_new(rest; split_roots = false))
+    end
+  end
+
+  if use_zassenhaus
     return zassenhaus(f, bp, degset = s)
   else
     return van_hoeij(f, bp)
