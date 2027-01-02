@@ -126,8 +126,8 @@ function _short_vectors_with_condition_preprocessing(L::ZZLat,
   R_cofix = [lattice(V, b; is_basis=true, check=false) for b in isotypic_coinvariant_space]
   R = reduce(vcat, fundamental_roots; init=zero_matrix(ZZ, 0, rank(L)))
   GZZ,_  = _integral_split_gram(L)
-  Rperp = lattice(V, QQ.(kernel(GZZ*transpose(R); side=:left)); is_basis=true, check=false)
-  successive_sublattices = append!([R_fix], R_cofix, _successive_sublattices(Rperp; use_dual=false))
+  Rperp = ZZLat[lattice(V, b; is_basis=true, check=false) for b in _successive_sublattices(GZZ, kernel(GZZ*transpose(R); side=:left))]
+  successive_sublattices = append!([R_fix], R_cofix, Rperp)
   @vprintln :ShortVec 1 "largest successive sublattice of rank $(maximum(rank.(successive_sublattices)[2:end]))"
   m = length(successive_sublattices)
   if sort == :rank
@@ -146,13 +146,11 @@ function _short_vectors_with_condition_preprocessing(L::ZZLat,
     no_split = collect(1:k)
   end
   # Compute L_1,  ... , L_n
-  projL, projL_gram, projection_ranges,denoms,successive_sublattices = _grams_proj(L, successive_sublattices; split_further=use_dual, no_split)
+  projL, projL_gram, projection_ranges, denoms, successive_sublattices, Binv, grams = _grams_proj(L, successive_sublattices; split_further=use_dual, no_split)
 
   m = length(successive_sublattices)
   B = reduce(vcat, projL)
-  Binv,bi = integral_split(inv(B),ZZ)
-  grams = _get_grams_std(projL_gram, projection_ranges, Binv)
-  @assert isone(bi)
+  @hassert :ShortVec 1 isone(B*Binv)
 
   target_norms = Vector{ZZRingElem}[zeros_array(ZZ, m) for i in 1:n]
   for k in 1:m
@@ -168,38 +166,70 @@ function _short_vectors_with_condition_preprocessing(L::ZZLat,
 end
 
 
+# Let `L_i` be the projection of `L` to the space spanned by the i-th of the
+# given sublattices, which are pairwise orthogonal and span the space. Return
+#
+# - `projL[i]`, a basis of `L_i`, which is reduced for i > 1,
+# - `projL_gram[i]`, the Gram matrix of this basis times `denoms[i]`,
+# - the ranges of the `L_i` in the basis of their sum which these form,
+# - `denoms`,
+# - the sublattices, split further if this is asked for,
+# - `Binv`, whose rows are the standard basis vectors in this basis, and
+# - `grams[i]`, the matrix of the form `denoms[i] b(p_i x, p_i y)` on `L`,
+#   where `p_i` is the projection to `L_i`.
+#
+# The projection to an orthogonal summand is self-adjoint and it is the
+# adjoint of the inclusion: for a basis `F` of the summand and the Gram
+# matrix `G` of `L` the vector `x` projects to the vector with the
+# coordinates `x G F^t (F G F^t)^-1`. So only Gram matrices of the summands
+# are inverted, and `b(p_i x, p_i y) = b(p_i x, y)` saves a product.
 function _grams_proj(L::ZZLat, successive_sublattices::Vector{ZZLat}; split_further::Bool=false, no_split=Int[])
   m = length(successive_sublattices)
   rkLL = rank.(successive_sublattices)
   gramLZZ, _ = _integral_split_gram(L)
+  n = nrows(gramLZZ)
   if split_further
     V = ambient_space(L)
     successive_sublattices1 = ZZLat[]
     sizehint!(successive_sublattices1, m)
   end
-  F = reduce(vcat, [basis_matrix(i) for i in successive_sublattices])
-  Fi = inv(F)
   r1 = 1
   r2 = rkLL[1]
   projL = Vector{QQMatrix}(undef, m) # projL[i] = L_i := image(L->(L_1+...+L_i)\otimes QQ)
   projL_gram = Vector{ZZMatrix}(undef, m) # lll reduced
   projection_ranges = Vector{UnitRange{Int64}}(undef, m)
   denoms = Vector{ZZRingElem}(undef, m)
+  Binv = zero_matrix(ZZ, n, n)
+  grams = Vector{ZZMatrix}(undef, m)
   splitted_further=false
   for i in 1:m
     projection_ranges[i] = r1:r2
-    Si = view(_hnf_integral(view(Fi, :, r1:r2), :upper_right), 1:1+r2-r1,:)*view(F, r1:r2, :)
-    # do the following the hard way
-    # Li = lll(lattice(rescale(V,denoms[i]; cached=false), Si; is_basis=true, check=false); _is_definite=true)
-    SZ, di = integral_split(Si, ZZ)
+    FZ, _ = integral_split(basis_matrix(successive_sublattices[i]), ZZ)
+    # `X/den` are the coordinates of the projections of the standard basis
+    # vectors with respect to `FZ`
+    if rkLL[i] == n
+      # the projection is the identity
+      X, den = pseudo_inv(FZ)
+    else
+      Y = gramLZZ*transpose(FZ)
+      N, den = pseudo_inv(FZ*Y)
+      X = Y*N
+    end
+    SZ = hnf(X)[1:rkLL[i], :]*FZ
+    di = abs(den)
+    g = gcd(content(SZ), di)
+    SZ = divexact(SZ, g)
+    di = divexact(di, g)
     denoms[i] = di
-    Gi = divexact!(SZ*gramLZZ*transpose(SZ),di)
+    YS = SZ*gramLZZ
+    Gi = divexact!(YS*transpose(SZ), di)
     if i > 1
       Gi, U = lll_gram_with_transform(Gi) # inplace variant caused segfault problems
       SZ = mul!(SZ, U, SZ)
-      Si = set!(Si,SZ)
-      Si = mul!(Si, QQ(1,di))
+      YS = mul!(YS, U, YS)
     end
+    Si = change_base_ring(QQ, SZ)
+    Si = mul!(Si, QQ(1, di))
     if split_further
       # this part is not optimized, turned off by default
       if rkLL[i] > 1 && !(i in no_split)
@@ -215,6 +245,17 @@ function _grams_proj(L::ZZLat, successive_sublattices::Vector{ZZLat}; split_furt
     end
     projL[i] = Si
     projL_gram[i] = Gi
+    # the coordinates of the projections of the standard basis vectors with
+    # respect to `Si`
+    if rkLL[i] == n
+      N, den = pseudo_inv(SZ)
+      C = divexact(di*N, den)
+    else
+      N, den = pseudo_inv(Gi)
+      C = divexact(transpose(YS)*N, den)
+    end
+    Binv[:, r1:r2] = C
+    grams[i] = C*YS
     r1 += rkLL[i]
     if i < m
       r2 += rkLL[i+1]
@@ -224,18 +265,7 @@ function _grams_proj(L::ZZLat, successive_sublattices::Vector{ZZLat}; split_furt
     sort!(view(successive_sublattices1, 2:length(successive_sublattices1)); by=rank)
     return _grams_proj(L, successive_sublattices1;split_further=false)
   end
-  return projL, projL_gram, projection_ranges, denoms, successive_sublattices
-end
-
-
-function _get_grams_std(projL_gram, projection_ranges, Binv)
-  grams = ZZMatrix[]
-  for (Gi,ri) in zip(projL_gram,projection_ranges)
-    C = view(Binv,:, ri)
-    Gi_std = C*Gi*transpose(C)
-    push!(grams, Gi_std)
-  end
-  return grams
+  return projL, projL_gram, projection_ranges, denoms, successive_sublattices, Binv, grams
 end
 
 function _short_vectors_with_condition(::Type{CoeffType},
@@ -1441,15 +1471,10 @@ function _short_vectors_with_condition_direct(L::ZZLat; use_projections=true, us
     R_fix = lattice(V, fixed_space; is_basis=true, check=false)
     R_cofix = [lattice(V, b; is_basis=true, check=false) for b in isotypic_coinvariant_space]
     R = reduce(vcat, fundamental_roots; init=zero_matrix(ZZ, 0, rank(L)))
-    Rperp = lattice(V, QQ.(kernel(G*transpose(R); side=:left)); is_basis=true, check=false)
-    successive_sublattices = append!([R_fix], R_cofix, _successive_sublattices(Rperp; use_dual=false))
+    Rperp = ZZLat[lattice(V, b; is_basis=true, check=false) for b in _successive_sublattices(G, kernel(G*transpose(R); side=:left))]
+    successive_sublattices = append!([R_fix], R_cofix, Rperp)
     @vprintln :ShortVec 1 "largest successive sublattice of rank $(maximum(rank.(successive_sublattices)[2:end]))"
-    projL, projL_gram, projection_ranges,denoms,successive_sublattices = _grams_proj(L, successive_sublattices; split_further=use_dual)
-    B = reduce(vcat, projL)
-    Binv,bi = integral_split(inv(B),ZZ)
-    @assert isone(bi)
-    grams = _get_grams_std(projL_gram, projection_ranges, Binv)
-    @assert isone(bi)
+    grams = _grams_proj(L, successive_sublattices; split_further=use_dual)[end]
   else
     grams = ZZMatrix[]
   end

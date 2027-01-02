@@ -946,6 +946,16 @@ end
   S = shortest_vectors_sublattice(L)
   @test gram_matrix(S) == identity_matrix(QQ, 1)
   @test minimum(L) == 1
+
+  # The successive sublattices computed from the Gram matrix are those of
+  # the lattice.
+  for G in [ZZ[2 0 0; 0 2 1; 0 1 6], diagonal_matrix(ZZ, [3, 1, 2]), ZZ[2 1; 1 2]]
+    L = integer_lattice(; gram=G)
+    B = Hecke._successive_sublattices(G, identity_matrix(ZZ, nrows(G)))
+    @test [lattice(ambient_space(L), b) for b in B] ==
+          Hecke._successive_sublattices(L)
+    @test isempty(Hecke._successive_sublattices(G, zero_matrix(ZZ, 0, nrows(G))))
+  end
 end
 
 

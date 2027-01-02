@@ -1866,6 +1866,25 @@ function _shortest_vectors_sublattice_gram_integral(G::ZZMatrix)
   return flag, m, B, S.basis
 end
 
+# Bases of the successive sublattices of the lattice with basis `K` in
+# `ZZ^n` with respect to the Gram matrix `G`: the span of its shortest
+# vectors, the span of the shortest vectors of the orthogonal complement of
+# that, and so on.
+function _successive_sublattices(G::ZZMatrix, K::ZZMatrix)
+  bases = ZZMatrix[]
+  while nrows(K) > 0
+    GK = K*G*transpose(K)
+    is_shorter, B, _ = _shortest_vectors_span_with_is_shorter(GK)
+    if !is_shorter
+      push!(bases, K)
+      break
+    end
+    push!(bases, B*K)
+    K = kernel(GK*transpose(B); side=:left)*K
+  end
+  return bases
+end
+
 function _successive_sublattices(L::ZZLat; use_dual=false)
   LL = ZZLat[]
   rank(L)==0 && return LL
@@ -2071,12 +2090,20 @@ function shortest_vectors_sublattice(L::ZZLat; check::Bool=true)
 end
 
 function _shortest_vectors_span_with_is_shorter(L::ZZLat; dolll=true)
-  V = ambient_space(L)
+  G, d = _integral_split_gram(L)
+  dolll = dolll && !get_attribute(L, :is_lll_reduced, false)
+  is_shorter, B, m = _shortest_vectors_span_with_is_shorter(G; dolll)
+  m === nothing || (L.minimum = m//d)
+  return is_shorter, B
+end
+
+# The same for the lattice with the positive definite Gram matrix `G`. The
+# third return value is the minimum, or `nothing` if it was not computed.
+function _shortest_vectors_span_with_is_shorter(G::ZZMatrix; dolll=true)
   # doing the lll here saves us from transforming each vector
   # instead we can just transform the row span
-  G, d = _integral_split_gram(L)
   @assert G[1,1]>0
-  dolll = dolll && !get_attribute(L, :is_lll_reduced, false) && maximum(diagonal(G))>6
+  dolll = dolll && maximum(diagonal(G))>6
   if dolll
     Glll, T = lll_gram_with_transform(G)
   else
@@ -2094,24 +2121,22 @@ function _shortest_vectors_span_with_is_shorter(L::ZZLat; dolll=true)
   if mi == ma
     # enumerate only shorter vetors
     if mi==1 ||nrows(G)==1# cannot get any smaller
-      return false, Glll
+      return false, Glll, nothing
     end
     SV2 = __short_vectors(Glll, nothing, mi-1)
     if isempty(SV2)
-      L.minimum = mi//d
-      return false, Glll
+      return false, Glll, mi
     end
     m = @inbounds minimum(i[2] for i in SV2)
     SV = [i[1] for i in SV2 if i[2]==m]
   else
     m, SV = _shortest_vectors_gram(FinckePohstInt, Glll; elem_type=Int, dolll=false)
   end
-  L.minimum = m//d
   B = _row_span!(SV)
   if dolll
     B = mul!(B, B, T)
   end
-  return !(ncols(B)==nrows(B) && isone(B)), B
+  return !(ncols(B)==nrows(B) && isone(B)), B, m
 end
 
 @doc raw"""
