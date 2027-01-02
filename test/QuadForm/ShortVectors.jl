@@ -130,6 +130,9 @@
   @test_throws InexactError shortest_vectors(L, Int)
   @test shortest_vectors(L, ZZMatrix) == [ZZ[1 -N]]
   @test Hecke._shortest_vectors_sublattice(L)[3] == [ZZ[1 -N]]
+  # a reduced basis whose vectors up to the bound are not known to fit
+  L = integer_lattice(;gram = diagonal_matrix(ZZ, [1, 2^62, ZZ(2)^64]))
+  @test shortest_vectors(L, Int) == [[1, 0, 0]]
 
   # a coordinate which is the smallest machine integer: its negative does
   # not fit into machine integers

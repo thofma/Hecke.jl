@@ -946,22 +946,40 @@ function _shortest_vectors_gram(::Type{S}, _G; dolll=true, elem_type=ZZRingElem)
   else
     Glll = G
   end
-  ub = minimum([Glll[i, i] for i in 1:nrows(G)])
+  diag = [Glll[i, i] for i in 1:nrows(G)]
+  ub = minimum(diag)
   # Only the integer Fincke-Pohst enumerations take the type of the norms.
   # For the other enumerations the argument in this place is the number type
   # of their Cholesky decomposition, which cannot be `Int`.
-  if (S === FinckePohstInt || S === FinckePohstIntIterCtx) && fits(Int, ub)
+  integer_fp = S === FinckePohstInt || S === FinckePohstIntIterCtx
+  if integer_fp && fits(Int, ub)
     norm_type = Int
   else
     norm_type = QQFieldElem
   end
 
   @assert ub > 0
-  if !dolll || isone(T)
-    V = _short_vectors_gram_nolll_integral(S, Glll, 0, ub, nothing, one(Int), elem_type, norm_type)
-  else
-    V = _short_vectors_gram_nolll_integral(S, Glll, 0, ub, T, one(Int), elem_type, norm_type)
+  transform = !dolll || isone(T) ? nothing : T
+  # All vectors x with x*Glll*x^T <= ub are enumerated, and one of them may
+  # not fit into machine integers although the shortest ones do. By the
+  # inequalities of Cauchy-Schwarz and Hadamard, and because det(Glll) >= 1
+  # and ub <= diag[i],
+  #
+  #   x_i^2 <= ub*(Glll^-1)[i, i] <= ub*prod(diag[k] for k != i) <= prod(diag).
+  #
+  # So machine integers are used from the start only if this is less than
+  # 2^126 and the vectors are not transformed. Else the vectors are
+  # enumerated as rows, which are transformed in place, and the shortest
+  # ones are converted.
+  if elem_type === Int && integer_fp && (transform !== nothing ||
+      nbits(foldl(mul!, diag; init = one(ZZ))) > 2 * (8 * sizeof(Int) - 1))
+    W = _short_vectors_gram_nolll_integral(S, Glll, 0, ub, transform, one(Int), ZZMatrix, norm_type)
+    minW = minimum(w[2] for w in W)
+    tmp = ZZ()
+    return minW//d, Vector{Int}[Int[Int(getindex!(tmp, w[1], 1, j)) for j in 1:nrows(G)]
+                                for w in W if w[2] == minW]
   end
+  V = _short_vectors_gram_nolll_integral(S, Glll, 0, ub, transform, one(Int), elem_type, norm_type)
   min = minimum(v[2] for v in V)
   return min//d, _fp_vector_type(elem_type)[ v[1] for v in V if v[2] == min]
 end
