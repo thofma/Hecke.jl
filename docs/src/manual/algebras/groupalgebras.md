@@ -19,7 +19,8 @@ group_algebra(::Field, ::Group)
 ## Elements
 
 Given a group algebra `A` and an element of a group `g`, the corresponding group algebra element
-can be constructed using the syntax `A(g)`.
+can be constructed using the syntax `A(g)`. Elements are printed as linear
+combinations `c*e(g)` of the basis elements `e(g)`.
 
 ```jldoctest grpalgex1
 julia> G = abelian_group([2, 2]); a = G([0, 1]);
@@ -27,7 +28,7 @@ julia> G = abelian_group([2, 2]); a = G([0, 1]);
 julia> QG = group_algebra(QQ, G);
 
 julia> x = QG(a)
-[0, 0, 1, 0]
+e([0, 1])
 ```
 
 Vice versa, one can obtain the coordinate of a group algebra element `x` with respect to a group
