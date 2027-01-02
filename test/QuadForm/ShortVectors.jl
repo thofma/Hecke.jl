@@ -109,9 +109,12 @@
     svi = @inferred shortest_vectors(L, Int)
     @test sv isa Vector{Vector{ZZRingElem}} && svi isa Vector{Vector{Int}}
     @test sv == svi
+    svr = @inferred shortest_vectors(L, ZZMatrix)
+    @test svr == ZZMatrix[matrix(ZZ, 1, rank(L), v) for v in sv]
     @test all(v -> abs(inner_product(ambient_space(L), QQ.(v), QQ.(v))) == abs(minimum(L)), svi)
   end
   @test shortest_vectors(integer_lattice(;gram = identity_matrix(ZZ, 0)), Int) isa Vector{Vector{Int}}
+  @test shortest_vectors(integer_lattice(;gram = identity_matrix(ZZ, 0)), ZZMatrix) isa Vector{ZZMatrix}
   @test_throws MethodError shortest_vectors(root_lattice(:E, 8), BigInt)
 
   # a longer vector below the enumeration bound which does not fit into
@@ -125,10 +128,11 @@
   L = integer_lattice(;gram = ZZ[2*N^2+1 2*N; 2*N 2])
   @test shortest_vectors(L) == [ZZRingElem[1, -N]]
   @test_throws InexactError shortest_vectors(L, Int)
+  @test shortest_vectors(L, ZZMatrix) == [ZZ[1 -N]]
   @test Hecke._shortest_vectors_sublattice(L)[3] == [ZZ[1 -N]]
 
   # a coordinate which is the smallest machine integer: its negative does
-  # not fit, so the generators are computed with big integers
+  # not fit into machine integers
   N = ZZ(typemax(Int)) + 1
   L = integer_lattice(;gram = ZZ[2*N^2+1 2*N; 2*N 2])
   V = Hecke._short_vector_generators(L)

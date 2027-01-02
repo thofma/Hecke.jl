@@ -653,12 +653,12 @@ end
 
 # Helpers to find additional structure in the lattice
 
-function _invariant_projections_and_sublattices(L::ZZLat, elem_type::Type{S}=Int; use_dual::Bool = false) where {S}
+function _invariant_projections_and_sublattices(L::ZZLat; use_dual::Bool = false)
   # the first condition is a safeguard from a flint convention for isone
   if rank(L) != degree(L) || !isone(basis_matrix(L))
     L = lattice(rational_span(L))
   end
-  LL, _ = _short_vector_generators_with_sublattice_2(L, S; up_to_sign=true, use_dual)
+  LL, _ = _short_vector_generators_with_sublattice_2(L; up_to_sign=true, use_dual)
   return __projections(LL), LL
 end
 

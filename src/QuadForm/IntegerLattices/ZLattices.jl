@@ -1977,29 +1977,12 @@ _copy_to_row_matrix!(b::ZZMatrix, c::ZZMatrix) = copy!(b, c)
 
 _short_vector_generators(L::ZZLat; up_to_sign::Bool=false) = _short_vector_generators_with_sublattice(L; up_to_sign)[2]
 
-# With machine integers the vectors are computed with checked arithmetic;
-# if a coordinate does not fit, they are computed again with big integers and
-# returned as such.
-function _short_vector_generators_with_sublattice_2(L::ZZLat, elem_type::Type{S}=Int; up_to_sign::Bool=false, use_dual::Bool = false) where {S}
-  S === Int || return __short_vector_generators_with_sublattice_2(L, S; up_to_sign, use_dual)
-  try
-    return __short_vector_generators_with_sublattice_2(L, Int; up_to_sign, use_dual)
-  catch e
-    e isa Union{InexactError, OverflowError} || rethrow()
-    return __short_vector_generators_with_sublattice_2(L, ZZRingElem; up_to_sign, use_dual)
-  end
-end
-
-function __short_vector_generators_with_sublattice_2(L::ZZLat, elem_type::Type{S}=Int; up_to_sign::Bool=false, use_dual::Bool = false) where {S}
+# The vectors are rows, whose entries are not limited in size.
+function _short_vector_generators_with_sublattice_2(L::ZZLat; up_to_sign::Bool=false, use_dual::Bool = false)
   if iszero(rank(L))
-    return ZZLat[], Vector{Vector{S}}[]
+    return ZZLat[], Vector{ZZMatrix}[]
   end
-  svL = Vector{S}[]
-  svL = shortest_vectors(L, S; check=false)
-  # negatives and absolute values of the smallest machine integer do not fit
-  if S === Int && any(v -> typemin(Int) in v, svL)
-    throw(OverflowError("short vector does not fit into a machine integer"))
-  end
+  svL = shortest_vectors(L, ZZMatrix; check=false)
   B = _row_span!(svL)*basis_matrix(L)
   if !up_to_sign
     append!(svL, [-i for i in svL])
@@ -2009,7 +1992,7 @@ function __short_vector_generators_with_sublattice_2(L::ZZLat, elem_type::Type{S
   if use_dual && !is_modular(SL[1])[1]
     # try to find decomposition of SL[1] via the dual module
     Ld = dual(SL[1])
-    svLd = shortest_vectors(Ld, S; check=false)
+    svLd = shortest_vectors(Ld, ZZMatrix; check=false)
     Bd = _row_span!(svLd)*basis_matrix(Ld)
     if nrows(Bd) < rank(Ld)
       # can split
@@ -2017,10 +2000,10 @@ function __short_vector_generators_with_sublattice_2(L::ZZLat, elem_type::Type{S
       MM = orthogonal_submodule(L, M)
       pop!(SL)
       pop!(sv)
-      SM, svM = __short_vector_generators_with_sublattice_2(MM, S; up_to_sign, use_dual)
-      __translate_short_things_from_submodule!(sv, SL, S, SM, svM, MM, L)
-      SM, svM = __short_vector_generators_with_sublattice_2(M, S; up_to_sign, use_dual)
-      __translate_short_things_from_submodule!(sv, SL, S, SM, svM, M, L)
+      SM, svM = _short_vector_generators_with_sublattice_2(MM; up_to_sign, use_dual)
+      __translate_short_things_from_submodule!(sv, SL, SM, svM, MM, L)
+      SM, svM = _short_vector_generators_with_sublattice_2(M; up_to_sign, use_dual)
+      __translate_short_things_from_submodule!(sv, SL, SM, svM, M, L)
       return SL, sv
     end
   end
@@ -2029,31 +2012,22 @@ function __short_vector_generators_with_sublattice_2(L::ZZLat, elem_type::Type{S
     return SL, sv
   end
   M = orthogonal_submodule(L, B)
-  SM, svM = __short_vector_generators_with_sublattice_2(M, S; up_to_sign, use_dual)
-  __translate_short_things_from_submodule!(sv, SL, S, SM, svM, M, L)
+  SM, svM = _short_vector_generators_with_sublattice_2(M; up_to_sign, use_dual)
+  __translate_short_things_from_submodule!(sv, SL, SM, svM, M, L)
   return SL, sv
 end
 
-function __translate_short_things_from_submodule!(sv, SL, S, SM, svM, M, L)
+function __translate_short_things_from_submodule!(sv, SL, SM, svM, M, L)
   T = ZZ.(coordinates(basis_matrix(M), L))
-  if S === Int
-    _T = [S(i) for i in transpose(T)]
-    # the products are only formed if no entry of them can overflow
-    entry = maximum(j -> maximum(i -> maximum(abs, i; init = 0), j; init = 0), svM; init = 0)
-    bound = ZZ(ncols(_T)) * maximum(abs, T; init = ZZ(0)) * entry
-    bound < typemax(Int) || throw(OverflowError("short vector does not fit into a machine integer"))
-    append!(sv, [[_T*i for i in j] for j in svM])
-  else
-    @assert S===ZZRingElem
-    append!(sv, [[i*T for i in j] for j in svM])
-  end
+  append!(sv, [[i*T for i in j] for j in svM])
   append!(SL, SM)
   nothing
 end
 
 function _short_vector_generators_with_sublattice(L::ZZLat; up_to_sign::Bool=false)
   SL, sv = _short_vector_generators_with_sublattice_2(L; up_to_sign)
-  return SL, reduce(append!, sv; init=Vector{ZZRingElem}[])
+  return SL, Vector{ZZRingElem}[ZZRingElem[v[1, k] for k in 1:ncols(v)]
+                                for j in sv for v in j]
 end
 
 
@@ -2150,14 +2124,7 @@ said vectors, given in terms of the coordinates of ``L``.
 function _shortest_vectors_sublattice(L::ZZLat; check::Bool=true)
   @req !check || is_definite(L) "L must be definite"
   V = ambient_space(L)
-  # with machine integers, which is faster, unless a shortest vector does not fit
-  vectors = try
-    shortest_vectors(L, Int; check=false)
-  catch e
-    e isa InexactError || rethrow()
-    shortest_vectors(L; check=false)
-  end
-  sv = ZZMatrix[matrix(ZZ, 1, rank(L), a) for a in vectors]
+  sv = shortest_vectors(L, ZZMatrix; check=false)
   B = _row_span!(sv)*basis_matrix(L)
   M = lattice(V, B; is_basis=true, check=false)
   P = primitive_closure(L, M)
